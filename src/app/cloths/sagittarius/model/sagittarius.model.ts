@@ -104,7 +104,8 @@ function legs(detailed: boolean) {
       greaveR: fit([-0.73, 0.45, 0.16], [-0.54, 0.069, 0.18], 0.42, [1, 0, 0]),
       thighL: fit([0.26, 1.0, -0.13], [0.64, 0.97, -0.17], 0.432, [0.2, 1, 0]),
       thighR: fit([0.24, 1.0, 0.13], [0.37, 0.59, 0.19], 0.432, [1, 0, 0]),
-      belt: basisPose([0.02, 1.03, 0], [0, 1, 0], [1, 0, 0], [1.32, 1, 1.72]),
+      // the waist belt becomes the girth, riding over the barding lames
+      belt: basisPose([0.1, 1.03, 0], [0, 1, 0], [1, 0, 0], [1.52, 1, 1.95]),
       back: basisPose([-0.27, 1.04, 0], [0, 0, -1], [1, 0, 0], [1.16, 1.78, 1.9]),
     };
   }

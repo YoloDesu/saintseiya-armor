@@ -55,6 +55,7 @@ const TOON: Record<Slot, string> = { gold: '#f7c312', trim: '#ffdf4d', pale: '#f
 const OCCLUSION = { uOccNear: { value: 0.85 }, uOccFar: { value: 0.8 }, uEdge: { value: 0.35 } };
 
 interface ShaderSource {
+  vertexShader: string;
   fragmentShader: string;
   uniforms: Record<string, { value: unknown }>;
 }
@@ -65,20 +66,46 @@ const SAFE_NORMAL = THREE.ShaderChunk.normal_fragment_begin.replace(
   'vec3 normal = dot( vNormal, vNormal ) > 1e-12 ? normalize( vNormal ) : vec3( 0.0, 0.0, 1.0 );',
 );
 
+/** Cheap 3D value noise, used for the uneven polish of hand-finished metal. */
+const NOISE = `
+varying vec3 vObjPos;
+float hash3(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vnoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+`;
+
 /**
  * Applies the baked occlusion. The limits matter: a near-black base colour combined with a
  * sharpened highlight produced single-pixel fireflies that the bloom pass smeared into colour.
+ * Physical materials also get a faint, object-space variation of polish and tone, so large
+ * plates do not look like perfect CG mirrors.
  */
 const shadeMetal = (shader: ShaderSource) => {
   Object.assign(shader.uniforms, OCCLUSION);
+  shader.vertexShader = shader.vertexShader
+    .replace('void main() {', 'varying vec3 vObjPos;\nvoid main() {')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vObjPos = position;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('void main() {', 'uniform float uOccNear;\nuniform float uOccFar;\nuniform float uEdge;\nvoid main() {')
+    .replace('void main() {', `uniform float uOccNear;\nuniform float uOccFar;\nuniform float uEdge;\n${NOISE}\nvoid main() {`)
     .replace(
       '#include <color_fragment>',
       `#ifdef USE_COLOR
   float occNear = clamp(mix(1.0, vColor.r, uOccNear), 0.25, 1.0);
   float occFar = clamp(mix(1.0, vColor.g, uOccFar), 0.2, 1.0);
   diffuseColor.rgb *= occNear;
+#endif
+#ifdef STANDARD
+  float polish = vnoise(vObjPos * 9.0) * 0.6 + vnoise(vObjPos * 41.0) * 0.3 + vnoise(vObjPos * 160.0) * 0.1;
+  diffuseColor.rgb *= 0.95 + 0.1 * polish;
 #endif`,
     )
     .replace(
@@ -86,6 +113,9 @@ const shadeMetal = (shader: ShaderSource) => {
       `#include <roughnessmap_fragment>
 #ifdef USE_COLOR
   roughnessFactor = min(1.0, roughnessFactor + 0.12 * (1.0 - occNear) - uEdge * 0.06 * clamp(vColor.b, 0.0, 1.0));
+#endif
+#ifdef STANDARD
+  roughnessFactor = clamp(roughnessFactor * (0.8 + 0.42 * polish), 0.04, 1.0);
 #endif`,
     )
     .replace(
@@ -122,8 +152,6 @@ interface Entry {
   owner: string;
   slot: Slot;
   outline: THREE.Mesh;
-  /** Created on first use (anime ink or blueprint): costly on dense meshes. */
-  edges: THREE.LineSegments | null;
 }
 
 interface OwnerSet {
@@ -140,10 +168,8 @@ export class MaterialBank {
   private readonly owners = new Map<string, OwnerSet>();
   private readonly gradient: THREE.DataTexture;
   readonly outlineMat: THREE.MeshBasicMaterial;
-  readonly edgeMat: THREE.LineBasicMaterial;
   readonly blueprintMat: THREE.MeshBasicMaterial;
   private readonly glowColor = new THREE.Color('#ff9a1a');
-  private readonly edgeCache = new Map<THREE.BufferGeometry, THREE.EdgesGeometry>();
 
   constructor() {
     this.gradient = new THREE.DataTexture(new Uint8Array([70, 165, 255]), 3, 1, THREE.RedFormat);
@@ -156,7 +182,6 @@ export class MaterialBank {
         '#include <begin_vertex>\n  transformed += normalize(normal) * 0.0085;',
       );
     };
-    this.edgeMat = new THREE.LineBasicMaterial({ color: '#2a1602', transparent: true, opacity: 0.95 });
     this.blueprintMat = new THREE.MeshBasicMaterial({ color: '#0c1a2c', side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
   }
 
@@ -195,7 +220,7 @@ export class MaterialBank {
     }
   }
 
-  /** Merges a rigid part into one mesh per slot, each with an outline hull and edge lines. */
+  /** Merges a rigid part into one mesh per slot, each with an outline hull (ink lines come from InkPass). */
   make(r: Rigid, owner: string, name = ''): THREE.Group {
     const group = new THREE.Group();
     group.name = name;
@@ -239,23 +264,9 @@ export class MaterialBank {
     outline.raycast = noRaycast;
     outline.visible = false;
     mesh.add(outline);
-    const e: Entry = { mesh, owner, slot, outline, edges: null };
+    const e: Entry = { mesh, owner, slot, outline };
     this.entries.push(e);
     this.applyTo(e);
-  }
-
-  private edgesFor(e: Entry): THREE.LineSegments {
-    if (!e.edges) {
-      let g = this.edgeCache.get(e.mesh.geometry);
-      if (!g) {
-        g = new THREE.EdgesGeometry(e.mesh.geometry, 34);
-        this.edgeCache.set(e.mesh.geometry, g);
-      }
-      e.edges = new THREE.LineSegments(g, this.edgeMat);
-      e.edges.raycast = noRaycast;
-      e.mesh.add(e.edges);
-    }
-    return e.edges;
   }
 
   setFinish(f: FinishId) {
@@ -266,8 +277,6 @@ export class MaterialBank {
 
   setBlueprint(on: boolean) {
     this.blueprint = on;
-    this.edgeMat.color.set(on ? '#69d8f2' : '#2a1602');
-    this.edgeMat.opacity = on ? 0.9 : 0.95;
     for (const e of this.entries) this.applyTo(e);
   }
 
@@ -277,9 +286,6 @@ export class MaterialBank {
     e.mesh.material = this.blueprint ? this.blueprintMat : anime ? s.toon[e.slot] : s.pbr[e.slot];
     e.mesh.castShadow = !this.blueprint;
     e.outline.visible = anime && !this.blueprint;
-    const wantEdges = this.blueprint || anime;
-    if (wantEdges) this.edgesFor(e).visible = true;
-    else if (e.edges) e.edges.visible = false;
   }
 
   /** Per-frame emissive: cosmo level for everything, a pulse on the selected owner. */
@@ -296,14 +302,12 @@ export class MaterialBank {
 
   dispose() {
     for (const e of this.entries) e.mesh.geometry.dispose();
-    for (const g of this.edgeCache.values()) g.dispose();
     for (const s of this.owners.values()) for (const slot of SLOTS) {
       s.pbr[slot].dispose();
       s.toon[slot].dispose();
     }
     this.gradient.dispose();
     this.outlineMat.dispose();
-    this.edgeMat.dispose();
     this.blueprintMat.dispose();
   }
 }

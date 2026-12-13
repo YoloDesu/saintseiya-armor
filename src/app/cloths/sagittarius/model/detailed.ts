@@ -129,6 +129,11 @@ export function glbPiece(name: string, side: 1 | -1, fallback: PieceModel['build
     if (!node) return fallback(bank, owner);
     bank.adopt(node, owner);
     if (name === 'asa') return wing(node, side);
+    if (name === 'dorsal') {
+      // The wing sockets belong to the worn back plate; on the centaur the plate is the saddle.
+      const sockets = node.getObjectByName('dorsal_encaixes');
+      return { root: sided(node, side), apply: ({ draw }) => { if (sockets) sockets.visible = draw < 0.5; } };
+    }
     if (name === 'ombreira') {
       const lames = node.getObjectByName('ombreira_lames');
       const root = sided(node, side);

@@ -65,10 +65,9 @@ def _barding():
                             ((a + b) / 2 + 0.01, vc + sgn * 0.39)], False, 16)
             marks.append((flame, 0.0034, 0.0042))
         marks.append((spline([(a + 0.04, vc), (b - 0.015, vc)], False, 6), 0.0026, 0.0032))
-        geos.append(chased_plate(surf, loop, T, marks, bevel=0.0034, step=0.0042, inner='inner',
-                                 slot='gold' if i % 2 else 'gold'))
+        geos.append(chased_plate(surf, loop, T, marks, bevel=0.0034, step=0.0034, inner='inner', panel=0.026))
         geos.append(plate_rim(surf, loop, 0.0085, 0.0026, 0.0024, T - 0.0006, 'trim'))
-        geos.append(plate_rivets(surf, loop, 0.02, 0.055, T - 0.001, r=0.0034, slot='trim'))
+        geos.append(plate_rivets(surf, loop, 0.0165, 0.05, T - 0.001, r=0.0032, slot='trim'))
     return geos
 
 
@@ -95,8 +94,8 @@ def _waist():
 
 def _human_back():
     """The object frame closes the archer's torso with a cast back plate under the wing roots."""
-    from .torso import back
-    return [g.xform(M((0.3, 1.56, 0.0), (0, 90, 0))) for g in back()]
+    from .torso import back, back_sockets
+    return [g.xform(M((0.3, 1.56, 0.0), (0, 90, 0))) for g in back() + back_sockets()]
 
 
 def flank_surface(lift=0.034):
@@ -119,9 +118,9 @@ def _flank():
              (spline([(0.0, -0.118), (-0.18, -0.122), (-0.36, -0.098), (-0.49, -0.064)], False, 18), 0.0036, 0.0052),
              (spline([(-0.03, -0.030), (-0.17, -0.044), (-0.29, -0.030)], False, 12), 0.0030, 0.0044)]
     t = 0.013
-    geos = [chased_plate(surf, loop, t, marks, bevel=0.0045, step=0.0036, inner='inner'),
+    geos = [chased_plate(surf, loop, t, marks, bevel=0.0045, step=0.0032, inner='inner', panel=0.028),
             plate_rim(surf, loop, 0.0095, 0.0028, 0.0027, t - 0.0008, 'trim'),
-            plate_rivets(surf, loop, 0.022, 0.06, t - 0.001, r=0.0038, slot='trim')]
+            plate_rivets(surf, loop, 0.019, 0.055, t - 0.001, r=0.0034, slot='trim')]
     boss = gem_on(surf, 0.06, -0.064, t + 0.026 - 0.026, r=0.014, h=0.010)
     geos += boss
     return geos
@@ -148,7 +147,7 @@ def _rump():
         flame = np.array([(r * math.cos(a0 + 0.35 * math.sin(r * 18)), r * math.sin(a0 + 0.35 * math.sin(r * 18)))
                           for r in np.linspace(0.105, 0.19, 14)])
         marks.append((flame, 0.0034, 0.0046))
-    geos = [chased_plate(surf, outer, T, marks, bevel=0.0035, step=0.0045, inner='inner'),
+    geos = [chased_plate(surf, outer, T, marks, bevel=0.0035, step=0.0036, inner='inner', panel=0.034),
             plate_rim(surf, outer, 0.0095, 0.0030, 0.0028, T - 0.0006, 'trim'),
             plate_rivets(surf, outer, 0.022, 0.05, T - 0.001, r=0.0036, slot='trim')]
     # raised medallion
@@ -159,6 +158,44 @@ def _rump():
     geos.append(chased_plate(msurf, disc, 0.010, spirals, bevel=0.0035, step=0.0024, slot='trim'))
     geos.append(plate_rim(msurf, disc, 0.006, 0.0022, 0.0022, 0.0095, 'gold'))
     geos += gem_on(msurf, 0.0, 0.0, 0.0095, r=0.024, h=0.015, seg=8)
+    return geos
+
+
+def peytral_surface(lift=0.0, xc=0.192, R=0.212):
+    """Dome over the horse's chest, seen from the front (+x): sheet x runs toward -z, y upward."""
+    def fn(x, y):
+        d = np.sqrt(np.maximum((R + lift) ** 2 - x * x - y * y, 1e-6))
+        return np.stack([xc + d, BODY_Y + y, -0.88 * x], axis=1)
+    return Surface(fn)
+
+
+def _peytral():
+    """Breastplate between the forelegs: a pointed shield with the wing motif and a medallion."""
+    surf = peytral_surface(lift=0.006)
+    ctrl = [(0, -0.198, 1), (0.10, -0.158), (0.158, -0.070), (0.170, 0.030), (0.125, 0.092, 1),
+            (0.05, 0.070), (0, 0.084, 1), (-0.05, 0.070), (-0.125, 0.092, 1), (-0.170, 0.030), (-0.158, -0.070), (-0.10, -0.158)]
+    loop = outline(ctrl)
+    marks = [(spline([(0, -0.17), (0, -0.07)], False, 6), 0.0028, 0.0036)]
+    for sgn in (1, -1):
+        base = np.array([0.03 * sgn, -0.02])
+        for k, (tx, ty) in enumerate(((0.145, -0.050), (0.140, 0.020), (0.105, 0.065))):
+            tip = np.array([tx * sgn, ty])
+            axis = tip - base
+            side = np.array([-axis[1], axis[0]]) / np.linalg.norm(axis) * sgn
+            leaf = spline([tuple(base), tuple(base + axis * 0.4 + side * 0.016), tuple(tip),
+                           tuple(base + axis * 0.45 - side * 0.010)], True, 14)
+            marks.append((leaf, 0.0024, 0.0034, True))
+        marks.append((spline([(0.02 * sgn, -0.09), (0.07 * sgn, -0.115), (0.115 * sgn, -0.10)], False, 10), 0.0024, 0.0032))
+    T = 0.011
+    geos = [chased_plate(surf, loop, T, marks, bevel=0.0038, step=0.0032, inner='inner', panel=0.016),
+            plate_rim(surf, loop, 0.0075, 0.0028, 0.0026, T - 0.0006, 'trim'),
+            plate_rivets(surf, loop, 0.012, 0.05, T - 0.001, r=0.0032, slot='trim')]
+    msurf = peytral_surface(lift=0.006 + T - 0.002)
+    disc = ellipse(0.0, -0.02, 0.034, 0.034, n=64)
+    geos.append(chased_plate(msurf, disc, 0.010, [(spiral(0, -0.02, 0.024, 0.004, 1.2, start=0, sign=1, n=60), 0.0022, 0.0030)],
+                             bevel=0.0032, step=0.0022, slot='trim'))
+    geos.append(plate_rim(msurf, disc, 0.005, 0.0018, 0.0018, 0.0095, 'gold'))
+    geos += gem_on(msurf, 0.0, -0.02, 0.0095, r=0.013, h=0.009, seg=8)
     return geos
 
 
@@ -186,7 +223,7 @@ def _leg_plate(a, b, r0, r1, cover=200, slot='gold', top_pad=0.02, bottom_pad=0.
             (d(half), -L + bottom_pad + 0.02), (d(0), -L + bottom_pad - 0.014, 1), (d(-half), -L + bottom_pad + 0.02)]
     t = T + 0.004
     loop = outline(ctrl)
-    geos = [chased_plate(surf, loop, t, [], bevel=0.0036, step=0.004, slot=slot),
+    geos = [chased_plate(surf, loop, t, [], bevel=0.0036, step=0.0034, slot=slot, inner='inner', panel=0.02),
             plate_rim(surf, loop, 0.009, 0.0020, 0.0020, t - 0.0008, 'trim')]
     y0, y1 = -top_pad - 0.012, -L + bottom_pad + 0.012
     span = y0 - y1
@@ -221,10 +258,23 @@ def _leg_plate(a, b, r0, r1, cover=200, slot='gold', top_pad=0.02, bottom_pad=0.
 
 
 def _leg(a, b, ra, rb, slot='inner'):
+    """Leg core: dark inner tube wrapped in segmented gold lames (seen behind the leg plates)
+    and a jointed ball at the lower end."""
     a, b = np.array(a, float), np.array(b, float)
-    pts = [a + (b - a) * t for t in np.linspace(0, 1, 12)]
-    radii = np.interp(np.linspace(0, 1, 12), [0, 0.3, 1], [ra, ra * 1.08, rb])
-    return [tube(pts, radii, sides=20, slot=slot), ellipsoid(tuple(b), (rb * 1.25,) * 3, seg=18, rings=12, slot='trim')]
+    pts = [a + (b - a) * t for t in np.linspace(0, 1, 24)]
+    radii = np.interp(np.linspace(0, 1, 24), [0, 0.3, 1], [ra, ra * 1.08, rb])
+    geos = [tube(pts, radii, sides=24, slot=slot), ellipsoid(tuple(b), (rb * 1.25,) * 3, seg=24, rings=16, slot='trim')]
+    F = aim_matrix(a, b, front=(1, 0, 0))
+    L = float(np.linalg.norm(b - a))
+    for t in np.linspace(0.16, 0.84, 5):
+        r = float(np.interp(t, [0, 0.3, 1], [ra, ra * 1.08, rb]))
+        band = lathe([(r * 0.98, -0.022), (r + 0.004, -0.020), (r + 0.008, -0.006), (r + 0.008, 0.012),
+                      (r + 0.004, 0.022), (r * 0.98, 0.022)], seg=48, closed_profile=True, slot='gold')
+        rim = lathe([(r + 0.006, 0.014), (r + 0.010, 0.017), (r + 0.008, 0.023), (r + 0.004, 0.021)],
+                    seg=48, closed_profile=True, slot='trim')
+        at = F @ M((0, -t * L, 0))
+        geos += [band.xform(at), rim.xform(at)]
+    return geos
 
 
 def _hoof(p, feathered=True):
@@ -261,7 +311,7 @@ def _hock_medallion(p, side):
 
 
 def parts():
-    body = [_barrel()] + _barding() + _waist() + _human_back()
+    body = [_barrel()] + _barding() + _waist() + _human_back() + _peytral()
     # gold barding: flank plates on both sides and the domed rump disc
     flank = _flank()
     body += flank
@@ -293,8 +343,10 @@ def parts():
         legs.append(ellipsoid(hip, (0.1, 0.11, 0.07), seg=24, rings=14, slot='inner'))
 
     tail = []
-    for k, (L, ang) in enumerate([(0.55, -150), (0.46, -135), (0.38, -165), (0.3, -122)]):
-        for g in feather(L, 0.07, curl=0.2, slot='pale' if k % 2 == 0 else 'gold'):
-            tail.append(g.xform(M((-0.90, 1.17 - k * 0.02, (k - 1.5) * 0.018), (0, 0, ang - 90))))
+    plumes = [(0.60, -148, 0.0), (0.52, -134, -0.022), (0.50, -160, 0.022), (0.42, -124, 0.03),
+              (0.40, -170, -0.03), (0.33, -116, -0.012), (0.31, -178, 0.012)]
+    for k, (L, ang, z) in enumerate(plumes):
+        for g in feather(L, 0.078 - 0.003 * k, curl=0.2, slot='pale' if k % 2 == 0 else 'gold'):
+            tail.append(g.xform(M((-0.90, 1.17 - k * 0.012, z), (0, 0, ang - 90))))
     tail.append(lathe([(0.0, -0.03), (0.04, -0.025), (0.045, 0.0), (0.035, 0.025), (0.0, 0.03)], seg=24, slot='trim').xform(M((-0.905, 1.17, 0.0), (0, 0, 90))))
     return {'corpo': body, 'pernas': legs, 'cauda': tail}

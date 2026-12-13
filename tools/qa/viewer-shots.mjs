@@ -31,6 +31,8 @@ const SHOTS = [
   { name: 'polido', form: 'montada', finish: 'polido', keys: ZOOM },
   { name: 'envelhecido', form: 'montada', finish: 'envelhecido', keys: ZOOM },
   { name: 'anime', form: 'objeto', finish: 'anime', keys: ['+', '+'] },
+  // technical drawing (cyan ink on navy): no gold to measure
+  { name: 'desenho-tecnico', form: 'montada', click: 'detalhes técnicos', keys: ['+', '+'], minCloth: 0 },
   { name: 'leve-objeto', form: 'objeto', lod: 'lite', keys: ['+', '+'] },
   { name: 'leve-montada', form: 'montada', lod: 'lite', keys: ZOOM },
 ];
@@ -109,6 +111,7 @@ try {
     pageErrors.length = 0;
     const q = new URLSearchParams({ forma: shot.form, lod: shot.lod ?? 'full', intro: '0' });
     if (shot.finish) q.set('acabamento', shot.finish);
+    const started = Date.now();
     await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?${q}` });
     let ready = false;
     for (let n = 0; n < 150 && !ready; n++) {
@@ -119,14 +122,41 @@ try {
       failures.push(`${shot.name}: the stage never became ready`);
       continue;
     }
+    const loadSeconds = (Date.now() - started) / 1000;
     await evaluate(`document.querySelector('dialog.notice[open]')?.close()`);
     await sleep(2500);
+    if (shot.click) {
+      const clicked = await evaluate(`(() => { const b = [...document.querySelectorAll('button, a, [role=button]')].find((e) => e.textContent.toLowerCase().includes(${JSON.stringify(shot.click)})); b?.click(); return !!b; })()`);
+      if (!clicked) failures.push(`${shot.name}: no control labelled "${shot.click}"`);
+      await sleep(1500);
+    }
     await evaluate(`(() => { const s = document.createElement('style'); s.textContent = 'body *:not(canvas){visibility:hidden !important} canvas{visibility:visible !important}'; document.head.append(s); })()`);
     for (const key of shot.keys ?? []) {
       await evaluate(`document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }))`);
       await sleep(key === '+' || key === '-' ? 650 : 60);
     }
     await sleep(1800);
+    // frame rate while the camera slowly orbits (the stage keeps rendering)
+    const { fps, turns } = await evaluate(`new Promise((resolve) => {
+      const c = document.querySelector('canvas');
+      let n = 0;
+      let turns = 0;
+      const t0 = performance.now();
+      const step = () => {
+        n++;
+        if (n % 6 === 0) {
+          c.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+          turns++;
+        }
+        if (performance.now() - t0 < 2000) requestAnimationFrame(step);
+        else resolve({ fps: n / ((performance.now() - t0) / 1000), turns });
+      };
+      requestAnimationFrame(step);
+    })`);
+    for (let k = 0; k < turns; k++) {
+      await evaluate(`document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))`);
+    }
+    await sleep(600);
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(path.join(outDir, `${shot.name}.png`), Buffer.from(data, 'base64'));
     // Scan the screenshot in the page itself (no image library needed in Node).
@@ -148,10 +178,10 @@ try {
       };
       img.src = 'data:image/png;base64,${data}';
     })`);
-    const line = `${shot.name.padEnd(16)} fireflies ${String(stats.fireflies).padStart(4)}  cloth ${(stats.warm * 100).toFixed(1)}%`;
+    const line = `${shot.name.padEnd(16)} fireflies ${String(stats.fireflies).padStart(4)}  cloth ${(stats.warm * 100).toFixed(1)}%  ${fps.toFixed(0)} fps  ready in ${loadSeconds.toFixed(1)} s`;
     console.log(line);
     if (stats.fireflies > 0) failures.push(`${shot.name}: ${stats.fireflies} firefly pixels`);
-    if (stats.warm < 0.02) failures.push(`${shot.name}: the cloth covers only ${(stats.warm * 100).toFixed(1)}% of the frame`);
+    if (stats.warm < (shot.minCloth ?? 0.02)) failures.push(`${shot.name}: the cloth covers only ${(stats.warm * 100).toFixed(1)}% of the frame`);
     for (const e of pageErrors) failures.push(`${shot.name}: page error ${e}`);
   }
 } finally {

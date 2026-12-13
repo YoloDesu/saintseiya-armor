@@ -103,17 +103,27 @@ def plate_rivets(surf, contour, inset, every, z, r=0.0038, h=None, slot='pale'):
     loop = orient(resample(contour, 0.0018), True)
     path = resample(offset(loop, inset), every)
     path = path[inside(path, loop) & (min_dist(path, loop) > r + 0.003)]
-    base = stud_geo(r, h if h is not None else r * 0.8, seg=12, slot=slot)
+    base = stud_geo(r, h if h is not None else r * 0.8, seg=16, slot=slot)
     return merge([base.copy().xform(surf.frame(x, y, z)) for x, y in path], slot)
 
 
+def _mark(m):
+    """(path, width, depth[, closed])"""
+    return (m[0], m[1], m[2], bool(m[3]) if len(m) > 3 else False)
+
+
 def chase_depth(points, marks):
-    """Depth of cut along open scrollwork. Width and depth taper out at each stop."""
+    """Depth of cut along scrollwork: a machined groove with a rounded floor and steep walls.
+    Open strokes taper out at each stop; closed ones (panel lines) run all the way round."""
     cuts = np.zeros(len(points))
-    for path, width, depth in marks:
-        samples = resample(path, width * 0.80, closed=False)
-        travel = np.linspace(0, 1, len(samples))
-        tip = np.clip(np.minimum(travel, 1 - travel) / 0.15, 0.16, 1)
+    for path, width, depth, closed in map(_mark, marks):
+        samples = resample(path, width * 0.6, closed=closed)
+        if closed:
+            samples = np.vstack([samples, samples[:1]])
+            tip = np.ones(len(samples))
+        else:
+            travel = np.linspace(0, 1, len(samples))
+            tip = np.clip(np.minimum(travel, 1 - travel) / 0.15, 0.16, 1)
         # Restrict comparisons to the padded bounding box of this stroke.
         lo, hi = samples.min(axis=0) - width * 3, samples.max(axis=0) + width * 3
         near = np.all((points >= lo) & (points <= hi), axis=1)
@@ -123,26 +133,49 @@ def chase_depth(points, marks):
         edge = np.diff(samples, axis=0)
         denom = np.maximum(np.sum(edge * edge, axis=1), 1e-16)
         indices = np.flatnonzero(near)
-        for start in range(0, len(indices), 1024):
-            ix = indices[start:start + 1024]
+        chunk = max(64, 2_000_000 // max(1, len(a)))
+        for start in range(0, len(indices), chunk):
+            ix = indices[start:start + chunk]
             vec = points[ix, None, :] - a[None, :, :]
             t = np.clip(np.sum(vec * edge[None, :, :], axis=2) / denom, 0, 1)
             scale = tip[:-1] + t * np.diff(tip)
-            delta = (vec - t[:, :, None] * edge) / (width * scale[:, :, None])
-            weight = np.exp(-np.sum(delta * delta, axis=2)) * scale
+            d = np.sqrt(np.sum((vec - t[:, :, None] * edge) ** 2, axis=2)) / (width * scale)
+            wall = np.clip((d - 0.42) / 0.58, 0, 1)
+            profile = 1 - wall * wall * (3 - 2 * wall)
+            profile *= 1 - 0.18 * np.clip(d / 0.42, 0, 1) ** 2  # rounded floor
+            weight = profile * scale
             cuts[ix] = np.maximum(cuts[ix], depth * weight.max(axis=1))
     return cuts
 
 
-def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold', inner=None):
-    """Cut shallow grooves into the top cap of a wrapped casting, leaving the inside intact."""
+def panel_line(contour, inset, width=0.0017, depth=0.0019):
+    """Engraved line following a plate's outline, inset from the edge (the double outline of a
+    figure's cast plates). Broken where the plate is too narrow to hold it."""
+    loop = orient(resample(contour, 0.0015), True)
+    path = offset(loop, inset)
+    keep = inside(path, loop) & (min_dist(path, loop) > 0.8 * inset)
+    if keep.all():
+        return [(path, width, depth, True)]
+    start = np.flatnonzero(~keep)[0]
+    order = np.roll(np.arange(len(path)), -start)
+    spans = np.split(order, np.flatnonzero(np.diff(keep[order])) + 1)
+    return [(path[span], width, depth) for span in spans if len(span) > 12 and keep[span[0]]]
+
+
+def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold', inner=None, panel=None):
+    """Cut grooves into the top cap of a wrapped casting, leaving the inside intact.
+    panel: inset of an engraved line that follows the outline."""
+    marks = list(marks)
+    if panel:
+        marks += panel_line(contour, panel)
     guides = []
-    for path, width, _ in marks:
-        samples = resample(path, width * 0.42, closed=False)
+    for path, width, _, closed in map(_mark, marks):
+        samples = resample(path, width * 0.45, closed=closed)
         tangents = np.gradient(samples, axis=0)
         normal = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
         normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
-        guides.extend(samples + normal * width * k for k in (-1.6, -1.08, -0.65, -0.30, 0, 0.30, 0.65, 1.08, 1.6))
+        guides.extend(samples + normal * width * k for k in (-1.5, -1.1, -0.9, -0.7, -0.45, -0.2, 0.0,
+                                                             0.2, 0.45, 0.7, 0.9, 1.1, 1.5))
     g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=np.vstack(guides) if guides else None, inner=inner)
     cap = g.V[:, 2] >= thickness - 1e-7
     xy = g.V[cap, :2]

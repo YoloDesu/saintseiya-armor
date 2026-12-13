@@ -8,9 +8,14 @@ then wrapped onto a curved surface S(x, y) by p = S(x, y) + N(x, y) * z. Reliefs
 ornament lines, borders) are built in the same sheet space so they follow the plate.
 """
 import math
+import os
 
 import numpy as np
-from mathutils import geometry, Vector
+from mathutils import geometry, kdtree, Vector
+
+# Global tessellation: sheet-space steps are multiplied by DETAIL (lower = denser). The tops of
+# plates, where the engraving lives, get the full density; the hidden insides stay coarse.
+DETAIL = float(os.environ.get('ARMOR_DETAIL', '0.5'))
 
 # ---------------------------------------------------------------- 2D curves
 
@@ -92,22 +97,31 @@ def offset(loop, d):
 
 
 def inside(points, loop):
-    """Vectorised even-odd point-in-polygon."""
-    x, y = points[:, 0][:, None], points[:, 1][:, None]
+    """Vectorised even-odd point-in-polygon (chunked to bound memory on dense grids)."""
+    points = np.asarray(points, float)
+    out = np.zeros(len(points), bool)
     x1, y1 = loop[:, 0][None, :], loop[:, 1][None, :]
     x2, y2 = np.roll(loop[:, 0], -1)[None, :], np.roll(loop[:, 1], -1)[None, :]
-    cond = (y1 > y) != (y2 > y)
-    xi = x1 + (y - y1) * (x2 - x1) / np.where(y2 - y1 == 0, 1e-12, y2 - y1)
-    return np.sum(cond & (x < xi), axis=1) % 2 == 1
+    dy = np.where(y2 - y1 == 0, 1e-12, y2 - y1)
+    step = max(1, 4_000_000 // max(1, len(loop)))
+    for i in range(0, len(points), step):
+        x, y = points[i:i + step, 0][:, None], points[i:i + step, 1][:, None]
+        cond = (y1 > y) != (y2 > y)
+        xi = x1 + (y - y1) * (x2 - x1) / dy
+        out[i:i + step] = np.sum(cond & (x < xi), axis=1) % 2 == 1
+    return out
 
 
 def min_dist(points, loop_pts):
-    d = np.full(len(points), np.inf)
-    for i in range(0, len(loop_pts), 256):
-        chunk = loop_pts[i:i + 256]
-        dd = np.linalg.norm(points[:, None, :] - chunk[None, :, :], axis=2).min(axis=1)
-        d = np.minimum(d, dd)
-    return d
+    """Distance from each point to the nearest of loop_pts (KD-tree)."""
+    points = np.asarray(points, float)
+    if not len(points):
+        return np.zeros(0)
+    tree = kdtree.KDTree(len(loop_pts))
+    for i, (x, y) in enumerate(np.asarray(loop_pts, float)[:, :2]):
+        tree.insert((x, y, 0.0), i)
+    tree.balance()
+    return np.array([tree.find((x, y, 0.0))[2] for x, y in points[:, :2]])
 
 
 # ---------------------------------------------------------------- geometry container
@@ -227,9 +241,54 @@ class Surface:
 FLAT = Surface(lambda x, y: np.stack([x, y, np.zeros_like(x)], axis=1))
 
 
-def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gold', grid=None, guides=None, inner=None):
+def _hex(lo, hi, g):
+    ys = np.arange(lo[1] + g * 0.5, hi[1], g * 0.866)
+    pts = []
+    for r, yy in enumerate(ys):
+        xs = np.arange(lo[0] + (g * 0.5 if r % 2 else 0), hi[0], g)
+        pts.append(np.stack([xs, np.full(len(xs), yy)], axis=1))
+    return np.vstack(pts) if pts else np.zeros((0, 2))
+
+
+def _cap(bnd, loops, pts, clearance):
+    """Constrained Delaunay of a cap: boundary loops plus interior points. Returns the CDT
+    vertices, counter-clockwise triangles inside the material, and each vertex's boundary index
+    (or -1 for interior points)."""
+    if len(pts):
+        keep = inside(pts, loops[0])
+        for h in loops[1:]:
+            keep &= ~inside(pts, h)
+        pts = pts[keep]
+    if len(pts):
+        pts = pts[min_dist(pts, bnd) > clearance]
+    coords = [Vector((p[0], p[1])) for p in bnd] + [Vector((p[0], p[1])) for p in pts]
+    edges, off = [], 0
+    for L in loops:
+        n = len(L)
+        edges.extend((off + i, off + (i + 1) % n) for i in range(n))
+        off += n
+    oc, _, of, orig = geometry.delaunay_2d_cdt(coords, edges, [], 0, 1e-7, True)[:4]
+    xy = np.array([(c[0], c[1]) for c in oc])
+    tris = np.array([f for f in of if len(f) == 3], np.int64).reshape(-1, 3)
+    cen = xy[tris].mean(axis=1)
+    ok = inside(cen, loops[0])
+    for h in loops[1:]:
+        ok &= ~inside(cen, h)
+    tris = tris[ok]
+    a, b, c = xy[tris[:, 0]], xy[tris[:, 1]], xy[tris[:, 2]]
+    ccw = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0
+    tris[~ccw] = tris[~ccw][:, [0, 2, 1]]
+    nb = len(bnd)
+    index = np.array([(o[0] if len(o) and o[0] < nb else -1) for o in orig], np.int64)
+    return xy, tris, index
+
+
+def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gold', grid=None, guides=None, inner=None):
     """A plate in sheet space: outline (and holes) extruded to thickness t with rounded edges.
-    Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell)."""
+    Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell).
+    The top cap is meshed at DETAIL density (plus `guides` along engravings); the bottom cap,
+    which is never engraved, stays coarse."""
+    step = step * DETAIL
     b = min(bevel, t * 0.5)
     outer = orient(resample(outline, step), True)
     hs = [orient(resample(h, step), False) for h in holes]
@@ -266,71 +325,38 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gol
                 F.append((idx[k][i], idx[k + 1][i], idx[k + 1][j], idx[k][j]))
                 FS.append(inner if low else slot)
 
-    # caps: constrained Delaunay over the inset loops plus an interior hex grid
     bnd = np.vstack(inset_loops)
-    g = grid or step * 1.15
     lo, hi = bnd.min(axis=0), bnd.max(axis=0)
-    ys = np.arange(lo[1] + g * 0.5, hi[1], g * 0.866)
-    pts = []
-    for r, yy in enumerate(ys):
-        xs = np.arange(lo[0] + (g * 0.5 if r % 2 else 0), hi[0], g)
-        pts.extend((xx, yy) for xx in xs)
-    pts = np.array(pts) if pts else np.zeros((0, 2))
-    if guides is not None:
-        pts = np.vstack([pts, guides])
-    if len(pts):
-        keep = inside(pts, inset_loops[0])
-        for h in inset_loops[1:]:
-            keep &= ~inside(pts, h)
-        pts = pts[keep]
-    if len(pts):
-        clearance = g * 0.55 if guides is None else min(g * 0.55, 0.0014)
-        pts = pts[min_dist(pts, bnd) > clearance]
-
-    coords = [Vector((p[0], p[1])) for p in bnd] + [Vector((p[0], p[1])) for p in pts]
-    edges, off = [], 0
-    for L in inset_loops:
-        n = len(L)
-        edges.extend((off + i, off + (i + 1) % n) for i in range(n))
-        off += n
-    out = geometry.delaunay_2d_cdt(coords, edges, [], 0, 1e-7, True)
-    oc, _, of, orig = out[0], out[1], out[2], out[3]
-    nb = len(bnd)
-    # map CDT output verts to: boundary index (ring top/bottom) or new interior verts
-    bnd_top = [i for r in rings for i in r[0]]
-    bnd_bot = [i for r in rings for i in r[P - 1]]
-    top_map, bot_map = {}, {}
-    for vi, origs in enumerate(orig):
-        o = origs[0] if len(origs) else None
-        if o is not None and o < nb:
-            top_map[vi] = bnd_top[o]
-            bot_map[vi] = bnd_bot[o]
-        else:
-            c = oc[vi]
-            top_map[vi] = len(V)
-            V.append((c[0], c[1], t))
-            bot_map[vi] = len(V)
-            V.append((c[0], c[1], 0.0))
-    for f in of:
-        if len(f) != 3:
-            continue
-        cxy = np.mean([[oc[i][0], oc[i][1]] for i in f], axis=0)[None, :]
-        if not inside(cxy, inset_loops[0])[0]:
-            continue
-        if any(inside(cxy, h)[0] for h in inset_loops[1:]):
-            continue
-        a, b2, c = (oc[i] for i in f)
-        ccw = (b2[0] - a[0]) * (c[1] - a[1]) - (b2[1] - a[1]) * (c[0] - a[0]) > 0
-        tri = f if ccw else (f[0], f[2], f[1])
-        F.append(tuple(top_map[i] for i in tri))
-        F.append(tuple(bot_map[i] for i in reversed(tri)))
-        FS += [slot, inner or slot]
+    g = grid * DETAIL if grid else step * 1.15
+    top_pts = _hex(lo, hi, g)
+    if guides is not None and len(guides):
+        # Only the guide rows, which run parallel to each engraving, may define its walls:
+        # stray grid points beside a groove would saw its edges into zigzags.
+        top_pts = top_pts[min_dist(top_pts, guides) > g * 0.7]
+        top_pts = np.vstack([top_pts, guides])
+    clearance = g * 0.55 if guides is None else min(g * 0.55, 0.0012)
+    bnd_top = np.array([i for r in rings for i in r[0]])
+    bnd_bot = np.array([i for r in rings for i in r[P - 1]])
+    g_bot = max(g * 3.0, 0.004)
+    caps = ((t, top_pts, clearance, bnd_top, False, slot),
+            (0.0, _hex(lo, hi, g_bot), g_bot * 0.55, bnd_bot, True, inner or slot))
+    for z, pts, clear, ring, flip, face_slot in caps:
+        xy, tris, index = _cap(bnd, inset_loops, pts, clear)
+        vid = np.where(index >= 0, ring[np.maximum(index, 0)], -1)
+        fresh = np.flatnonzero(vid < 0)
+        vid[fresh] = len(V) + np.arange(len(fresh))
+        V.extend((x, y, z) for x, y in xy[fresh])
+        tris = vid[tris]
+        if flip:
+            tris = tris[:, ::-1]
+        F.extend(map(tuple, tris.tolist()))
+        FS.extend([face_slot] * len(tris))
     return Geo(V, F, slot, FS if inner else None)
 
 
-def ribbon(path, width=0.003, height=0.002, z0=0.0, step=0.004, closed=False, taper=0.25, seg=4, slot='trim'):
+def ribbon(path, width=0.003, height=0.002, z0=0.0, step=0.004, closed=False, taper=0.25, seg=6, slot='trim'):
     """Raised rounded line in sheet space (ornament, border). path: (n,2). Sits on z0."""
-    P = resample(path, step, closed)
+    P = resample(path, step * DETAIL, closed)
     n = len(P)
     T = np.roll(P, -1, axis=0) - np.roll(P, 1, axis=0)
     if not closed:
@@ -380,6 +406,7 @@ def spiral(cx, cy, r0, r1, turns, start=0.0, sign=1, n=80):
 def lathe(profile, seg=32, a0=0.0, a1=2 * math.pi, closed_profile=False, slot='gold', rz=1.0):
     """Revolves [(r, y), ...] around +y. Points with r == 0 collapse into poles."""
     full = abs(a1 - a0 - 2 * math.pi) < 1e-9
+    seg = max(seg, int(round(seg * 0.75 / DETAIL)))
     cols = seg if full else seg + 1
     V, F, index = [], [], []
     for (r, y) in profile:
@@ -424,6 +451,7 @@ def _frames(P, up=(0, 1, 0)):
 def tube(path, radius, sides=12, step=None, caps=True, ellip=(1.0, 1.0), up=(0, 1, 0), slot='gold'):
     """Swept circle/ellipse along a 3D path; radius may be a number or per-point list."""
     P = np.asarray(path, float)
+    sides = max(sides, int(round(sides * 0.75 / DETAIL)))
     if step:
         L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
         n = max(2, int(L[-1] / step) + 1)
@@ -456,6 +484,8 @@ def tube(path, radius, sides=12, step=None, caps=True, ellip=(1.0, 1.0), up=(0, 
 
 
 def ellipsoid(c=(0, 0, 0), r=(1, 1, 1), seg=24, rings=14, slot='gold', top_only=False):
+    seg = max(seg, int(round(seg * 0.75 / DETAIL)))
+    rings = max(rings, int(round(rings * 0.75 / DETAIL)) // 2 * 2)
     V, F = [], []
     rmax = rings // 2 if top_only else rings
     for i in range(rmax + 1):

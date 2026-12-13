@@ -51,7 +51,7 @@ def _temple():
         p = spline([(-0.006 + i * 0.011, 0.004), (0.033 + i * 0.012, 0.049),
                     (0.067 + i * 0.010, 0.092), (0.120 + i * 0.007, 0.172 + 0.012 * i)], False, 16)
         marks.append((p, 0.0026, 0.0034))
-    geos = [chased_plate(surf, contour, 0.012, marks, bevel=0.0024, step=0.0017, slot='gold'),
+    geos = [chased_plate(surf, contour, 0.012, marks, bevel=0.0024, step=0.0017, slot='gold', panel=0.013),
             plate_rim(surf, contour, 0.0065, 0.0016, 0.0017, 0.011, 'trim')]
     blade = outline([(0.020, -0.001, 1), (0.060, 0.013), (0.103, 0.039), (0.134, 0.082, 1),
                      (0.102, 0.066), (0.074, 0.054), (0.039, 0.031)])
@@ -73,7 +73,7 @@ def helmet():
         brow = spline([(0.013 * s, -0.017), (0.050 * s, 0.025), (0.088 * s, 0.035),
                        (0.127 * s, 0.023), (0.171 * s, 0.039)], False, 16)
         marks += [(brow, 0.0025, 0.004), (spiral(0.100 * s, 0.034, 0.014, 0.002, 1.2, sign=s), 0.0018, 0.0028)]
-    geos = [chased_plate(surf, contour, t, marks, step=0.0018, inner='inner'),
+    geos = [chased_plate(surf, contour, t, marks, step=0.0018, inner='inner', panel=0.024),
             plate_rim(surf, contour, 0.0067, 0.0022, 0.002, t - 0.001),
             plate_rivets(surf, contour, 0.016, 0.049, t - 0.0018, r=0.0026)]
     brow = outline(sym([(0, -0.034, 1), (0.014, -0.004), (0.030, 0.025), (0.055, 0.045, 1),
@@ -84,7 +84,7 @@ def helmet():
     geos += _crest()
     band = outline([(0.193, 0.011, 1), (0.264, 0.007), (0.315, -0.004), (0.373, 0.007),
                     (0.439, 0.014, 1), (0.439, 0.050, 1), (0.315, 0.042), (0.193, 0.049, 1)])
-    geos.append(surf.wrap(slab(band, t=0.008, bevel=0.0027, step=0.0030, slot='gold', inner='inner')))
+    geos.append(chased_plate(surf, band, 0.008, [], bevel=0.0027, step=0.0024, inner='inner', panel=0.011))
     geos.append(plate_rim(surf, band, 0.006, 0.0017, 0.0019, 0.007))
 
     for s in (-1, 1):

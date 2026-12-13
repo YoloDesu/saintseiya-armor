@@ -45,7 +45,11 @@ def chest():
         (0.074, 0.166), (0.036, 0.14), (0.0, 0.132),
     ]
     ctrl = sym(half)
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0022, step=0.0045, slot='gold', inner='inner'))]
+    side_marks = []
+    for s in (1, -1):
+        side_marks.append((spline([(0.236 * s, 0.012), (0.266 * s, 0.062), (0.258 * s, 0.112), (0.222 * s, 0.146)], False, 14), 0.0022, 0.0026))
+        side_marks.append((spline([(0.214 * s, 0.000), (0.240 * s, 0.050), (0.236 * s, 0.098)], False, 10), 0.0018, 0.0022))
+    geos = [chased_plate(surf, outline(ctrl), T, side_marks, bevel=0.0022, step=0.0034, inner='inner', panel=0.021)]
     geos.append(_border(ctrl, surf))
     geos.append(_double(ctrl, surf))
     # Separate cast lobes with chased flame patterns and a narrow cut at the breastbone.
@@ -54,14 +58,23 @@ def chest():
         pec_ctrl = [(0.013 * s, 0.041, 1), (0.058 * s, 0.012), (0.116 * s, 0.017), (0.180 * s, 0.037),
                     (0.219 * s, 0.071), (0.222 * s, 0.12), (0.168 * s, 0.170, 1),
                     (0.114 * s, 0.121), (0.051 * s, 0.087), (0.017 * s, 0.071)]
-        marks = []
-        for dx, cy, r in ((0.087, 0.055, 0.023), (0.152, 0.089, 0.022), (0.191, 0.113, 0.017)):
-            volute = spiral(dx * s, cy, r, 0.003, 1.17, start=-math.pi / 2, sign=s, n=88)
-            marks.append((volute, 0.0025, 0.0034))
-        p = spline([(0.032 * s, 0.050), (0.068 * s, 0.035), (0.116 * s, 0.043),
-                    (0.178 * s, 0.057), (0.204 * s, 0.083)], False, 15)
-        marks.append((p, 0.0027, 0.0044))
-        geos.append(chased_plate(psurf, outline(pec_ctrl), 0.015, marks, bevel=0.0042, step=0.0020, lift=0.001))
+        # Sagittarius' wing on each pectoral: four cast feathers fanning out from a volute.
+        marks = [(spiral(0.050 * s, 0.060, 0.016, 0.0025, 1.25, start=-math.pi / 2, sign=s, n=80), 0.0024, 0.0034)]
+        pivot = np.array([0.060 * s, 0.062])
+        for k, (tip, bulge) in enumerate((((0.200, 0.058), 0.010), ((0.199, 0.094), 0.012),
+                                          ((0.176, 0.124), 0.012), ((0.140, 0.146), 0.010))):
+            tip = np.array([tip[0] * s, tip[1]])
+            axis = tip - pivot
+            side = np.array([-axis[1], axis[0]]) / np.linalg.norm(axis)
+            start = pivot + axis * 0.10
+            leaf = spline([tuple(start), tuple(start + axis * 0.35 + side * bulge),
+                           tuple(start + axis * 0.82 + side * bulge * 0.55), tuple(tip),
+                           tuple(start + axis * 0.80 - side * bulge * 0.45), tuple(start + axis * 0.32 - side * bulge * 0.8)], True, 14)
+            marks.append((leaf, 0.0021, 0.0030, True))
+            marks.append((spline([tuple(start + axis * 0.08), tuple(start + axis * 0.5 + side * bulge * 0.12),
+                                  tuple(start + axis * 0.86)], False, 12), 0.0013, 0.0018))
+        marks.append((spline([(0.032 * s, 0.046), (0.07 * s, 0.032), (0.12 * s, 0.036), (0.17 * s, 0.046)], False, 14), 0.0022, 0.0034))
+        geos.append(chased_plate(psurf, outline(pec_ctrl), 0.015, marks, bevel=0.0042, step=0.0020, lift=0.001, panel=0.016))
         geos.append(_border(pec_ctrl, psurf, inset=0.0075, w=0.0024, z=0.0155))
         # Swept collar flange: a real edge break between pectoral and shoulder, visible in profile.
         collar = [(0.030 * s, 0.094, 1), (0.086 * s, 0.111), (0.143 * s, 0.161), (0.169 * s, 0.208, 1),
@@ -93,7 +106,7 @@ def chest():
             paths.append((spline([(sx * hw * 0.30, y1 - 0.004), (sx * hw * 0.55, y1 - 0.012),
                                   (sx * hw * 0.70, (y0 + y1) / 2)], False, 10), 0.0015, 0.0018))
         geos.append(chased_plate(surf, outline(bctrl), band_t, paths, bevel=0.0026, step=0.0020,
-                                 lift=lift, inner='inner'))
+                                 lift=lift, inner='inner', panel=0.012))
         geos.append(_border(bctrl, surf, inset=0.0055, w=0.0016, h=0.0018, z=band_t + lift))
         keel = outline(sym([(0, y0 + 0.001, 1), (0.019, y0 + 0.011), (0.024, y1 - 0.009),
                             (0.013, y1 + 0.002), (0, y1 + 0.006, 1)]))
@@ -110,14 +123,25 @@ def back():
         (0.262, 0.13), (0.2, 0.172), (0.15, 0.21, 1), (0.1, 0.19), (0.05, 0.172), (0.0, 0.168),
     ]
     ctrl = sym(half)
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0022, step=0.0045, slot='gold', inner='inner')), _border(ctrl, surf), _double(ctrl, surf), _rivets(ctrl, surf, inset=0.022)]
+    low = []
+    for s in (1, -1):
+        low.append((spline([(0.05 * s, -0.112), (0.13 * s, -0.098), (0.205 * s, -0.052), (0.236 * s, 0.02)], False, 16), 0.0024, 0.0028))
+        low.append((spline([(0.21 * s, 0.13), (0.17 * s, 0.168), (0.11 * s, 0.176)], False, 10), 0.0020, 0.0024))
+    geos = [chased_plate(surf, outline(ctrl), T, low, bevel=0.0022, step=0.0034, inner='inner', panel=0.032),
+            _border(ctrl, surf), _double(ctrl, surf), _rivets(ctrl, surf, inset=0.022)]
     geos.append(_relief([(0.0, -0.11), (0.0, 0.15)], surf, w=0.005, h=0.004, taper=0.12))
     for s in (1, -1):
         blade = spline([(0.02 * s, 0.155), (0.12 * s, 0.14), (0.2 * s, 0.08), (0.2 * s, 0.0), (0.12 * s, -0.04), (0.04 * s, -0.06)], False, 12)
         surround = stroke(blade, [0.007, 0.031, 0.041, 0.037, 0.024, 0.003])
         geos.append(chased_plate(surf, surround, 0.011, [(blade, 0.003, 0.0044)], bevel=0.003, step=0.0023, lift=T - 0.003, slot='gold'))
         geos.append(_relief(spiral(0.14 * s, -0.08, 0.03, 0.008, 1.1, start=math.pi, sign=-s), surf, w=0.0024, taper=0.15))
-    # wing sockets: bosses that reach back to the wing roots at (±0.09, 0.08, -0.15)
+    return geos
+
+
+def back_sockets():
+    """Wing sockets: bosses that reach back to the wing roots at (±0.09, 0.08, -0.15). A separate
+    node, hidden when the back plate becomes the centaur's saddle in the object form."""
+    geos = []
     for s in (1, -1):
         prof = [(0.0, 0.0), (0.032, 0.0), (0.036, 0.008), (0.03, 0.024), (0.024, 0.036), (0.0, 0.04)]
         boss = lathe(prof, seg=28, slot='trim').xform(M((0.09 * s, 0.08, -0.098), (-90, 0, 0)))
@@ -137,7 +161,8 @@ def belt():
             return np.stack([r * np.sin(th), y, r * 0.7 * np.cos(th)], axis=1)
         return Surface(fn)
     rs = ring_surface(lambda y: 0.163 + 0.0 * y)
-    band = [(-0.497, -0.034, 1), (0.497, -0.034, 1), (0.497, 0.034, 1), (-0.497, 0.034, 1)]
+    # wraps the full waist (2*pi*0.16 = 1.005) with the ends overlapping slightly at the back
+    band = [(-0.507, -0.034, 1), (0.507, -0.034, 1), (0.507, 0.034, 1), (-0.507, 0.034, 1)]
     geos.append(rs.wrap(slab(outline(band, 2), t=0.007, bevel=0.0025, step=0.006, slot='gold', inner='inner')))
     for y in (-0.024, 0.024):
         geos.append(rs.wrap(ribbon(np.array([[-0.49, y], [0.49, y]]), 0.0035, 0.003, z0=0.0065, taper=0.02, slot='trim')))
@@ -178,7 +203,7 @@ def skirt():
                         (0.082 * s, -0.103), (0.063 * s, -0.105)], False, 18)
         marks.append((vine, 0.0033, 0.0058))
         marks.append((spiral(0.069 * s, -0.176, 0.019, 0.003, 1.16, start=math.pi * 0.5, sign=s), 0.0026, 0.0044))
-    geos.append(chased_plate(front, outline(ctrl), 0.013, marks, bevel=0.0044, step=0.0025, inner='inner'))
+    geos.append(chased_plate(front, outline(ctrl), 0.013, marks, bevel=0.0044, step=0.0025, inner='inner', panel=0.02))
     geos.append(_border(ctrl, front, inset=0.009, w=0.003, h=0.0026, z=0.013, slot='trim'))
     spear = outline(sym([(0, -0.292, 1), (0.019, -0.241), (0.023, -0.197), (0.014, -0.147),
                           (0.031, -0.103, 1), (0.014, -0.078), (0, -0.045, 1)]))
@@ -195,10 +220,10 @@ def skirt():
                               (x - s * 0.064, y + 0.003), (x - s * 0.064, y - 0.112)])
             cut = spiral(x, y - 0.092, 0.037, 0.004, 1.23, start=math.pi / 2, sign=s)
             geos.append(chased_plate(side, tasset, 0.012, [(cut, 0.0026, 0.0046)], step=0.0028,
-                                     bevel=0.004, lift=i * -0.004, slot='gold', inner='inner'))
+                                     bevel=0.004, lift=i * -0.004, slot='gold', inner='inner', panel=0.015))
             geos.append(plate_rim(side, tasset, 0.007, 0.002, 0.0022, 0.011 - i * 0.004, 'trim'))
     back = hip_surface(0.17, 0.7, 0.12)
     bflap = [(0.0, -0.16, 1), (0.08, -0.12), (0.1, -0.02), (0.09, 0.0, 1), (-0.09, 0.0, 1), (-0.1, -0.02), (-0.08, -0.12)]
-    g = slab(outline(bflap), t=0.006, bevel=0.002, step=0.0045, slot='gold', inner='inner').xform(M((0.5345, 0, 0)))
-    geos.append(back.wrap(g))
+    shifted = [(x + 0.5345, y) + tuple(r) for x, y, *r in bflap]
+    geos.append(chased_plate(back, outline(shifted), 0.006, [], bevel=0.002, step=0.0034, inner='inner', panel=0.013))
     return geos

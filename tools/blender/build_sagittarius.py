@@ -45,6 +45,12 @@ def wing(name='asa'):
     return root
 
 
+def back_plate():
+    root = blend.make_object('dorsal', torso.back())
+    blend.make_object('dorsal_encaixes', torso.back_sockets(), parent=root)
+    return root
+
+
 def shoulder():
     root = blend.make_object('ombreira', wings.shoulder())
     blend.make_object('ombreira_lames', wings.shoulder_lames(), parent=root)
@@ -61,7 +67,7 @@ def greave():
 PIECES = {
     'elmo': lambda: blend.make_object('elmo', head.helmet()),
     'peitoral': lambda: blend.make_object('peitoral', torso.chest()),
-    'dorsal': lambda: blend.make_object('dorsal', torso.back()),
+    'dorsal': lambda: back_plate(),
     'cinturao': lambda: blend.make_object('cinturao', torso.belt()),
     'saiote': lambda: blend.make_object('saiote', torso.skirt()),
     'ombreira': shoulder,
@@ -97,7 +103,7 @@ def frame_object():
 # Rigid assemblies baked as one (their parts never move apart); everything else bakes per object.
 TOGETHER = ('estrutura', 'perneira')
 
-REQUIRED = ['elmo', 'peitoral', 'dorsal', 'cinturao', 'saiote', 'ombreira', 'ombreira_lames', 'bracelete', 'manopla', 'coxal',
+REQUIRED = ['elmo', 'peitoral', 'dorsal', 'dorsal_encaixes', 'cinturao', 'saiote', 'ombreira', 'ombreira_lames', 'bracelete', 'manopla', 'coxal',
             'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
             'caixa_frente', 'estrutura_corpo', 'perneira_sapata'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
@@ -122,6 +128,7 @@ def verify_glb(path):
     for parent, child_names in {
         'asa': [n for n in REQUIRED if n.startswith('asa_')],
         'ombreira': ['ombreira_lames'],
+        'dorsal': ['dorsal_encaixes'],
         'perneira': ['perneira_sapata'],
         'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
         'estrutura': ['estrutura_corpo', 'estrutura_pernas'],
@@ -140,7 +147,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out')
     ap.add_argument('--lite', help='also export a decimated copy for phones and modest GPUs')
-    ap.add_argument('--ratio', type=float, default=0.18)
+    ap.add_argument('--ratio', type=float, help='decimation ratio for --lite (default: aim at --lite-tris)')
+    ap.add_argument('--lite-tris', type=int, default=850_000, help='triangle budget of the lite model')
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
@@ -187,16 +195,17 @@ def main():
             verify_glb(os.path.abspath(args.out))
         if args.lite:
             import bpy
+            ratio = args.ratio or min(1.0, args.lite_tris / max(total, 1))
             for ob in bpy.data.objects:
                 if ob.type == 'MESH':
                     mod = ob.modifiers.new('lod', 'DECIMATE')
-                    mod.ratio = args.ratio
+                    mod.ratio = ratio
                     with bpy.context.temp_override(object=ob, active_object=ob):
                         bpy.ops.object.modifier_apply(modifier=mod.name)
             if not args.no_bake:
                 bake.requantize(bpy.data.objects)  # decimation interpolated the baked colours
             blend.export_glb(os.path.abspath(args.lite))
-            print(f'[export] {args.lite} {os.path.getsize(args.lite) / 1e6:.2f} MB (decimated x{args.ratio})', flush=True)
+            print(f'[export] {args.lite} {os.path.getsize(args.lite) / 1e6:.2f} MB (decimated x{ratio:.3f})', flush=True)
             if not args.only:
                 verify_glb(os.path.abspath(args.lite))
 

@@ -10,6 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import type { BlueprintDims, FinishId, FormId } from '../core/state/viewer-state';
 import { Cosmo } from './cosmo';
 import { createStage, type Stage } from './environment';
+import { InkPass } from './ink-pass';
 import { MaterialBank } from './materials';
 import type { BodyForm, BuiltPiece, Channels, ClothModel, PieceModel } from './model';
 import { PandoraBox } from './pandora-box';
@@ -70,6 +71,8 @@ export class ArmorViewer {
   private readonly bloom: UnrealBloomPass;
   /** Screen-space contact shadows between pieces; only on capable desktops. */
   private readonly gtao: GTAOPass | null = null;
+  /** Ink lines for the anime finish and the technical drawing. */
+  private readonly ink: InkPass;
   private readonly bank = new MaterialBank();
   private readonly stage: Stage;
   private readonly cosmo = new Cosmo();
@@ -138,6 +141,9 @@ export class ArmorViewer {
     const rt = new THREE.WebGLRenderTarget(16, 16, { samples: 4, type: THREE.HalfFloatType });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.ink = new InkPass(this.scene, this.camera);
+    this.ink.enabled = false;
+    this.composer.addPass(this.ink);
     if (richDevice()) {
       this.gtao = new GTAOPass(this.scene, this.camera, 16, 16);
       this.gtao.updateGtaoMaterial({ radius: 0.16, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
@@ -515,6 +521,9 @@ export class ArmorViewer {
     this.bank.glow(this.blueprint ? 0 : this.cosmoLevel, this.selected === BOX_PIECE ? 'box' : this.selected, this.time);
     const anime = this.finish === 'anime';
     if (this.gtao) this.gtao.enabled = !this.blueprint && !anime;
+    this.ink.enabled = this.blueprint || anime;
+    this.ink.color.set(this.blueprint ? '#69d8f2' : '#2a1602');
+    this.ink.strength = this.blueprint ? 0.95 : 0.85;
     this.bloom.strength = this.blueprint ? 0.25 : (anime ? 0.08 : 0.105) + this.cosmoLevel * (anime ? 0.5 : 0.95);
     this.cosmo.ambient(dt, this.clothBox(), this.blueprint ? 0 : 5 + this.cosmoLevel * 90);
     this.cosmo.points.visible = !this.blueprint;
