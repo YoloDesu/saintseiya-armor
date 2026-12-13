@@ -203,6 +203,10 @@ export class ArmorViewer {
       const centres = this.pieces.map((r) => this.hotWorld(r.model.poses[f], r.hot));
       const c = centres.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(centres.length);
       this.pieces.forEach((r, i) => {
+        if (r.model.anchor) {
+          this.offsets[f].set(r.model.id, new THREE.Vector3());
+          return;
+        }
         const off = centres[i].clone().sub(c).multiply(spread[f]);
         const extra = r.model.explode?.[f];
         if (extra) off.add(new THREE.Vector3(...extra));

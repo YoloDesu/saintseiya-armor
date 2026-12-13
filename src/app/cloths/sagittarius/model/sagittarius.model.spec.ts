@@ -1,21 +1,29 @@
 import * as THREE from 'three';
 import { MaterialBank } from '../../../three/materials';
 import { SAGITTARIUS_PIECES } from '../sagittarius.info';
-import { SAGITTARIUS_MODEL } from './sagittarius.model';
+import { SAGITTARIUS_MODEL, makeModel } from './sagittarius.model';
 
 const finite = (v: THREE.Vector3) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 
 describe('Sagittarius model', () => {
   const pieces = SAGITTARIUS_MODEL.pieces;
 
-  it('has the 19 pieces described in the dossier', () => {
+  it('has the 19 cloth pieces, plus the object frame in the detailed model', () => {
     expect(pieces.length).toBe(19);
     expect(new Set(pieces.map((p) => p.id)).size).toBe(19);
-    expect(pieces.map((p) => p.id).sort()).toEqual(SAGITTARIUS_PIECES.map((p) => p.id).sort());
+    const detailed = makeModel(true).pieces.map((p) => p.id).sort();
+    expect(detailed.length).toBe(20);
+    expect(detailed).toEqual(SAGITTARIUS_PIECES.map((p) => p.id).sort());
+  });
+
+  it('keeps the detailed object frame anchored and hidden when worn', () => {
+    const frame = makeModel(true).pieces.find((p) => p.id === 'estrutura')!;
+    expect(frame.anchor).toBe(true);
+    expect(frame.poses.worn.hidden).toBe(true);
   });
 
   it('places every piece in the object and worn forms', () => {
-    for (const p of pieces) {
+    for (const p of [...pieces, ...makeModel(true).pieces]) {
       for (const form of ['object', 'worn'] as const) {
         const pose = p.poses[form];
         expect(finite(pose.p), `${p.id} ${form} position`).toBe(true);

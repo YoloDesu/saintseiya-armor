@@ -3,8 +3,9 @@
 import * as THREE from 'three';
 import type { V3 } from '../../../three/kit/geometry';
 import { sagittariusGlyph } from '../../../three/kit/geometry';
-import type { BodyForm, ClothModel, PieceModel } from '../../../three/model';
+import type { ClothModel, PieceModel } from '../../../three/model';
 import { P, aimPose, basisPose, basisQuatYZ, compose, mirrorPose, type Pose } from '../../../three/pose';
+import { DETAILED_URL, glbPiece, loadDetailed } from './detailed';
 import {
   BOW, buildArrow, buildBack, buildBelt, buildBow, buildBracer, buildChest, buildGauntlet,
   buildGreave, buildHelmet, buildShoulder, buildSkirt, buildThigh, buildWing,
@@ -58,11 +59,11 @@ const bowQ = basisQuatYZ(bowUp, aim);
 
 const objectWingL = basisPose([0.15, 1.64, -0.09], [-0.5, 0.25, -1], [0.2, 1, 0]);
 
-const both = <T extends Record<BodyForm, Pose>>(left: T) => left;
+type Build = PieceModel['build'];
 
 function pair(
   id: string,
-  build: (side: 1 | -1) => PieceModel['build'],
+  build: (side: 1 | -1) => Build,
   worn: Pose,
   objectL: Pose,
   objectR: Pose | null,
@@ -71,7 +72,7 @@ function pair(
   explode?: { L?: PieceModel['explode']; R?: PieceModel['explode'] },
 ): PieceModel[] {
   return [
-    { id: `${id}-e`, build: build(1), poses: both({ worn, object: objectL }), hotspot, order, explode: explode?.L },
+    { id: `${id}-e`, build: build(1), poses: { worn, object: objectL }, hotspot, order, explode: explode?.L },
     {
       id: `${id}-d`,
       build: build(-1),
@@ -83,79 +84,116 @@ function pair(
   ];
 }
 
-const PIECES: PieceModel[] = [
-  ...pair('perneira', (s) => (b, o) => buildGreave(b, o, s), wornL.greave,
-    aimPose([-0.66, 0.98, -0.13], [-0.8, 0, -0.13], [1, 0, 0], [1.1, 2, 1.1]),
-    aimPose([-0.6, 0.98, 0.13], [-0.68, 0, 0.13], [1, 0, 0], [1.1, 2, 1.1]),
-    [0.0, -0.2, 0.07], 0),
-  ...pair('coxal', (s) => (b, o) => buildThigh(b, o, s), wornL.thigh,
-    aimPose([0.24, 1.0, -0.13], [0.62, 0.74, -0.13], [0.5, 1, 0], [1.15, 1.5, 1.15]),
-    aimPose([0.22, 1.0, 0.13], [0.27, 0.05, 0.13], [1, 0, 0], [1.15, 2.2, 1.15]),
-    [0.03, -0.2, 0.08], 1),
-  {
-    id: 'cinturao', build: buildBelt, hotspot: [0, 0, 0.13], order: 2.2,
-    poses: { worn: P(B.waist), object: basisPose([0.0, 1.06, 0], [0, 1, 0], [1, 0, 0], [1.45, 1, 1.75]) },
-    explode: { worn: [0, 0.08, 0.06], object: [0.1, -0.1, 0] },
-  },
-  {
-    id: 'dorsal', build: buildBack, hotspot: [0, 0.05, -0.15], order: 2,
-    poses: { worn: P(B.chest), object: basisPose([-0.34, 0.96, 0], [0, 0, -1], [1, 0, 0], [1.25, 2.2, 3.0]) },
-    explode: { worn: [0, 0.05, -0.25], object: [0, 0.35, 0] },
-  },
-  {
-    id: 'saiote', build: buildSkirt, hotspot: [0, -0.16, 0.14], order: 2.6,
-    poses: { worn: P(B.waist), object: human(P(B.waist)) },
-    explode: { worn: [0, -0.16, 0.22], object: [0.25, -0.1, 0] },
-  },
-  {
-    id: 'peitoral', build: buildChest, hotspot: [0, 0.04, 0.16], order: 3,
-    poses: { worn: P(B.chest), object: human(P(B.chest)) },
-    explode: { worn: [0, 0.04, 0.24], object: [0.2, 0.08, 0] },
-  },
-  ...pair('ombreira', (s) => (b, o) => buildShoulder(b, o, s), wornL.shoulder,
-    human(wornL.shoulder), human(mirrorPose(wornL.shoulder, 'x')),
-    [0.06, 0.07, 0], 4),
-  ...pair('bracelete', (s) => (b, o) => buildBracer(b, o, s), wornL.bracer,
-    aimPose(arr(elbowL), arr(wristL), [0, 1, 0]),
-    aimPose(arr(elbowR), arr(wristR), [0, 1, 0]),
-    [0.05, -0.12, 0], 5),
-  ...pair('manopla', (s) => (b, o) => buildGauntlet(b, o, s), wornL.gauntlet,
-    aimPose(arr(wristL), arr(handL), [0, 1, 0]),
-    aimPose(arr(wristR), arr(nock.clone().addScaledVector(aim, 0.05)), [0, 1, 0]),
-    [0.045, -0.06, 0], 6),
-  ...pair('asa', (s) => (b, o) => buildWing(b, o, s), wornL.wing,
-    objectWingL, null,
-    [0.22, 0.02, 0.02], 7,
-    { L: { worn: [0.35, 0.1, -0.25], object: [0, 0.3, -0.35] }, R: { worn: [-0.35, 0.1, -0.25], object: [0, 0.3, 0.35] } }),
-  {
-    id: 'elmo', build: buildHelmet, hotspot: [0, 0.2, 0.1], order: 8,
-    poses: { worn: P(B.head), object: human(P(B.head, [-12, 0, 0])) },
-    explode: { worn: [0, 0.3, 0], object: [0.1, 0.35, 0] },
-  },
-  {
-    id: 'arco', build: buildBow, hotspot: [0, 0.3, 0.04], order: 9,
-    poses: { worn: wornBow, object: { p: grip.clone(), q: bowQ.clone(), s: new THREE.Vector3(1, 1, 1) } },
-    explode: { worn: [0.3, 0, 0.1], object: [0.35, 0.1, -0.2] },
-  },
-  {
-    id: 'flecha', build: buildArrow, hotspot: [0, 0, 0.62], order: 9.5,
-    poses: { worn: wornArrow, object: { p: nock.clone(), q: bowQ.clone(), s: new THREE.Vector3(1, 1, 1) } },
-    explode: { worn: [-0.3, 0, 0.1], object: [0.2, 0.25, 0.2] },
-  },
-];
+const ONE = () => new THREE.Vector3(1, 1, 1);
 
-export const SAGITTARIUS_MODEL: ClothModel = {
-  id: 'sagittarius',
-  pieces: PIECES,
-  channels: {
-    box: { wings: 0, draw: 0 },
-    object: { wings: 1, draw: 1 },
-    worn: { wings: 0.35, draw: 0 },
-  },
-  view: {
-    box: { target: [0, 0.5, 0], dist: 5.4 },
-    object: { target: [0.05, 1.2, 0], dist: 8.8 },
-    worn: { target: [0, 0.98, 0], dist: 7.4 },
-  },
-  emblem: () => sagittariusGlyph(0.2, 0.014),
-};
+/**
+ * Object-form leg layout. The detailed model has an internal frame (like a figure's object
+ * frame), so the leg armour sits at natural size on its joints; the procedural fallback has no
+ * frame and stretches the pieces into whole legs instead.
+ */
+function legs(detailed: boolean) {
+  if (detailed) {
+    return {
+      greaveL: aimPose([-0.72, 0.5, -0.13], [-0.74, 0.08, -0.13], [1, 0, 0]),
+      greaveR: aimPose([-0.62, 0.5, 0.13], [-0.6, 0.08, 0.13], [1, 0, 0]),
+      thighL: aimPose([0.26, 1.0, -0.13], [0.55, 0.72, -0.13], [0.6, 1, 0]),
+      thighR: aimPose([0.24, 1.0, 0.13], [0.27, 0.56, 0.13], [1, 0, 0]),
+      belt: basisPose([0.02, 1.03, 0], [0, 1, 0], [1, 0, 0], [1.32, 1, 1.72]),
+      back: basisPose([-0.3, 0.9, 0], [0, 0, -1], [1, 0, 0], [1.3, 2.0, 2.4]),
+    };
+  }
+  return {
+    greaveL: aimPose([-0.66, 0.98, -0.13], [-0.8, 0, -0.13], [1, 0, 0], [1.1, 2, 1.1]),
+    greaveR: aimPose([-0.6, 0.98, 0.13], [-0.68, 0, 0.13], [1, 0, 0], [1.1, 2, 1.1]),
+    thighL: aimPose([0.24, 1.0, -0.13], [0.62, 0.74, -0.13], [0.5, 1, 0], [1.15, 1.5, 1.15]),
+    thighR: aimPose([0.22, 1.0, 0.13], [0.27, 0.05, 0.13], [1, 0, 0], [1.15, 2.2, 1.15]),
+    belt: basisPose([0.0, 1.06, 0], [0, 1, 0], [1, 0, 0], [1.45, 1, 1.75]),
+    back: basisPose([-0.34, 0.96, 0], [0, 0, -1], [1, 0, 0], [1.25, 2.2, 3.0]),
+  };
+}
+
+/** The cloth's pieces; `detailed` uses the Blender-sculpted GLB (see detailed.ts). */
+export function makeModel(detailed: boolean): ClothModel {
+  const g = (name: string, side: 1 | -1, fallback: Build): Build => (detailed ? glbPiece(name, side, fallback) : fallback);
+  const L = legs(detailed);
+  const pieces: PieceModel[] = [
+    ...pair('perneira', (s) => g('perneira', s, (b, o) => buildGreave(b, o, s)), wornL.greave, L.greaveL, L.greaveR, [0.0, -0.2, 0.07], 0),
+    ...pair('coxal', (s) => g('coxal', s, (b, o) => buildThigh(b, o, s)), wornL.thigh, L.thighL, L.thighR, [0.03, -0.2, 0.08], 1),
+    {
+      id: 'cinturao', build: g('cinturao', 1, buildBelt), hotspot: [0, 0, 0.13], order: 2.2,
+      poses: { worn: P(B.waist), object: L.belt },
+      explode: { worn: [0, 0.08, 0.06], object: [0.1, -0.1, 0] },
+    },
+    {
+      id: 'dorsal', build: g('dorsal', 1, buildBack), hotspot: [0, 0.05, -0.15], order: 2,
+      poses: { worn: P(B.chest), object: L.back },
+      explode: { worn: [0, 0.05, -0.25], object: [0, 0.35, 0] },
+    },
+    {
+      id: 'saiote', build: g('saiote', 1, buildSkirt), hotspot: [0, -0.16, 0.14], order: 2.6,
+      poses: { worn: P(B.waist), object: human(P(B.waist)) },
+      explode: { worn: [0, -0.16, 0.22], object: [0.25, -0.1, 0] },
+    },
+    {
+      id: 'peitoral', build: g('peitoral', 1, buildChest), hotspot: [0, 0.04, 0.16], order: 3,
+      poses: { worn: P(B.chest), object: human(P(B.chest)) },
+      explode: { worn: [0, 0.04, 0.24], object: [0.2, 0.08, 0] },
+    },
+    ...pair('ombreira', (s) => g('ombreira', s, (b, o) => buildShoulder(b, o, s)), wornL.shoulder,
+      human(wornL.shoulder), human(mirrorPose(wornL.shoulder, 'x')), [0.06, 0.08, 0], 4),
+    ...pair('bracelete', (s) => g('bracelete', s, (b, o) => buildBracer(b, o, s)), wornL.bracer,
+      aimPose(arr(elbowL), arr(wristL), [0, 1, 0]), aimPose(arr(elbowR), arr(wristR), [0, 1, 0]), [0.05, -0.12, 0], 5),
+    ...pair('manopla', (s) => g('manopla', s, (b, o) => buildGauntlet(b, o, s)), wornL.gauntlet,
+      aimPose(arr(wristL), arr(handL), [0, 1, 0]),
+      aimPose(arr(wristR), arr(nock.clone().addScaledVector(aim, 0.05)), [0, 1, 0]), [0.045, -0.06, 0], 6),
+    ...pair('asa', (s) => g('asa', s, (b, o) => buildWing(b, o, s)), wornL.wing, objectWingL, null, [0.22, 0.02, 0.02], 7,
+      { L: { worn: [0.35, 0.1, -0.25], object: [0, 0.3, -0.35] }, R: { worn: [-0.35, 0.1, -0.25], object: [0, 0.3, 0.35] } }),
+    {
+      id: 'elmo', build: g('elmo', 1, buildHelmet), hotspot: [0, 0.2, 0.1], order: 8,
+      poses: { worn: P(B.head), object: human(P(B.head, [-12, 0, 0])) },
+      explode: { worn: [0, 0.3, 0], object: [0.1, 0.35, 0] },
+    },
+    {
+      id: 'arco', build: g('arco', 1, buildBow), hotspot: [0, 0.3, 0.04], order: 9,
+      poses: { worn: wornBow, object: { p: grip.clone(), q: bowQ.clone(), s: ONE() } },
+      explode: { worn: [0.3, 0, 0.1], object: [0.35, 0.1, -0.2] },
+    },
+    {
+      id: 'flecha', build: g('flecha', 1, buildArrow), hotspot: [0, 0, 0.62], order: 9.5,
+      poses: { worn: wornArrow, object: { p: nock.clone(), q: bowQ.clone(), s: ONE() } },
+      explode: { worn: [-0.3, 0, 0.1], object: [0.2, 0.25, 0.2] },
+    },
+  ];
+  if (detailed) {
+    pieces.push({
+      id: 'estrutura', build: g('estrutura', 1, () => ({ root: new THREE.Group() })), hotspot: [-0.3, 1.0, 0.19], order: 1.6, anchor: true,
+      poses: {
+        object: P([0, 0, 0]),
+        worn: { p: new THREE.Vector3(-0.2, 0.9, 0), q: new THREE.Quaternion(), s: new THREE.Vector3(0.001, 0.001, 0.001), hidden: true },
+      },
+    });
+  }
+  return {
+    id: 'sagittarius',
+    pieces,
+    channels: {
+      box: { wings: 0, draw: 0 },
+      object: { wings: 1, draw: 1 },
+      worn: { wings: 0.35, draw: 0 },
+    },
+    view: {
+      box: { target: [0, 0.5, 0], dist: 5.4 },
+      object: { target: [0.0, 1.2, 0], dist: 9.2 },
+      worn: { target: [0, 0.98, 0], dist: 7.6 },
+    },
+    emblem: () => sagittariusGlyph(0.2, 0.014),
+  };
+}
+
+/** Procedural model (no network); kept for tests and as the fallback. */
+export const SAGITTARIUS_MODEL = makeModel(false);
+
+/** Loads the detailed GLB when available and returns the matching model. */
+export async function loadSagittarius(url = DETAILED_URL): Promise<ClothModel> {
+  return makeModel(await loadDetailed(url));
+}

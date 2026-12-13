@@ -1,0 +1,132 @@
+"""Builds the detailed Sagittarius Gold Cloth and exports it as a Draco-compressed GLB.
+
+    blender -b --factory-startup -P tools/blender/build_sagittarius.py -- \
+        --out public/models/sagittarius.glb [--only peitoral,asa] [--preview DIR]
+
+Each piece is exported as a root node named after the piece (left-side pieces only: the web
+viewer mirrors them for the right side). Wing feathers are separate child nodes so the viewer
+can fan them open. Materials are named gold / trim / pale / dark and mapped to finishes in code.
+"""
+import argparse
+import math
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import numpy as np  # noqa: E402
+
+from armorkit import blend  # noqa: E402
+from armorkit.kit import M  # noqa: E402
+from sagittarius import head, limbs, torso, weapons, wings, frame  # noqa: E402
+
+
+def wing(name='asa'):
+    root = blend.empty(name)
+    blend.make_object(f'{name}_raiz', wings.wing_root(), parent=root)
+    arm = blend.make_object(f'{name}_braco', wings.wing_arm(), parent=root)
+    feathers = []
+    for i in range(wings.FEATHERS):
+        f = blend.make_object(f'{name}_pena{i}', wings.primary(i), parent=root)
+        feathers.append(f)
+    # preview pose (the web viewer drives these at runtime)
+    a = math.radians(10)
+    blend.place(arm, M(r=(0, 0, math.degrees(a))))
+    for i, f in enumerate(feathers):
+        t = i / (wings.FEATHERS - 1)
+        px = 0.05 + 0.46 * t
+        x, y = px * math.cos(a) + 0.02 * math.sin(a), px * math.sin(a) - 0.02 * math.cos(a)
+        phi = -105 + 95 * t
+        blend.place(f, M((x, y, -0.008 * i), (0, 0, phi - 90)))
+    return root
+
+
+PIECES = {
+    'elmo': lambda: blend.make_object('elmo', head.helmet()),
+    'peitoral': lambda: blend.make_object('peitoral', torso.chest()),
+    'dorsal': lambda: blend.make_object('dorsal', torso.back()),
+    'cinturao': lambda: blend.make_object('cinturao', torso.belt()),
+    'saiote': lambda: blend.make_object('saiote', torso.skirt()),
+    'ombreira': lambda: blend.make_object('ombreira', wings.shoulder()),
+    'bracelete': lambda: blend.make_object('bracelete', limbs.bracer()),
+    'manopla': lambda: blend.make_object('manopla', limbs.gauntlet()),
+    'coxal': lambda: blend.make_object('coxal', limbs.thigh()),
+    'perneira': lambda: blend.make_object('perneira', limbs.greave()),
+    'asa': wing,
+    'arco': lambda: blend.make_object('arco', weapons.bow()),
+    'flecha': lambda: blend.make_object('flecha', weapons.arrow()),
+    'estrutura': lambda: frame_object(),
+}
+
+
+def frame_object():
+    root = blend.empty('estrutura')
+    for name, geos in frame.parts().items():
+        blend.make_object(f'estrutura_{name}', geos, parent=root)
+    return root
+
+
+REQUIRED = ['elmo', 'peitoral', 'dorsal', 'cinturao', 'saiote', 'ombreira', 'bracelete', 'manopla', 'coxal',
+            'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)]
+
+
+def verify_glb(path):
+    """Reads the GLB's JSON chunk and checks that every node the web viewer looks up exists."""
+    import json
+    import struct
+    with open(path, 'rb') as fh:
+        data = fh.read()
+    magic, _, _ = struct.unpack_from('<III', data, 0)
+    assert magic == 0x46546C67, 'not a GLB file'
+    length, kind = struct.unpack_from('<II', data, 12)
+    doc = json.loads(data[20:20 + length])
+    names = {n.get('name') for n in doc.get('nodes', [])}
+    missing = [n for n in REQUIRED if n not in names]
+    mats = {m.get('name') for m in doc.get('materials', [])}
+    assert not missing, f'missing nodes: {missing}'
+    assert mats <= {'gold', 'trim', 'pale', 'dark'}, f'unexpected materials: {mats}'
+    print(f'[verify] {len(names)} nodes, materials {sorted(mats)}: OK', flush=True)
+
+
+def main():
+    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out')
+    ap.add_argument('--only')
+    ap.add_argument('--preview')
+    ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
+    ap.add_argument('--size', type=int, default=520)
+    args = ap.parse_args(argv)
+    names = args.only.split(',') if args.only else list(PIECES)
+    views = [tuple(float(v) for v in p.split(':')) for p in args.views.split(',')]
+
+    if args.preview:
+        os.makedirs(args.preview, exist_ok=True)
+        for n in names:
+            blend.reset()
+            t = time.time()
+            root = PIECES[n]()
+            objs = [root] + list(root.children_recursive)
+            print(f'[piece] {n}: {blend.count_tris(objs)} tris in {time.time() - t:.1f}s', flush=True)
+            blend.render_views(objs, os.path.join(args.preview, n), views, args.size)
+
+    if args.out:
+        blend.reset()
+        total = 0
+        for n in names:
+            t = time.time()
+            root = PIECES[n]()
+            objs = [root] + list(root.children_recursive)
+            tris = blend.count_tris(objs)
+            total += tris
+            print(f'[piece] {n}: {tris} tris in {time.time() - t:.1f}s', flush=True)
+        print(f'[total] {total} tris', flush=True)
+        blend.export_glb(os.path.abspath(args.out))
+        print(f'[export] {args.out} {os.path.getsize(args.out) / 1e6:.2f} MB', flush=True)
+        if not args.only:
+            verify_glb(os.path.abspath(args.out))
+
+
+main()

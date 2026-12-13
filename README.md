@@ -8,15 +8,15 @@ Cada armadura tem três estados, e as peças voam de um para o outro:
 - **Objeto**: a forma de totem. Em Sagitário, é o centauro arqueiro com o arco tensionado.
 - **Montada**: a vestimenta completa, sem cavaleiro dentro.
 
-Também é possível desmontar a armadura (vista explodida), trocar o acabamento (Ouro Clássico, Polido, Envelhecido ou Traço de Anime), ver o desenho técnico com cotas, ativar os pinos das 19 peças, elevar o cosmo, abrir o dossiê, alternar entre PT e EN e compartilhar um link que restaura a configuração.
+Também é possível desmontar a armadura (vista explodida), trocar o acabamento (Ouro Clássico, Polido, Envelhecido ou Traço de Anime), ver o desenho técnico com cotas, ativar os pinos das 19 peças (mais a estrutura do centauro), elevar o cosmo, abrir o dossiê, alternar entre PT e EN e compartilhar um link que restaura a configuração.
 
-> Projeto de fã, sem fins lucrativos. Saint Seiya © Masami Kurumada / Toei Animation. Os modelos são interpretações estilizadas geradas em código. Nenhuma imagem ou modelo oficial foi usado.
+> Projeto de fã, sem fins lucrativos. Saint Seiya © Masami Kurumada / Toei Animation. Os modelos são interpretações próprias, esculpidas em código. Fotos oficiais de figuras e o anime serviram só como referência visual: nenhuma imagem ou modelo de terceiros está incluído no projeto.
 
 ## Stack
 
 - Angular 21 (standalone, zoneless e signals), com CSS puro.
 - three.js r187, carregado sob demanda: o bundle inicial tem cerca de 62 kB transferidos.
-- Modelos **procedurais**, sem `.glb`: cascas elípticas, placas extrudadas e tubos.
+- Modelo detalhado de Sagitário esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco (cerca de 480 mil triângulos em 0,94 MB). O modelo procedural em three.js continua como reserva.
 - Fontes self-hosted: Saira e Barlow Semi Condensed, ambas com licença OFL.
 - Áudio da interface sintetizado com WebAudio, sem arquivos de som.
 - Testes com Vitest (`ng test`).
@@ -31,6 +31,21 @@ npm run build      # saída estática em dist/saintseiya-armor/browser
 ```
 
 O conteúdo de `dist/saintseiya-armor/browser` pode ser publicado em qualquer host estático. Para o GitHub Pages, use `ng build --base-href /saintseiya-armor/`.
+
+## Modelo detalhado (Blender)
+
+O GLB em `public/models/sagittarius.glb` é gerado por código, sem edição manual:
+
+```bash
+blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --out public/models/sagittarius.glb
+# prévias renderizadas de algumas peças (4 ângulos cada):
+blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral,asa --preview <pasta>
+```
+
+- `tools/blender/armorkit/kit.py` modela no "espaço de folha": cada placa é um contorno 2D com espessura e bordas arredondadas (`slab`). Frisos, espirais e bordas em relevo (`ribbon`) ficam no mesmo espaço. Tudo é então embrulhado sobre uma superfície curva (peito, cilindro do braço, cabeça…).
+- `tools/blender/sagittarius/` contém as peças: elmo-tiara com crista e asas, couraça com placas peitorais e abdominais, ombreiras largas com ponta curvada, asas com penas longas em chama, braços, pernas com botas, arco, flecha e a **estrutura de objeto**. A estrutura é a armação interna que dá corpo ao centauro, como as peças de *object frame* das figuras colecionáveis, e some quando a armadura é montada.
+- Cada peça vira um nó do GLB com o nome usado pelo viewer. As peças do lado direito são as do esquerdo espelhadas em código, e as penas das asas são nós separados para abrir em leque. Os materiais se chamam `gold`, `trim`, `pale` e `dark` e são trocados pelos acabamentos do site.
+- O build confere o GLB exportado e falha se faltar alguma peça ou pena.
 
 ## Estrutura
 

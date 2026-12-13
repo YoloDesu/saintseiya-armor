@@ -29,6 +29,8 @@ export interface PieceModel {
   order: number;
   /** Extra displacement added to the automatic exploded-view offset. */
   explode?: Partial<Record<BodyForm, V3>>;
+  /** Structural parts (the object frame) stay put in the exploded view. */
+  anchor?: boolean;
 }
 
 export interface ClothModel {

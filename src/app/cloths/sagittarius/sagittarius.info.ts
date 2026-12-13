@@ -55,6 +55,9 @@ export const SAGITTARIUS_PIECES: PieceInfo[] = [
   { id: 'flecha', name: t('Flecha de Ouro', 'Golden Arrow'), group: WEAPONS, desc: t(
     'Dizem que, disparada com o cosmo certo, nada consegue detê-la.',
     'It is said that, loosed with the right cosmo, nothing can stop it.') },
+  { id: 'estrutura', name: t('Estrutura de objeto', 'Object frame'), group: t('Totem', 'Totem'), desc: t(
+    'Armação interna que sustenta o corpo de cavalo na forma de objeto, como as peças de estrutura das figuras colecionáveis. Some quando a armadura é montada.',
+    "The inner frame that holds the horse body together in object form, like a collectible figure's object-frame parts. It vanishes when the cloth is assembled.") },
 ];
 
 export const BOX_INFO: PieceInfo = {

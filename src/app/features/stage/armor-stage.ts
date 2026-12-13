@@ -206,7 +206,8 @@ export class ArmorStage {
         form: this.state.form(),
         finish: this.state.finish(),
         exploded: this.state.exploded(),
-        intro: true,
+        // ?intro=0 skips the opening animation (handy for links straight to a form)
+        intro: new URLSearchParams(location.search).get('intro') !== '0',
       });
       if (isDevMode()) (window as unknown as { __viewer?: unknown }).__viewer = this.viewer;
       this.state.ready.set(true);

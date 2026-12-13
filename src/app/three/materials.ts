@@ -65,7 +65,8 @@ interface Entry {
   owner: string;
   slot: Slot;
   outline: THREE.Mesh;
-  edges: THREE.LineSegments;
+  /** Created on first use (anime ink or blueprint): costly on dense meshes. */
+  edges: THREE.LineSegments | null;
 }
 
 interface OwnerSet {
@@ -85,6 +86,7 @@ export class MaterialBank {
   readonly edgeMat: THREE.LineBasicMaterial;
   readonly blueprintMat: THREE.MeshBasicMaterial;
   private readonly glowColor = new THREE.Color('#ff9a1a');
+  private readonly edgeCache = new Map<THREE.BufferGeometry, THREE.EdgesGeometry>();
 
   constructor() {
     this.gradient = new THREE.DataTexture(new Uint8Array([70, 165, 255]), 3, 1, THREE.RedFormat);
@@ -150,18 +152,51 @@ export class MaterialBank {
       const mesh = new THREE.Mesh(geo, mats.pbr[slot]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      const outline = new THREE.Mesh(geo, this.outlineMat);
-      outline.raycast = noRaycast;
-      outline.visible = false;
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 32), this.edgeMat);
-      edges.raycast = noRaycast;
-      edges.visible = false;
-      mesh.add(outline, edges);
       group.add(mesh);
-      this.entries.push({ mesh, owner, slot, outline, edges });
-      this.applyTo(this.entries[this.entries.length - 1]);
+      this.register(mesh, owner, slot);
     }
     return group;
+  }
+
+  /** Takes over the meshes of a loaded model: material names (gold/trim/pale/dark) pick the slot. */
+  adopt(root: THREE.Object3D, owner: string): THREE.Object3D {
+    const meshes: THREE.Mesh[] = [];
+    root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+    });
+    for (const mesh of meshes) {
+      const name = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).name;
+      const slot = (SLOTS as string[]).includes(name) ? (name as Slot) : 'gold';
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.register(mesh, owner, slot);
+    }
+    return root;
+  }
+
+  private register(mesh: THREE.Mesh, owner: string, slot: Slot) {
+    this.set(owner);
+    const outline = new THREE.Mesh(mesh.geometry, this.outlineMat);
+    outline.raycast = noRaycast;
+    outline.visible = false;
+    mesh.add(outline);
+    const e: Entry = { mesh, owner, slot, outline, edges: null };
+    this.entries.push(e);
+    this.applyTo(e);
+  }
+
+  private edgesFor(e: Entry): THREE.LineSegments {
+    if (!e.edges) {
+      let g = this.edgeCache.get(e.mesh.geometry);
+      if (!g) {
+        g = new THREE.EdgesGeometry(e.mesh.geometry, 34);
+        this.edgeCache.set(e.mesh.geometry, g);
+      }
+      e.edges = new THREE.LineSegments(g, this.edgeMat);
+      e.edges.raycast = noRaycast;
+      e.mesh.add(e.edges);
+    }
+    return e.edges;
   }
 
   setFinish(f: FinishId) {
@@ -183,7 +218,9 @@ export class MaterialBank {
     e.mesh.material = this.blueprint ? this.blueprintMat : anime ? s.toon[e.slot] : s.pbr[e.slot];
     e.mesh.castShadow = !this.blueprint;
     e.outline.visible = anime && !this.blueprint;
-    e.edges.visible = this.blueprint || anime;
+    const wantEdges = this.blueprint || anime;
+    if (wantEdges) this.edgesFor(e).visible = true;
+    else if (e.edges) e.edges.visible = false;
   }
 
   /** Per-frame emissive: cosmo level for everything, a pulse on the selected owner. */
@@ -199,10 +236,8 @@ export class MaterialBank {
   }
 
   dispose() {
-    for (const e of this.entries) {
-      e.mesh.geometry.dispose();
-      e.edges.geometry.dispose();
-    }
+    for (const e of this.entries) e.mesh.geometry.dispose();
+    for (const g of this.edgeCache.values()) g.dispose();
     for (const s of this.owners.values()) for (const slot of SLOTS) {
       s.pbr[slot].dispose();
       s.toon[slot].dispose();
