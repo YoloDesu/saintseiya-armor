@@ -9,13 +9,14 @@ from mathutils import Matrix, Vector
 
 from .kit import Geo, merge
 
-SLOTS = ['gold', 'trim', 'pale', 'dark', 'gem']
+SLOTS = ['gold', 'trim', 'pale', 'dark', 'gem', 'inner']
 PREVIEW_COLORS = {
     'gold': ((0.74, 0.37, 0.070, 1), 0.29),
     'trim': ((0.95, 0.58, 0.150, 1), 0.20),
     'pale': ((0.87, 0.65, 0.31, 1), 0.25),
     'dark': ((0.13, 0.062, 0.018, 1), 0.48),
     'gem': ((0.1, 0.35, 0.95, 1), 0.05),
+    'inner': ((0.13, 0.075, 0.025, 1), 0.48),
 }
 
 
@@ -44,20 +45,18 @@ def to_blender(V):
 
 def make_object(name, geos, parent=None, sharp_deg=38.0):
     """One mesh object holding every geometry of a rigid part (one material slot per Geo.slot)."""
-    by_slot = {}
-    for g in geos if isinstance(geos, (list, tuple)) else [geos]:
-        if len(g.V):
-            by_slot.setdefault(g.slot, []).append(g)
-    slots = [s for s in SLOTS if s in by_slot]
-    V_all, F_all, mi = [], [], []
+    V_all, F_all, fs = [], [], []
     off = 0
-    for si, s in enumerate(slots):
-        g = merge(by_slot[s], s)
+    for g in geos if isinstance(geos, (list, tuple)) else [geos]:
+        if not len(g.V):
+            continue
         V_all.append(to_blender(g.V))
-        for f in g.F:
-            F_all.append([i + off for i in f])
-            mi.append(si)
+        F_all.extend([i + off for i in f] for f in g.F)
+        fs.extend(g.face_slots())
         off += len(g.V)
+    slots = [s for s in SLOTS if s in set(fs)]
+    index = {s: i for i, s in enumerate(slots)}
+    mi = [index[s] for s in fs]
     me = bpy.data.meshes.new(name)
     if V_all:
         me.from_pydata(np.vstack(V_all).tolist(), [], F_all)
@@ -71,14 +70,141 @@ def make_object(name, geos, parent=None, sharp_deg=38.0):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me)
     bm.free()
+    _orient_outward(me)
     me.shade_smooth()
     if hasattr(me, 'set_sharp_from_angle'):
         me.set_sharp_from_angle(angle=math.radians(sharp_deg))
+    _fix_null_normals(me)
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     if parent:
         ob.parent = parent
     return ob
+
+
+def _components(n, edges):
+    """Connected-component label per vertex (min-label propagation with pointer jumping)."""
+    parent = np.arange(n)
+    a, b = edges[:, 0], edges[:, 1]
+    while True:
+        pa, pb = parent[a], parent[b]
+        m = np.minimum(pa, pb)
+        before = parent.copy()
+        np.minimum.at(parent, pa, m)
+        np.minimum.at(parent, pb, m)
+        while True:
+            nxt = parent[parent]
+            if np.array_equal(nxt, parent):
+                break
+            parent = nxt
+        if np.array_equal(parent, before):
+            return parent
+
+
+def _orient_outward(me):
+    """recalc_face_normals can turn a self-intersecting casting inside out. Every closed part
+    must enclose a positive volume: flip the components that do not."""
+    nv, nf = len(me.vertices), len(me.polygons)
+    if not nf:
+        return
+    co = np.empty(nv * 3)
+    me.vertices.foreach_get('co', co)
+    co = co.reshape(-1, 3)
+    e = np.empty(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get('vertices', e)
+    label = _components(nv, e.reshape(-1, 2))
+    me.calc_loop_triangles()
+    tri = np.empty(len(me.loop_triangles) * 3, np.int64)
+    me.loop_triangles.foreach_get('vertices', tri)
+    tri = tri.reshape(-1, 3)
+    vol = np.einsum('ij,ij->i', co[tri[:, 0]], np.cross(co[tri[:, 1]], co[tri[:, 2]])) / 6
+    comp_vol = np.zeros(nv)
+    np.add.at(comp_vol, label[tri[:, 0]], vol)
+    start = np.empty(nf, np.int64)
+    me.polygons.foreach_get('loop_start', start)
+    lv = np.empty(len(me.loops), np.int64)
+    me.loops.foreach_get('vertex_index', lv)
+    face_comp = label[lv[start]]
+    flip = np.flatnonzero(comp_vol[face_comp] < -1e-12)
+    # Loose debris (a lone face left where a tapered ribbon collapsed) has no usable normal and
+    # shows up as NaN sparkles in the web viewer.
+    count = np.bincount(face_comp, minlength=nv)
+    area = np.empty(nf)
+    me.polygons.foreach_get('area', area)
+    debris = np.flatnonzero((count[face_comp] < 4) | (area < 1e-11))
+    if not len(flip) and not len(debris):
+        return
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.faces.ensure_lookup_table()
+    if len(flip):
+        bmesh.ops.reverse_faces(bm, faces=[bm.faces[i] for i in flip])
+    if len(debris):
+        bmesh.ops.delete(bm, geom=[bm.faces[i] for i in debris], context='FACES')
+    bm.to_mesh(me)
+    bm.free()
+
+
+def _bad_corner_faces(me):
+    nl = len(me.loops)
+    cn = np.empty(nl * 3)
+    me.corner_normals.foreach_get('vector', cn)
+    bad = np.linalg.norm(cn.reshape(-1, 3), axis=1) < 0.5
+    if not bad.any():
+        return np.zeros(0, np.int64)
+    total = np.empty(len(me.polygons), np.int64)
+    me.polygons.foreach_get('loop_total', total)
+    owner = np.repeat(np.arange(len(me.polygons)), total)
+    return np.unique(owner[bad])
+
+
+def _fix_null_normals(me):
+    """Where a smoothing fan cancels out (the pinched tip of a tapered ribbon, a bow-tie quad) the
+    corner normal is zero, which the GPU normalises into NaN sparkles. Triangulate those faces,
+    and drop whatever still has no normal."""
+    for step in ('triangulate', 'delete', 'delete', 'delete'):
+        faces = _bad_corner_faces(me)
+        if not len(faces):
+            return
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.faces.ensure_lookup_table()
+        geom = [bm.faces[i] for i in faces]
+        if step == 'triangulate':
+            bmesh.ops.triangulate(bm, faces=geom)
+        else:
+            bmesh.ops.delete(bm, geom=geom, context='FACES')
+        bm.to_mesh(me)
+        bm.free()
+
+
+def audit(objs):
+    """Mesh defects that show up in the web viewer: parts turned inside out (black in the
+    occlusion bake, back-face dark in three.js) and null corner normals (NaN sparkles)."""
+    problems = []
+    for ob in objs:
+        if ob.type != 'MESH' or not len(ob.data.polygons):
+            continue
+        me = ob.data
+        nv = len(me.vertices)
+        co = np.empty(nv * 3)
+        me.vertices.foreach_get('co', co)
+        co = co.reshape(-1, 3)
+        e = np.empty(len(me.edges) * 2, np.int64)
+        me.edges.foreach_get('vertices', e)
+        label = _components(nv, e.reshape(-1, 2))
+        me.calc_loop_triangles()
+        tri = np.empty(len(me.loop_triangles) * 3, np.int64)
+        me.loop_triangles.foreach_get('vertices', tri)
+        tri = tri.reshape(-1, 3)
+        vol = np.einsum('ij,ij->i', co[tri[:, 0]], np.cross(co[tri[:, 1]], co[tri[:, 2]])) / 6
+        comp_vol = np.zeros(nv)
+        np.add.at(comp_vol, label[tri[:, 0]], vol)
+        inverted = int((comp_vol < -1e-9).sum())
+        null = len(_bad_corner_faces(me))
+        if inverted or null:
+            problems.append(f'{ob.name}: {inverted} inverted parts, {null} faces with null normals')
+    return problems
 
 
 def empty(name, parent=None):
@@ -116,10 +242,13 @@ def export_glb(path, draco=True):
         export_texcoords=False,
         export_normals=True,
         export_materials='EXPORT',
+        export_vertex_color='ACTIVE',
+        export_all_vertex_colors=False,
         export_draco_mesh_compression_enable=draco,
-        export_draco_mesh_compression_level=7,
+        export_draco_mesh_compression_level=10,
         export_draco_position_quantization=14,
         export_draco_normal_quantization=10,
+        export_draco_color_quantization=8,
         export_extras=False,
     )
 
@@ -181,13 +310,66 @@ def _studio():
     return rigs
 
 
-def render_views(objs, out_prefix, views=((30, 12), (0, 5), (90, 5), (180, 10)), size=520):
+def preview_shading():
+    """Rewires the slot materials for previews: the baked occlusion (COLOR_0) darkens the metal
+    the way the web viewer does. Meshes without a colour attribute render as plain metal."""
+    for slot, (col, rough) in PREVIEW_COLORS.items():
+        m = bpy.data.materials.get(slot)
+        if m is None:
+            continue
+        m.use_nodes = True
+        nt = m.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        out = nt.nodes.new('ShaderNodeOutputMaterial')
+        bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
+        bsdf.inputs['Metallic'].default_value = 0.0 if slot == 'gem' else 1.0
+        bsdf.inputs['Roughness'].default_value = rough
+        attr = nt.nodes.new('ShaderNodeVertexColor')
+        sep = nt.nodes.new('ShaderNodeSeparateColor')
+        nt.links.new(attr.outputs['Color'], sep.inputs['Color'])
+        # occlusion = near * (0.3 + 0.7 * far); objects without the attribute read black, so
+        # fall back on the alpha (1 when baked, 0 when missing).
+        far = nt.nodes.new('ShaderNodeMath')
+        far.operation = 'MULTIPLY_ADD'
+        nt.links.new(sep.outputs['Green'], far.inputs[0])
+        far.inputs[1].default_value = 0.7
+        far.inputs[2].default_value = 0.3
+        occ = nt.nodes.new('ShaderNodeMath')
+        occ.operation = 'MULTIPLY'
+        nt.links.new(sep.outputs['Red'], occ.inputs[0])
+        nt.links.new(far.outputs[0], occ.inputs[1])
+        has = nt.nodes.new('ShaderNodeMath')
+        has.operation = 'GREATER_THAN'
+        nt.links.new(attr.outputs['Alpha'], has.inputs[0])
+        has.inputs[1].default_value = 0.5
+        pick = nt.nodes.new('ShaderNodeMix')
+        pick.data_type = 'FLOAT'
+        nt.links.new(has.outputs[0], pick.inputs['Factor'])
+        pick.inputs['A'].default_value = 1.0
+        nt.links.new(occ.outputs[0], pick.inputs['B'])
+        base = nt.nodes.new('ShaderNodeMix')
+        base.data_type = 'RGBA'
+        base.blend_type = 'MULTIPLY'
+        base.inputs['Factor'].default_value = 1.0
+        base.inputs['A'].default_value = col
+        nt.links.new(pick.outputs['Result'], base.inputs['B'])
+        nt.links.new(base.outputs['Result'], bsdf.inputs['Base Color'])
+        nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
+
+
+def render_views(objs, out_prefix, views=((30, 12), (0, 5), (90, 5), (180, 10)), size=520, box=None):
     """Renders the given objects from several (azimuth, elevation) angles in degrees.
-    Azimuth 0 looks at the front (three.js +z), 90 at the character's left side."""
+    Azimuth 0 looks at the front (three.js +z), 90 at the character's left side.
+    box: optional (x0, y0, z0, x1, y1, z1) in three.js space to frame instead of the objects."""
     scn = bpy.context.scene
+    preview_shading()
     rigs = _studio()
     pts = []
-    for ob in objs:
+    if box:
+        x0, y0, z0, x1, y1, z1 = box
+        pts = [Vector((x, -z, y)) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
+    for ob in objs if not box else ():
         if ob.type == 'MESH':
             mw = ob.matrix_world
             pts.extend(mw @ Vector(c) for c in ob.bound_box)

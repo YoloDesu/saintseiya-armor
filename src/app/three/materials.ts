@@ -1,12 +1,19 @@
 // Finishes and material slots. Every piece owns its own material set (so one can glow when
 // selected); meshes are merged per slot to keep draw calls low. Shells are open and
-// double-sided: back faces are darkened so the empty cloth reads as hollow metal.
+// double-sided: back faces are darkened and the inside of each plate uses the darker `inner`
+// slot, so the empty cloth reads as hollow metal.
+//
+// The sculpted model carries occlusion baked in Blender as vertex colours (COLOR_0):
+//   r  near occlusion (engravings, seams): darkens the metal like a figure's panel-line wash
+//   g  far occlusion (inside of shells, gaps between plates): dims reflected light
+//   b  convex edges: a touch smoother, so they catch the highlights
+// Procedural geometry gets a neutral (1, 1, 0) colour.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { FinishId } from '../core/state/viewer-state';
 
-export type Slot = 'gold' | 'trim' | 'pale' | 'dark' | 'gem';
-const SLOTS: Slot[] = ['gold', 'trim', 'pale', 'dark', 'gem'];
+export type Slot = 'gold' | 'trim' | 'pale' | 'dark' | 'gem' | 'inner';
+const SLOTS: Slot[] = ['gold', 'trim', 'pale', 'dark', 'gem', 'inner'];
 
 interface PbrSpec {
   color: string;
@@ -17,18 +24,20 @@ interface PbrSpec {
 
 const PBR: Record<Exclude<FinishId, 'anime'>, Record<Slot, PbrSpec>> = {
   classic: {
-    gold: { color: '#d9a13a', roughness: 0.3, clearcoat: 0.3 },
-    trim: { color: '#f4cb5e', roughness: 0.24, clearcoat: 0.38 },
-    pale: { color: '#ecd6a0', roughness: 0.26, clearcoat: 0.3 },
+    gold: { color: '#dea53d', roughness: 0.21, clearcoat: 0.35 },
+    trim: { color: '#f4cb5e', roughness: 0.16, clearcoat: 0.4 },
+    pale: { color: '#ecd6a0', roughness: 0.2, clearcoat: 0.3 },
     dark: { color: '#4a3514', roughness: 0.55, metalness: 0.8 },
     gem: { color: '#2f73ea', roughness: 0.06, clearcoat: 1, metalness: 0.15 },
+    inner: { color: '#4a3217', roughness: 0.58 },
   },
   polished: {
-    gold: { color: '#f0b844', roughness: 0.1, clearcoat: 0.8 },
-    trim: { color: '#ffe28a', roughness: 0.06, clearcoat: 0.9 },
-    pale: { color: '#f8e8bd', roughness: 0.08, clearcoat: 0.8 },
+    gold: { color: '#f0b844', roughness: 0.14, clearcoat: 0.8 },
+    trim: { color: '#ffe28a', roughness: 0.1, clearcoat: 0.9 },
+    pale: { color: '#f8e8bd', roughness: 0.12, clearcoat: 0.8 },
     dark: { color: '#5a4218', roughness: 0.4, metalness: 0.8 },
     gem: { color: '#3b82ff', roughness: 0.03, clearcoat: 1, metalness: 0.2 },
+    inner: { color: '#563b1a', roughness: 0.5 },
   },
   antique: {
     gold: { color: '#9a6c28', roughness: 0.52 },
@@ -36,16 +45,61 @@ const PBR: Record<Exclude<FinishId, 'anime'>, Record<Slot, PbrSpec>> = {
     pale: { color: '#bb9c64', roughness: 0.5 },
     dark: { color: '#33230c', roughness: 0.7, metalness: 0.7 },
     gem: { color: '#1f4fa8', roughness: 0.18, clearcoat: 0.6, metalness: 0.15 },
+    inner: { color: '#33230d', roughness: 0.7 },
   },
 };
 
-const TOON: Record<Slot, string> = { gold: '#f7c312', trim: '#ffdf4d', pale: '#f6dfa0', dark: '#6b3f06', gem: '#3d86ff' };
+const TOON: Record<Slot, string> = { gold: '#f7c312', trim: '#ffdf4d', pale: '#f6dfa0', dark: '#6b3f06', gem: '#3d86ff', inner: '#9a6a12' };
 
-const darkenBackFaces = (shader: { fragmentShader: string }) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <dithering_fragment>',
-    '#include <dithering_fragment>\n  if (!gl_FrontFacing) gl_FragColor.rgb *= 0.3;',
-  );
+/** How strongly the baked occlusion shows, shared by every material. */
+const OCCLUSION = { uOccNear: { value: 0.85 }, uOccFar: { value: 0.8 }, uEdge: { value: 0.35 } };
+
+interface ShaderSource {
+  fragmentShader: string;
+  uniforms: Record<string, { value: unknown }>;
+}
+
+/** A zero-length interpolated normal would turn into NaN and bloom into a coloured sparkle. */
+const SAFE_NORMAL = THREE.ShaderChunk.normal_fragment_begin.replace(
+  'vec3 normal = normalize( vNormal );',
+  'vec3 normal = dot( vNormal, vNormal ) > 1e-12 ? normalize( vNormal ) : vec3( 0.0, 0.0, 1.0 );',
+);
+
+/**
+ * Applies the baked occlusion. The limits matter: a near-black base colour combined with a
+ * sharpened highlight produced single-pixel fireflies that the bloom pass smeared into colour.
+ */
+const shadeMetal = (shader: ShaderSource) => {
+  Object.assign(shader.uniforms, OCCLUSION);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('void main() {', 'uniform float uOccNear;\nuniform float uOccFar;\nuniform float uEdge;\nvoid main() {')
+    .replace(
+      '#include <color_fragment>',
+      `#ifdef USE_COLOR
+  float occNear = clamp(mix(1.0, vColor.r, uOccNear), 0.25, 1.0);
+  float occFar = clamp(mix(1.0, vColor.g, uOccFar), 0.2, 1.0);
+  diffuseColor.rgb *= occNear;
+#endif`,
+    )
+    .replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+#ifdef USE_COLOR
+  roughnessFactor = min(1.0, roughnessFactor + 0.12 * (1.0 - occNear) - uEdge * 0.06 * clamp(vColor.b, 0.0, 1.0));
+#endif`,
+    )
+    .replace(
+      '#include <aomap_fragment>',
+      `#include <aomap_fragment>
+#ifdef USE_COLOR
+  reflectedLight.indirectDiffuse *= occFar;
+  reflectedLight.indirectSpecular *= occFar * occFar;
+  reflectedLight.directDiffuse *= mix(1.0, occFar, 0.6);
+  reflectedLight.directSpecular *= mix(1.0, occFar, 0.6);
+#endif`,
+    )
+    .replace('#include <normal_fragment_begin>', SAFE_NORMAL)
+    .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (!gl_FrontFacing) gl_FragColor.rgb *= 0.3;');
 };
 
 /** Geometries collected for one rigid part, merged per slot by MaterialBank.make. */
@@ -112,13 +166,13 @@ export class MaterialBank {
     const pbr = {} as Record<Slot, THREE.MeshPhysicalMaterial>;
     const toon = {} as Record<Slot, THREE.MeshToonMaterial>;
     for (const slot of SLOTS) {
-      const m = new THREE.MeshPhysicalMaterial({ metalness: 1, side: THREE.DoubleSide, clearcoatRoughness: 0.15 });
-      m.onBeforeCompile = darkenBackFaces;
+      const m = new THREE.MeshPhysicalMaterial({ metalness: 1, side: THREE.DoubleSide, clearcoatRoughness: 0.15, vertexColors: true });
+      m.onBeforeCompile = shadeMetal;
       m.emissive.copy(this.glowColor);
       m.emissiveIntensity = 0;
       pbr[slot] = m;
-      const t = new THREE.MeshToonMaterial({ color: TOON[slot], gradientMap: this.gradient, side: THREE.DoubleSide });
-      t.onBeforeCompile = darkenBackFaces;
+      const t = new THREE.MeshToonMaterial({ color: TOON[slot], gradientMap: this.gradient, side: THREE.DoubleSide, vertexColors: true });
+      t.onBeforeCompile = shadeMetal;
       t.emissive.copy(this.glowColor);
       t.emissiveIntensity = 0;
       toon[slot] = t;
@@ -170,6 +224,8 @@ export class MaterialBank {
     for (const mesh of meshes) {
       const name = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).name;
       const slot = (SLOTS as string[]).includes(name) ? (name as Slot) : 'gold';
+      neutralOcclusion(mesh.geometry);
+      sanitizeNormals(mesh.geometry);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.register(mesh, owner, slot);
@@ -261,5 +317,40 @@ function normalise(g: THREE.BufferGeometry): THREE.BufferGeometry {
   if (!n.getAttribute('uv')) {
     n.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n.getAttribute('position').count * 2), 2));
   }
-  return n;
+  return neutralOcclusion(n);
+}
+
+/**
+ * Compressed normals can decode to zero at pinched tips; the vertex shader would normalise them
+ * into NaN, which bloom spreads into coloured sparkles. Point those few along +y instead.
+ */
+export function sanitizeNormals(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const n = g.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!n) return g;
+  let fixed = 0;
+  for (let i = 0; i < n.count; i++) {
+    const x = n.getX(i);
+    const y = n.getY(i);
+    const z = n.getZ(i);
+    const l = x * x + y * y + z * z;
+    if (!(l > 1e-8)) {
+      n.setXYZ(i, 0, 1, 0);
+      fixed++;
+    }
+  }
+  if (fixed) n.needsUpdate = true;
+  return g;
+}
+
+/** Geometry without baked occlusion gets (1, 1, 0): unoccluded, no edge highlight. */
+export function neutralOcclusion(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (g.getAttribute('color')) return g;
+  const count = g.getAttribute('position').count;
+  const c = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    c[i * 3] = 1;
+    c[i * 3 + 1] = 1;
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return g;
 }

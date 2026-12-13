@@ -16,7 +16,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from armorkit import blend  # noqa: E402
+from armorkit import bake, blend  # noqa: E402
 from armorkit.kit import M  # noqa: E402
 from sagittarius import box, frame, head, limbs, torso, weapons, wings  # noqa: E402
 
@@ -94,9 +94,12 @@ def frame_object():
     return root
 
 
+# Rigid assemblies baked as one (their parts never move apart); everything else bakes per object.
+TOGETHER = ('estrutura', 'perneira')
+
 REQUIRED = ['elmo', 'peitoral', 'dorsal', 'cinturao', 'saiote', 'ombreira', 'ombreira_lames', 'bracelete', 'manopla', 'coxal',
             'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
-            'caixa_frente', 'estrutura_busto', 'perneira_sapata'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
+            'caixa_frente', 'estrutura_corpo', 'perneira_sapata'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
 
 def verify_glb(path):
@@ -121,12 +124,13 @@ def verify_glb(path):
         'ombreira': ['ombreira_lames'],
         'perneira': ['perneira_sapata'],
         'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
-        'estrutura': ['estrutura_busto'],
+        'estrutura': ['estrutura_corpo', 'estrutura_pernas'],
     }.items():
         children = {doc['nodes'][i]['name'] for i in nodes[parent]['children']}
         assert set(child_names) <= children, f'{parent} lost children: {set(child_names) - children}'
     primitives = [p for mesh in doc['meshes'] for p in mesh['primitives']]
     assert all('KHR_draco_mesh_compression' in p['extensions'] for p in primitives), 'uncompressed primitive'
+    assert all('COLOR_0' in p['attributes'] for p in primitives), 'primitive without baked occlusion'
     triangles = sum(doc['accessors'][p['indices']]['count'] // 3 for p in primitives)
     print(f'[verify] {len(names)} nodes, {triangles:,} triangles, materials {sorted(mats)}: OK', flush=True)
 
@@ -136,11 +140,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out')
     ap.add_argument('--lite', help='also export a decimated copy for phones and modest GPUs')
-    ap.add_argument('--ratio', type=float, default=0.24)
+    ap.add_argument('--ratio', type=float, default=0.18)
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
     ap.add_argument('--size', type=int, default=520)
+    ap.add_argument('--no-bake', action='store_true', help='skip the Cycles occlusion bake (fast drafts)')
     args = ap.parse_args(argv)
     names = args.only.split(',') if args.only else list(PIECES)
     views = [tuple(float(v) for v in p.split(':')) for p in args.views.split(',')]
@@ -153,19 +158,29 @@ def main():
             root = PIECES[n]()
             objs = [root] + list(root.children_recursive)
             print(f'[piece] {n}: {blend.count_tris(objs)} tris in {time.time() - t:.1f}s', flush=True)
+            if not args.no_bake:
+                bake.bake_groups(bake.groups_for([root], TOGETHER))
             blend.render_views(objs, os.path.join(args.preview, n), views, args.size)
 
     if args.out:
         blend.reset()
         total = 0
+        roots = []
         for n in names:
             t = time.time()
             root = PIECES[n]()
+            roots.append(root)
             objs = [root] + list(root.children_recursive)
             tris = blend.count_tris(objs)
             total += tris
             print(f'[piece] {n}: {tris} tris in {time.time() - t:.1f}s', flush=True)
         print(f'[total] {total} tris', flush=True)
+        import bpy
+        problems = blend.audit(list(bpy.data.objects))
+        assert not problems, 'mesh audit failed:\n' + '\n'.join(problems)
+        print('[audit] orientation and normals: OK', flush=True)
+        if not args.no_bake:
+            bake.bake_groups(bake.groups_for(roots, TOGETHER))
         blend.export_glb(os.path.abspath(args.out))
         print(f'[export] {args.out} {os.path.getsize(args.out) / 1e6:.2f} MB', flush=True)
         if not args.only:
@@ -176,6 +191,10 @@ def main():
                 if ob.type == 'MESH':
                     mod = ob.modifiers.new('lod', 'DECIMATE')
                     mod.ratio = args.ratio
+                    with bpy.context.temp_override(object=ob, active_object=ob):
+                        bpy.ops.object.modifier_apply(modifier=mod.name)
+            if not args.no_bake:
+                bake.requantize(bpy.data.objects)  # decimation interpolated the baked colours
             blend.export_glb(os.path.abspath(args.lite))
             print(f'[export] {args.lite} {os.path.getsize(args.lite) / 1e6:.2f} MB (decimated x{args.ratio})', flush=True)
             if not args.only:

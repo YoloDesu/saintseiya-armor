@@ -6,7 +6,7 @@ Cada armadura tem três estados, e as peças voam de um para o outro:
 
 - **Caixa de Pandora**: o baú dourado com o signo em relevo. Ele sobe pelo pedestal e abre para libertar a armadura.
 - **Objeto**: a forma de totem. Em Sagitário, é o centauro arqueiro com o arco tensionado.
-- **Montada**: a vestimenta completa, sem cavaleiro dentro.
+- **Montada**: a vestimenta completa e vazia, sem cavaleiro dentro: as cascas são abertas e o interior escuro aparece pela gola, pelos punhos e pelas laterais.
 
 Também é possível desmontar a armadura (vista explodida), trocar o acabamento (Ouro Clássico, Polido, Envelhecido ou Traço de Anime), ver o desenho técnico com cotas, ativar os pinos das 19 peças (mais a estrutura do centauro), elevar o cosmo, abrir o dossiê, alternar entre PT e EN e compartilhar um link que restaura a configuração.
 
@@ -16,7 +16,8 @@ Também é possível desmontar a armadura (vista explodida), trocar o acabamento
 
 - Angular 21 (standalone, zoneless e signals), com CSS puro.
 - three.js r187, carregado sob demanda: o bundle inicial tem cerca de 62 kB transferidos.
-- Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 2,80 milhões de triângulos, 4,40 MB) para desktop e versão leve (cerca de 672 mil, 1,96 MB) para celulares e máquinas modestas. O modelo procedural em three.js continua como reserva.
+- Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 3,85 milhões de triângulos, 7,9 MB) para desktop e versão leve (cerca de 694 mil, 2,8 MB) para celulares e máquinas modestas. Cada vértice leva a oclusão assada no Cycles. O modelo procedural em three.js continua como reserva.
+- Renderização: ouro PBR com a oclusão assada (lavagem escura nos entalhes, interior das cascas apagado), estúdio de reflexão com faixas de luz, sombras de contato em tela (GTAO) nos computadores capazes, bloom e tons ACES.
 - Fontes self-hosted: Saira e Barlow Semi Condensed, ambas com licença OFL.
 - Áudio da interface sintetizado com WebAudio, sem arquivos de som.
 - Testes com Vitest (`ng test`).
@@ -32,23 +33,37 @@ npm run build      # saída estática em dist/saintseiya-armor/browser
 
 O conteúdo de `dist/saintseiya-armor/browser` pode ser publicado em qualquer host estático. Para o GitHub Pages, use `ng build --base-href /saintseiya-armor/`.
 
+### QA visual do visualizador
+
+```bash
+npm run build
+node tools/qa/viewer-shots.mjs tmp/qa
+```
+
+Abre o build no Edge ou Chrome headless e captura as três formas, os acabamentos e a versão leve (12 cenas). O script falha se a página der erro, se a armadura não aparecer ou se algum quadro tiver "fireflies" (pixels verdes ou vermelhos saturados, a assinatura de NaN no sombreamento espalhado pelo bloom). Sem GPU, use `SHOT_GL=swiftshader`. No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
+
 ## Modelo detalhado (Blender)
 
 O GLB em `public/models/sagittarius.glb` é gerado por código, sem edição manual:
 
 ```bash
 blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagittarius.py -- --out public/models/sagittarius.glb --lite public/models/sagittarius-lite.glb
-# prévias renderizadas de algumas peças (4 ângulos cada):
+# prévias renderizadas de algumas peças (4 ângulos cada), já com a oclusão assada:
 blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral,asa --preview <pasta>
+# rascunho rápido sem o bake do Cycles:
+blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only asa --preview <pasta> --no-bake
 ```
 
-- `tools/blender/armorkit/kit.py` modela no "espaço de folha": cada placa é um contorno 2D com espessura e bordas arredondadas (`slab`). Frisos, espirais e bordas em relevo (`ribbon`) ficam no mesmo espaço. Tudo é então embrulhado sobre uma superfície curva (peito, cilindro do braço, cabeça…).
+- `tools/blender/armorkit/kit.py` modela no "espaço de folha": cada placa é um contorno 2D com espessura e bordas arredondadas (`slab`). Frisos, espirais e bordas em relevo (`ribbon`) ficam no mesmo espaço. Tudo é então embrulhado sobre uma superfície curva (peito, cilindro do braço, cabeça…). Nas cascas, a face de baixo usa o material `inner` (ouro escuro e fosco), para que a armadura leia como metal oco.
+- `tools/blender/armorkit/bake.py` assa a oclusão no Cycles (GPU quando houver) e grava em `COLOR_0`: R é a oclusão próxima (entalhes, frestas, base dos rebites), G a distante (interior das cascas, vãos entre placas) e B as bordas convexas. Cada peça é assada isolada; penas, tampa, porta e lâminas articuladas são assadas sozinhas, porque se movem no site.
 - `tools/blender/sagittarius/` contém as peças: elmo-tiara com crista e asas, couraça com placas peitorais e abdominais, ombreiras largas com ponta curvada, asas com penas longas em chama, braços, pernas com botas, arco, flecha e a **estrutura de objeto**. A estrutura é a armação interna que dá corpo ao centauro, como as peças de *object frame* das figuras colecionáveis, e some quando a armadura é montada.
-- As peças do lado direito são espelhadas a partir das esquerdas. Penas, lâminas das ombreiras e sapatas têm nós próprios para abrir as asas, acompanhar o braço do arqueiro e apoiar os pés traseiros na forma Objeto. Os acabamentos do site usam os materiais `gold`, `trim`, `pale`, `dark` e `gem`.
-- Arco, elmo, couraça e placas das pernas têm entalhes modelados na malha. Os sulcos recebem amostras adicionais ao longo de cada curva. O suporte do centauro inclui máscara, estrutura torácica e barda esculpidas para a forma Objeto.
+- As peças do lado direito são espelhadas a partir das esquerdas. Penas, lâminas das ombreiras e sapatas têm nós próprios para abrir as asas, acompanhar o braço do arqueiro e apoiar os pés traseiros na forma Objeto. Os acabamentos do site usam os materiais `gold`, `trim`, `pale`, `dark`, `gem` e `inner`.
+- A armadura é vazia: não há manequim, máscara, dedos ou forro com aspecto de pele. As manoplas têm falanges ocas, as braçadeiras abrem no lado interno e o abdômen é feito de lâminas sobrepostas.
+- Arco, elmo, couraça e placas das pernas têm entalhes modelados na malha. Os sulcos recebem amostras adicionais ao longo de cada curva. As penas são lâminas polidas com espinha central, chanfro e sulco gravado; o braço da asa tem uma crista em chama e escamas sobrepostas; ombreiras, braçadeiras e coxais têm placas em camadas.
+- Na forma Objeto, a estrutura do centauro é uma barda oca: lâminas sobrepostas sobre um núcleo escuro, guardas em chama nos flancos, garupeira em cúpula com medalhão, cintura segmentada e a placa das costas do arqueiro. A peça `dorsal` vira a sela.
 - `sagittarius/box.py` modela a **Caixa de Pandora**, incluindo as colunas caneladas, as dobradiças intercaladas e os medalhões laterais. `sagittarius/relief.py` define a anatomia, as placas e os sulcos do centauro em relevo na porta. A tampa e a porta são nós com origem na dobradiça para a animação no visualizador.
-- A versão leve sai do mesmo build, com o modificador Decimate (`--ratio`, padrão 0,24). O site escolhe a versão automaticamente (`?lod=full` ou `?lod=lite` força uma delas).
-- O build verifica a hierarquia das peças articuladas, os materiais e a presença de compressão Draco nas duas versões.
+- A versão leve sai do mesmo build, com o modificador Decimate (`--ratio`, padrão 0,18); a oclusão é requantizada em 64 níveis depois da redução para comprimir bem. O site escolhe a versão automaticamente (`?lod=full` ou `?lod=lite` força uma delas).
+- O build audita as malhas antes de exportar (nenhuma parte virada do avesso, nenhuma normal nula, que viraria um pontinho colorido no site) e verifica a hierarquia das peças articuladas, os materiais, a compressão Draco e a oclusão assada nas duas versões.
 - Referências visuais da modelagem própria. [Saint Cloth Myth EX Sagitário, Tamashii Nations](https://tamashiiweb.com/item/15298/?wovn=en) · [Cloth Sagitarius, GremorySaiyan](https://sketchfab.com/3d-models/cloth-sagitarius-8028c71014ae4c2498c8adcd2a8f6c93)
 
 ## Estrutura

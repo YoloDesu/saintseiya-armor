@@ -134,7 +134,7 @@ def chase_depth(points, marks):
     return cuts
 
 
-def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold'):
+def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold', inner=None):
     """Cut shallow grooves into the top cap of a wrapped casting, leaving the inside intact."""
     guides = []
     for path, width, _ in marks:
@@ -143,7 +143,7 @@ def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, li
         normal = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
         normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
         guides.extend(samples + normal * width * k for k in (-1.6, -1.08, -0.65, -0.30, 0, 0.30, 0.65, 1.08, 1.6))
-    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=np.vstack(guides) if guides else None)
+    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=np.vstack(guides) if guides else None, inner=inner)
     cap = g.V[:, 2] >= thickness - 1e-7
     xy = g.V[cap, :2]
     depth = chase_depth(xy, marks)

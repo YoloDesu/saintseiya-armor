@@ -32,10 +32,10 @@ def bracer():
     d = lambda deg: math.radians(deg) * R
     T = 0.0065
     ctrl = [
-        (d(-48), -0.258, 1), (d(228), -0.258, 1), (d(228), -0.005), (d(180), 0.0), (d(140), 0.025),
-        (d(108), 0.075), (d(92), 0.105, 1), (d(70), 0.06), (d(40), 0.022), (d(0), 0.0), (d(-48), -0.004),
+        (d(-28), -0.258, 1), (d(212), -0.258, 1), (d(212), -0.005), (d(180), 0.0), (d(140), 0.025),
+        (d(108), 0.075), (d(92), 0.105, 1), (d(70), 0.06), (d(40), 0.022), (d(0), 0.0), (d(-28), -0.004),
     ]
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.0045, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T)
+    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.0045, slot='gold', inner='inner')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T)
     ridge = [(d(92), 0.085, 1), (d(125), 0.015), (d(124), -0.08), (d(110), -0.16), (d(94), -0.223, 1),
              (d(65), -0.183), (d(56), -0.09), (d(65), -0.023)]
     curl = spiral(d(92), -0.043, 0.022, 0.004, 1.26, start=math.pi / 2, sign=-1)
@@ -45,7 +45,20 @@ def bracer():
                              bevel=0.0045, step=0.0022, lift=T - 0.0045, slot='gold'))
     geos.append(_deco(surf, ridge, T + 0.0085, inset=0.0072, w=0.0017))
     for y in (-0.222, -0.238):
-        geos.append(_line(surf, [(d(-40), y), (d(220), y)], T, w=0.0026, taper=0.05, slot='pale'))
+        geos.append(_line(surf, [(d(-20), y), (d(204), y)], T, w=0.0026, taper=0.05, slot='pale'))
+    # Front shield: a second, pointed layer over the forearm with a double engraved line.
+    shield = [(d(12), -0.030, 1), (d(38), -0.060), (d(44), -0.130), (d(34), -0.190), (d(12), -0.214, 1),
+              (d(-10), -0.188), (d(-16), -0.128), (d(-10), -0.062)]
+    lines = [(spline([(d(12), -0.046), (d(30), -0.088), (d(31), -0.150), (d(12), -0.196)], False, 14), 0.0022, 0.0034),
+             (spline([(d(12), -0.046), (d(-4), -0.090), (d(-6), -0.150), (d(12), -0.196)], False, 14), 0.0022, 0.0034),
+             (spiral(d(12), -0.120, 0.016, 0.003, 1.15, start=math.pi / 2, sign=1, n=60), 0.0019, 0.0030)]
+    geos.append(chased_plate(surf, outline(shield), 0.008, lines, bevel=0.003, step=0.0022, lift=T - 0.0015,
+                             slot='trim'))
+    geos.append(_deco(surf, shield, T + 0.0065, inset=0.005, w=0.0015, h=0.0016, slot='gold'))
+    # Flared cuff at the wrist and a slim band at the elbow.
+    cuff = lathe([(0.044, -0.004), (0.049, -0.006), (0.056, -0.002), (0.057, 0.006), (0.050, 0.010), (0.044, 0.008)],
+                 seg=64, closed_profile=True, rz=0.92, slot='gold')
+    geos.append(cuff.xform(M((0.0, -0.262, 0.0))))
     cop = lathe([(0.0, 0.0), (0.04, 0.0), (0.041, 0.008), (0.034, 0.024), (0.018, 0.036), (0.0, 0.04)], seg=28, slot='trim')
     geos.append(cop.xform(M((0.0, -0.012, -0.048), (-90, 0, 0))))
     geos.append(lathe([(0.0, 0.0), (0.012, 0.0), (0.01, 0.012), (0.0, 0.016)], seg=16, slot='pale').xform(M((0.0, -0.012, -0.088), (-90, 0, 0))))
@@ -53,6 +66,7 @@ def bracer():
 
 
 def _finger(base, lengths, r, curl):
+    """Empty articulated finger: arched shells over each phalanx and knuckle caps, open below."""
     geos = []
     p = np.array(base, float)
     ang = 0.0
@@ -61,15 +75,17 @@ def _finger(base, lengths, r, curl):
         dvec = np.array([-math.sin(math.radians(ang)), -math.cos(math.radians(ang)), 0.0])
         q = p + dvec * L
         rr = r * (1 - 0.08 * k)
-        geos.append(tube([p, q], [rr * 0.81, rr * 0.73], sides=16, ellip=(1.0, 1.06), up=(1, 0, 0), slot='dark'))
-        geos.append(ellipsoid(tuple(p), (rr * 1.05, rr * 1.05, rr * 1.08), seg=18, rings=12, slot='trim'))
-        cover = [(0, -L * 0.99, 1), (rr * 0.73, -L * 0.82), (rr * 0.92, -L * 0.36),
-                 (rr * 0.60, -L * 0.15), (-rr * 0.60, -L * 0.15), (-rr * 0.92, -L * 0.36), (-rr * 0.73, -L * 0.82)]
-        arch = Surface(lambda x, y: np.stack([x, y, rr * (0.66 - 0.40 * (x / rr) ** 2)], axis=1))
-        geos.append(arch.wrap(slab(outline(cover), t=rr * 0.52, bevel=rr * 0.22, step=0.0018, slot='gold'))
-                    .xform(aim_matrix(p, q, (1, 0, 0))))
+        F = aim_matrix(p, q, (1, 0, 0))
+        tip = k == len(lengths) - 1
+        cover = [(0, -L * (1.06 if tip else 0.99), 1), (rr * 0.80, -L * 0.80), (rr * 1.0, -L * 0.36),
+                 (rr * 0.9, -L * 0.02), (0, L * 0.06, 1), (-rr * 0.9, -L * 0.02), (-rr * 1.0, -L * 0.36), (-rr * 0.80, -L * 0.80)]
+        arch = Surface(lambda x, y, rr=rr: np.stack([rr * 0.98 * np.sin(x / rr), y, rr * 0.98 * np.cos(x / rr) - rr * 0.25], axis=1))
+        geos.append(arch.wrap(slab(outline(cover), t=rr * 0.24, bevel=rr * 0.10, step=0.0016, slot='gold', inner='inner')).xform(F))
+        geos.append(plate_rim(arch, outline(cover), rr * 0.22, rr * 0.07, rr * 0.07, rr * 0.22, 'trim').xform(F))
+        # knuckle cap: a domed boss over the joint
+        cap = lathe([(0, rr * 0.38), (rr * 0.42, rr * 0.36), (rr * 0.5, rr * 0.18), (rr * 0.46, 0.0)], seg=20, slot='trim')
+        geos.append(cap.xform(F @ M((0, 0, rr * 0.82), (90, 0, 0))))
         p = q
-    geos.append(ellipsoid(tuple(p), (r * 0.79, r * 0.79, r * 0.84), seg=16, rings=10, slot='gold'))
     return geos
 
 
@@ -84,10 +100,8 @@ def gauntlet():
     d = lambda deg: math.radians(deg) * R
     T = 0.006
     ctrl = [(d(28), -0.032, 1), (d(152), -0.032, 1), (d(150), -0.1), (d(120), -0.112), (d(90), -0.108), (d(60), -0.114), (d(30), -0.1)]
-    geos += [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0022, step=0.004, slot='gold')), _deco(surf, ctrl, T, inset=0.005)]
-    palm = [(d(-65), -0.023), (d(245), -0.023), (d(221), -0.108), (d(172), -0.119),
-            (d(89), -0.117), (d(12), -0.112), (d(-50), -0.104)]
-    geos.append(surf.wrap(slab(outline(palm), t=0.004, bevel=0.0018, step=0.004, slot='dark').xform(M((0, 0, -0.008)))))
+    geos += [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0022, step=0.004, slot='gold', inner='inner')), _deco(surf, ctrl, T, inset=0.005)]
+    geos.append(plate_rivets(surf, outline(ctrl), 0.012, 0.03, T - 0.001, r=0.0022))
     crest = outline([(d(90), -0.039, 1), (d(115), -0.057), (d(113), -0.082), (d(90), -0.108, 1),
                      (d(68), -0.081), (d(64), -0.058)])
     scroll = spiral(d(90), -0.071, 0.011, 0.0022, 1.28, start=math.pi / 2)
@@ -112,7 +126,7 @@ def thigh():
         (d(-65), -0.05), (d(-30), -0.025), (d(30), 0.0), (d(70), 0.03), (d(92), 0.06, 1), (d(118), 0.0),
         (d(158), -0.07, 1), (d(150), -0.3), (d(110), -0.37), (d(40), -0.375), (d(0), -0.398, 1), (d(-40), -0.375), (d(-65), -0.34, 1),
     ]
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
+    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold', inner='inner')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
     # The thigh has an ogee on its outer edge, a recessed front scroll and a flared lip at the hip.
     outer = [(d(-46), -0.056, 1), (d(-14), -0.028), (d(55), -0.001), (d(90), 0.039, 1),
              (d(105), 0.0), (d(112), -0.097), (d(89), -0.180), (d(66), -0.252),
@@ -133,6 +147,14 @@ def thigh():
     ridge = [(d(40), -0.03, 1), (d(78), -0.026), (d(92), -0.009, 1),
              (d(87), -0.105), (d(70), -0.200), (d(45), -0.264, 1), (d(56), -0.162), (d(67), -0.085)]
     geos.append(chased_plate(front, outline(ridge), 0.009, [], bevel=0.0032, step=0.0032, lift=0.008, slot='trim'))
+    # Outer tasset: a second plate on the side of the thigh, pointed at both ends like the shin guard.
+    side = [(d(96), 0.020, 1), (d(124), -0.030), (d(140), -0.120), (d(132), -0.240), (d(112), -0.318, 1),
+            (d(100), -0.240), (d(96), -0.120), (d(92), -0.030)]
+    vein = spline([(d(104), -0.010), (d(122), -0.080), (d(124), -0.170), (d(114), -0.270)], False, 16)
+    geos.append(chased_plate(surf, outline(side), 0.010, [(vein, 0.0028, 0.0040)], bevel=0.0034,
+                             step=0.0026, lift=T - 0.002, slot='gold', inner='inner'))
+    geos.append(_deco(surf, side, T + 0.0078, inset=0.0058, w=0.0017, h=0.0018, slot='trim'))
+    geos.append(plate_rivets(surf, outline(side), 0.013, 0.05, T + 0.0068, r=0.0026, slot='trim'))
     # knee guard
     knee = lathe([(0, 0), (0.058, 0), (0.064, 0.012), (0.063, 0.026), (0.057, 0.033), (0.037, 0.041), (0, 0.045)], seg=56, rz=0.84, slot='gold')
     geos.append(knee.xform(M((0.0, -0.432, 0.028), (90, 0, 0))))
@@ -166,7 +188,7 @@ def greave():
         (d(150), -0.38, 1), (d(90), -0.405), (d(30), -0.41), (d(0), -0.44, 1), (d(-30), -0.41), (d(-90), -0.405),
         (d(-150), -0.38, 1), (d(-150), -0.06, 1), (d(-120), -0.04), (d(-80), -0.02), (d(-40), -0.01), (d(-14), 0.04),
     ]
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
+    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold', inner='inner')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
     shin = sym([(0, -0.423, 1), (0.026, -0.375), (0.028, -0.310), (0.035, -0.245), (0.048, -0.169),
                 (0.049, -0.099), (0.039, -0.043), (0.025, 0.005), (0, 0.054, 1)])
     def keeled(x, y):
@@ -205,7 +227,7 @@ def boot():
     geos = []
     geos.append(ellipsoid((0.0, -0.468, 0.048), (0.056, 0.062, 0.128), seg=32, rings=20, top_only=True, slot='gold'))
     foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.045, 0.13), (0.0, 0.19, 1), (-0.045, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
-    sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='dark')).xform(M((0.0, -0.468, 0.0), (90, 0, 0)))
+    sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(M((0.0, -0.468, 0.0), (90, 0, 0)))
     geos.append(sole)
     def instep(x, z):
         height = 0.062 * np.sqrt(np.clip(1 - (x / 0.056) ** 2 - ((z - 0.048) / 0.128) ** 2, 0.008, 1))

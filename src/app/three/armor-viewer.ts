@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -67,6 +68,8 @@ export class ArmorViewer {
   private readonly controls: OrbitControls;
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
+  /** Screen-space contact shadows between pieces; only on capable desktops. */
+  private readonly gtao: GTAOPass | null = null;
   private readonly bank = new MaterialBank();
   private readonly stage: Stage;
   private readonly cosmo = new Cosmo();
@@ -135,6 +138,13 @@ export class ArmorViewer {
     const rt = new THREE.WebGLRenderTarget(16, 16, { samples: 4, type: THREE.HalfFloatType });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (richDevice()) {
+      this.gtao = new GTAOPass(this.scene, this.camera, 16, 16);
+      this.gtao.updateGtaoMaterial({ radius: 0.16, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
+      this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1, rings: 2, samples: 16 });
+      this.gtao.blendIntensity = 0.8;
+      this.composer.addPass(this.gtao);
+    }
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.35, 1.4);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -504,6 +514,7 @@ export class ArmorViewer {
     this.cosmoLevel += (Math.min(1, this.cosmoTarget) - this.cosmoLevel) * ease(4);
     this.bank.glow(this.blueprint ? 0 : this.cosmoLevel, this.selected === BOX_PIECE ? 'box' : this.selected, this.time);
     const anime = this.finish === 'anime';
+    if (this.gtao) this.gtao.enabled = !this.blueprint && !anime;
     this.bloom.strength = this.blueprint ? 0.25 : (anime ? 0.08 : 0.105) + this.cosmoLevel * (anime ? 0.5 : 0.95);
     this.cosmo.ambient(dt, this.clothBox(), this.blueprint ? 0 : 5 + this.cosmoLevel * 90);
     this.cosmo.points.visible = !this.blueprint;
@@ -786,6 +797,16 @@ export class ArmorViewer {
     const hit = this.ray.intersectObjects(this.pickables, false).find((h) => isShown(h.object));
     return hit ? (hit.object.userData['piece'] as string) : null;
   }
+}
+
+/** Same rule as the model's level of detail: no extra passes on phones or modest machines. */
+function richDevice(): boolean {
+  const q = new URLSearchParams(location.search);
+  if (q.get('lod') === 'lite' || q.get('ao') === '0') return false;
+  if (q.get('lod') === 'full') return true;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const weak = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+  return !matchMedia('(pointer: coarse)').matches && !weak;
 }
 
 function isShown(o: THREE.Object3D | null): boolean {

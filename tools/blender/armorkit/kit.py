@@ -114,15 +114,20 @@ def min_dist(points, loop_pts):
 
 
 class Geo:
-    """Vertices (n,3) and polygon index tuples, tagged with a material slot."""
+    """Vertices (n,3) and polygon index tuples, tagged with a material slot.
+    fslot optionally overrides the slot per face (e.g. the inner face of a shell)."""
 
-    def __init__(self, V, F, slot='gold'):
+    def __init__(self, V, F, slot='gold', fslot=None):
         self.V = np.asarray(V, dtype=float).reshape(-1, 3)
         self.F = [tuple(int(i) for i in f) for f in F]
         self.slot = slot
+        self.fslot = list(fslot) if fslot is not None else None
 
     def copy(self):
-        return Geo(self.V.copy(), list(self.F), self.slot)
+        return Geo(self.V.copy(), list(self.F), self.slot, self.fslot)
+
+    def face_slots(self):
+        return self.fslot if self.fslot is not None else [self.slot] * len(self.F)
 
     def xform(self, M):
         V = np.hstack([self.V, np.ones((len(self.V), 1))]) @ np.asarray(M).T
@@ -137,11 +142,16 @@ class Geo:
 
 def merge(geos, slot=None):
     V, F, off = [], [], 0
+    slot = slot or (geos[0].slot if geos else 'gold')
+    mixed = any(g.fslot is not None or g.slot != slot for g in geos)
+    FS = []
     for g in geos:
         V.append(g.V)
         F.extend(tuple(i + off for i in f) for f in g.F)
+        if mixed:
+            FS.extend(g.face_slots())
         off += len(g.V)
-    return Geo(np.vstack(V) if V else np.zeros((0, 3)), F, slot or (geos[0].slot if geos else 'gold'))
+    return Geo(np.vstack(V) if V else np.zeros((0, 3)), F, slot, FS if mixed else None)
 
 
 def M(t=(0, 0, 0), r=(0, 0, 0), s=1.0, order='XYZ'):
@@ -217,9 +227,9 @@ class Surface:
 FLAT = Surface(lambda x, y: np.stack([x, y, np.zeros_like(x)], axis=1))
 
 
-def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gold', grid=None, guides=None):
+def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gold', grid=None, guides=None, inner=None):
     """A plate in sheet space: outline (and holes) extruded to thickness t with rounded edges.
-    Bottom face at z=0, top at z=t."""
+    Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell)."""
     b = min(bevel, t * 0.5)
     outer = orient(resample(outline, step), True)
     hs = [orient(resample(h, step), False) for h in holes]
@@ -236,7 +246,7 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gol
             prof_pts.append(p)
     P = len(prof_pts)
 
-    V, F = [], []
+    V, F, FS = [], [], []
     rings = []  # per loop: index grid [P][n]
     inset_loops = []
     for loop in loops:
@@ -250,9 +260,11 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gol
         rings.append(idx)
         inset_loops.append(loop + n_ * (b * m_)[:, None])
         for k in range(P - 1):
+            low = inner and (prof_pts[k][1] + prof_pts[k + 1][1]) / 2 < t * 0.25
             for i in range(n):
                 j = (i + 1) % n
                 F.append((idx[k][i], idx[k + 1][i], idx[k + 1][j], idx[k][j]))
+                FS.append(inner if low else slot)
 
     # caps: constrained Delaunay over the inset loops plus an interior hex grid
     bnd = np.vstack(inset_loops)
@@ -312,7 +324,8 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gol
         tri = f if ccw else (f[0], f[2], f[1])
         F.append(tuple(top_map[i] for i in tri))
         F.append(tuple(bot_map[i] for i in reversed(tri)))
-    return Geo(V, F, slot)
+        FS += [slot, inner or slot]
+    return Geo(V, F, slot, FS if inner else None)
 
 
 def ribbon(path, width=0.003, height=0.002, z0=0.0, step=0.004, closed=False, taper=0.25, seg=4, slot='trim'):

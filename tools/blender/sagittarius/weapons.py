@@ -91,7 +91,7 @@ def bow():
 
 
 def arrow():
-    geos = [tube([(0, 0, 0.006), (0, 0, 0.864)], 0.0063, sides=28, slot='gold')]
+    geos = [tube([(0, 0, 0.006), (0, 0, 0.864)], 0.0063, sides=28, step=0.012, slot='gold')]
     # Blade with a central ridge, hooked shoulders and matching facets on its reverse.
     head = outline([(0, -0.022, 1), (0.026, 0.024), (0.044, 0.034, 1), (0.033, 0.076),
                     (0.019, 0.119), (0, 0.176, 1), (-0.019, 0.119), (-0.033, 0.076),

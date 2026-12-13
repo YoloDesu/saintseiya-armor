@@ -57,7 +57,7 @@ function studioScene(): THREE.Scene {
   const env = new THREE.Scene();
   const basic = (c: THREE.ColorRepresentation, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.BackSide });
   env.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), basic('#1b2a44', 1)));
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(20, 32), new THREE.MeshBasicMaterial({ color: '#141a24' }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(20, 32), new THREE.MeshBasicMaterial({ color: '#2a2117' }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -1.5;
   env.add(floor);
@@ -73,6 +73,19 @@ function studioScene(): THREE.Scene {
   panel(9, 7, [0, 3, -10], '#c1d7fa', 1.2);
   panel(10, 10, [0, 12, 0], '#fff4e0', 1.1);
   panel(5, 3, [-4, 0.2, -6], '#ffb35a', 1.4);
+  // thin strip boxes: the crisp highlight lines that run along polished curved plates
+  panel(1.1, 12, [-6.5, 2.5, 7], '#fff6e8', 4.2);
+  panel(1.1, 12, [7, 2.5, -6], '#fff1dc', 3.2);
+  panel(1.4, 10, [-8, 2, -5], '#d8e6ff', 2.2);
+  // diagonal softboxes close the light tent, so the plates facing the default camera angles
+  // reflect warm light instead of the night sky
+  panel(7, 5, [7.5, 1.6, 7.5], '#ffe9c8', 1.35);
+  panel(7, 5, [-7.5, 1.6, 7.5], '#fff0dc', 1.1);
+  panel(7, 5, [7.5, 1.6, -7.5], '#ffe2b8', 0.9);
+  panel(7, 5, [-7.5, 1.6, -7.5], '#dfe8ff', 0.8);
+  // warm bounce from the plinth, so down-facing plates do not drop to black
+  panel(16, 3, [0, -1.0, 6], '#ffc77a', 0.8);
+  panel(16, 3, [0, -1.0, -6], '#ffb766', 0.5);
   return env;
 }
 
@@ -80,8 +93,13 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene): 
   scene.background = gradientTexture([[0, '#1a2a45'], [0.45, '#0d1729'], [1, '#05080f']]);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const studio = studioScene();
+  // The viewer clips everything below the plinth; that must not cut the lower half of the
+  // reflection studio, or every down-facing plate would reflect black.
+  const clipping = renderer.clippingPlanes;
+  renderer.clippingPlanes = [];
   scene.environment = pmrem.fromScene(studio, 0.03).texture;
-  scene.environmentIntensity = 0.75;
+  renderer.clippingPlanes = clipping;
+  scene.environmentIntensity = 0.88;
   pmrem.dispose();
   studio.traverse((o) => {
     const m = o as THREE.Mesh;
