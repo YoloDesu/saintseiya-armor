@@ -100,7 +100,7 @@ def _spur(at, back=1.0, up=1.0, size=1.0, slot='trim'):
     return out
 
 
-def _leg_plate(a, b, r0, r1, cover=200, slot='gold', top_pad=0.02, bottom_pad=0.02):
+def _leg_plate(a, b, r0, r1, cover=200, slot='gold', top_pad=0.02, bottom_pad=0.02, outside=1):
     """Shell around a leg segment (local -y from a to b), centred on the front (+x)."""
     L = float(np.linalg.norm(np.asarray(b, float) - np.asarray(a, float)))
     R = (r0 + r1) / 2 + 0.01
@@ -123,6 +123,25 @@ def _leg_plate(a, b, r0, r1, cover=200, slot='gold', top_pad=0.02, bottom_pad=0.
                      (d(21), y0 - span * 0.59), (d(0), y1 + span * 0.1)], False, 19)
     geos.append(chased_plate(surf, cape, 0.012, [(groove, 0.0030, 0.0045)], bevel=0.0037,
                              step=0.0031, lift=t - 0.003, slot='trim'))
+    # The outward face gets a substantial guard, not a cylindrical continuation of the shin.
+    wing = outline([(d(30 * outside), y0 - 0.015, 1), (d(74 * outside), y0 - 0.008),
+                    (d(117 * outside), y0 - span * 0.23, 1), (d(103 * outside), y0 - span * 0.56),
+                    (d(90 * outside), y1 + span * 0.18), (d(60 * outside), y1 - 0.003, 1),
+                    (d(43 * outside), y1 + span * 0.25), (d(64 * outside), y0 - span * 0.42)])
+    vein = spline([(d(66 * outside), y1 + 0.014), (d(81 * outside), y0 - span * 0.60),
+                   (d(94 * outside), y0 - span * 0.31), (d(68 * outside), y0 - span * 0.17)], False, 17)
+
+    def shield_surface(x, y):
+        p = surf.fn(x, y)
+        swell = bump(x, y, d(84 * outside), y0 - span * 0.39, R * 0.90, span * 0.51, 0.019, 1.15)
+        p[:, 0] += np.sin(x / R) * swell
+        p[:, 2] += np.cos(x / R) * swell
+        return p
+
+    shield = Surface(shield_surface)
+    geos.append(chased_plate(shield, wing, 0.015, [(vein, 0.0032, 0.0055)], bevel=0.0042,
+                             step=0.0032, lift=t - 0.007, slot='gold'))
+    geos.append(plate_rim(shield, wing, 0.0076, 0.0022, 0.0022, t + 0.006, 'trim'))
     F = aim_matrix(a, b, front=(1, 0, 0))
     return [g.xform(F) for g in geos]
 
@@ -143,11 +162,28 @@ def _hoof(p, feathered=True):
         band = lathe([(r - 0.006, -0.004), (r, 0.0), (r - 0.003, 0.004), (r - 0.009, 0.0)],
                      seg=42, rz=0.76, closed_profile=True, slot='trim')
         out.append(band.xform(M((p[0] + (1 - y / 0.08) * 0.029, p[1] + y, p[2]))))
+    prow = outline(sym([(0, 0.005, 1), (0.027, 0.014), (0.026, 0.045), (0.016, 0.066), (0, 0.082, 1)]))
+    toe = Surface(lambda x, y: np.stack([0.068 - 0.50 * y - 5.7 * x * x, y, -x], axis=1))
+    relief = spline([(-0.016, 0.034), (-0.012, 0.058), (0, 0.063), (0.015, 0.049), (0.01, 0.031)], False, 16)
+    out.append(chased_plate(toe, prow, 0.013, [(relief, 0.0022, 0.0037)], bevel=0.0035,
+                            step=0.0024, slot='trim').xform(M(p)))
     if feathered:
         for k, ang in enumerate((-150, -125)):
             for fg in feather(0.09 - 0.015 * k, 0.04, curl=0.15, slot='pale', barbs=False):
                 out.append(fg.xform(M((p[0] - 0.03, p[1] + 0.08, p[2] + (k - 0.5) * 0.02), (0, 0, ang - 90))))
     return out
+
+
+def _hock_medallion(p, side):
+    # Armoured disc on the outer hinge, with a shallow spiral in its cast face.
+    contour = outline([(-0.041, -0.017), (-0.029, -0.040), (0.003, -0.045), (0.034, -0.030),
+                       (0.044, 0.007), (0.027, 0.034), (-0.005, 0.046), (-0.042, 0.028)])
+    surface = Surface(lambda x, y: np.stack([x, y, 0.007 - 4.8 * x * x - 3.5 * y * y], axis=1))
+    scroll = spiral(0, 0.002, 0.031, 0.0045, 1.43, start=0.25 * math.pi, sign=side)
+    cover = chased_plate(surface, contour, 0.013, [(scroll, 0.0026, 0.0047)], bevel=0.0043, step=0.002)
+    rim = plate_rim(surface, contour, 0.0074, 0.0021, 0.0019, 0.0121)
+    trans = M((p[0], p[1], p[2] + side * 0.046), (0, 0 if side > 0 else 180, 17 * side))
+    return [item.xform(trans) for item in (cover, rim)]
 
 
 def _bust():
@@ -209,17 +245,19 @@ def parts():
     legs = []
     legs += _leg((0.26, 1.0, -0.13), FRONT_KNEE_L, 0.06, 0.045)
     legs += _leg(FRONT_KNEE_L, FRONT_HOOF_L, 0.042, 0.034)
-    legs += _leg_plate(FRONT_KNEE_L, FRONT_HOOF_L, 0.042, 0.034, top_pad=0.03, bottom_pad=0.03)
+    legs += _leg_plate(FRONT_KNEE_L, FRONT_HOOF_L, 0.042, 0.034, top_pad=0.03, bottom_pad=0.03, outside=1)
     legs += _hoof(FRONT_HOOF_L)
     legs += _spur(FRONT_KNEE_L, size=0.85)
     legs += _leg((0.24, 1.0, 0.13), FRONT_KNEE_R, 0.06, 0.045)
     legs += _leg(FRONT_KNEE_R, FRONT_HOOF_R, 0.042, 0.034)
-    legs += _leg_plate(FRONT_KNEE_R, FRONT_HOOF_R, 0.042, 0.034, top_pad=0.03, bottom_pad=0.09)
+    legs += _leg_plate(FRONT_KNEE_R, FRONT_HOOF_R, 0.042, 0.034, top_pad=0.03, bottom_pad=0.065, outside=-1)
     legs += _hoof((FRONT_HOOF_R[0], 0.0, FRONT_HOOF_R[2]))
     legs += _spur(FRONT_KNEE_R, size=0.85)
     for hip, hock in ((HIND_HIP_L, HIND_HOCK_L), (HIND_HIP_R, HIND_HOCK_R)):
         legs += _leg(hip, hock, 0.1, 0.05)
-        legs += _leg_plate(hip, hock, 0.1, 0.05, cover=230, top_pad=0.07, bottom_pad=0.04)
+        side = 1 if hip[2] > 0 else -1
+        legs += _leg_plate(hip, hock, 0.1, 0.05, cover=230, top_pad=0.07, bottom_pad=0.04, outside=-side)
+        legs += _hock_medallion(hock, side)
         legs += _spur(hock, size=1.15)
         legs.append(ellipsoid(hip, (0.1, 0.11, 0.07), seg=24, rings=14, slot='dark'))
 

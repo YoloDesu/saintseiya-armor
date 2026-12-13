@@ -16,7 +16,7 @@ Também é possível desmontar a armadura (vista explodida), trocar o acabamento
 
 - Angular 21 (standalone, zoneless e signals), com CSS puro.
 - three.js r187, carregado sob demanda: o bundle inicial tem cerca de 62 kB transferidos.
-- Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 2,67 milhões de triângulos, 4,18 MB) para desktop e versão leve (cerca de 641 mil, 1,88 MB) para celulares e máquinas modestas. O modelo procedural em three.js continua como reserva.
+- Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 2,80 milhões de triângulos, 4,40 MB) para desktop e versão leve (cerca de 672 mil, 1,96 MB) para celulares e máquinas modestas. O modelo procedural em three.js continua como reserva.
 - Fontes self-hosted: Saira e Barlow Semi Condensed, ambas com licença OFL.
 - Áudio da interface sintetizado com WebAudio, sem arquivos de som.
 - Testes com Vitest (`ng test`).
