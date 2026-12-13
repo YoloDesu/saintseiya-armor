@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { circleShape, mat4, plate, polyline, tube } from './kit/geometry';
 import { type MaterialBank, Rigid } from './materials';
+import type { BoxParts } from './model';
 
 export const BOX = { w: 0.62, h: 0.82, d: 0.46 };
 
@@ -15,9 +16,24 @@ export class PandoraBox {
   presence = 1;
   open = 0;
   explode = 0;
+  private frontY = 0.04;
 
-  constructor(bank: MaterialBank, emblem: THREE.BufferGeometry[]) {
+  constructor(bank: MaterialBank, emblem: THREE.BufferGeometry[], parts: BoxParts | null = null) {
     const { w, h, d } = BOX;
+    if (parts) {
+      for (const p of [parts.body, parts.lid, parts.front]) bank.adopt(p, 'box');
+      this.body = parts.body;
+      this.root.add(parts.body);
+      this.lidPivot.position.set(0, h, -d / 2);
+      this.lidPivot.add(parts.lid);
+      this.root.add(this.lidPivot);
+      this.frontPivot.position.set(0, 0.045, d / 2);
+      this.frontY = 0.045;
+      this.frontPivot.add(parts.front);
+      this.root.add(this.frontPivot);
+      this.update();
+      return;
+    }
     const t = 0.03;
     const slab = (x: number, y: number, z: number) => new RoundedBoxGeometry(x, y, z, 2, 0.008);
 
@@ -64,7 +80,7 @@ export class PandoraBox {
     for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       front.add(new THREE.SphereGeometry(0.016, 10, 8), 'pale', mat4([sx * (w / 2 - 0.05), fh / 2 + sy * (fh / 2 - 0.05), 0.006]));
     }
-    this.frontPivot.position.set(0, 0.04, d / 2);
+    this.frontPivot.position.set(0, this.frontY, d / 2);
     this.frontPivot.add(bank.make(front, 'box', 'frente'));
     this.root.add(this.frontPivot);
     this.update();

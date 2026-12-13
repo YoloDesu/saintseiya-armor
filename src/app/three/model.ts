@@ -41,4 +41,12 @@ export interface ClothModel {
   view: Record<FormId, { target: V3; dist: number }>;
   /** Relief for the front of the Pandora box. */
   emblem(): THREE.BufferGeometry[];
+  /** Sculpted Pandora box parts, each with its origin on its hinge (falls back to the built-in box). */
+  boxParts?: () => BoxParts | null;
+}
+
+export interface BoxParts {
+  body: THREE.Object3D;
+  lid: THREE.Object3D;
+  front: THREE.Object3D;
 }

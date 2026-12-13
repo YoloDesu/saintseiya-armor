@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import FLAT, M, Surface, ellipsoid, lathe, offset, orient, resample, ribbon, slab, spiral, spline, tube
+from armorkit.kit import FLAT, M, Surface, ellipsoid, gem_on, lathe, offset, orient, resample, ribbon, slab, spiral, spline, studs, tube
 from .common import cylinder, interp, outline
 from .wings import feather
 
@@ -12,6 +12,12 @@ from .wings import feather
 def _deco(surf, ctrl, T, inset=0.0055, w=0.0024, h=0.0022, slot='trim'):
     loop = orient(resample(outline(ctrl), 0.003), True)
     return surf.wrap(ribbon(offset(loop, inset), w, h, z0=T - 0.0006, closed=True, slot=slot))
+
+
+def _extras(surf, ctrl, T, inset=0.019, every=0.03):
+    loop = orient(resample(outline(ctrl), 0.003), True)
+    return [surf.wrap(ribbon(offset(loop, 0.011), 0.0016, 0.0015, z0=T - 0.0006, closed=True, slot='pale')),
+            studs(surf, offset(loop, inset), every=every, z=T - 0.0005, r=0.0034, h=0.0027)]
 
 
 def _line(surf, pts, T, w=0.0024, h=0.0022, slot='trim', taper=0.25, closed=False):
@@ -28,7 +34,8 @@ def bracer():
         (d(-48), -0.258, 1), (d(228), -0.258, 1), (d(228), -0.005), (d(180), 0.0), (d(140), 0.025),
         (d(108), 0.075), (d(92), 0.105, 1), (d(70), 0.06), (d(40), 0.022), (d(0), 0.0), (d(-48), -0.004),
     ]
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.0045, slot='gold')), _deco(surf, ctrl, T)]
+    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.0045, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T)
+    geos += gem_on(surf, d(98), 0.035, T - 0.0005, r=0.0095, h=0.007)
     geos.append(_line(surf, spline([(d(92), -0.04), (d(104), -0.12), (d(92), -0.2), (d(80), -0.12)], True, 10), T, closed=True, taper=0))
     geos.append(_line(surf, spiral(d(92), -0.12, 0.022, 0.005, 1.1, start=math.pi / 2, sign=1), T, taper=0.15))
     geos.append(_line(surf, spiral(d(104), 0.03, 0.02, 0.004, 1.2, start=-math.pi / 2, sign=-1), T, taper=0.15))
@@ -68,6 +75,7 @@ def gauntlet():
     T = 0.006
     ctrl = [(d(28), -0.032, 1), (d(152), -0.032, 1), (d(150), -0.1), (d(120), -0.112), (d(90), -0.108), (d(60), -0.114), (d(30), -0.1)]
     geos += [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0022, step=0.004, slot='gold')), _deco(surf, ctrl, T, inset=0.005)]
+    geos += gem_on(surf, d(90), -0.062, T - 0.0005, r=0.0095, h=0.007)
     geos.append(_line(surf, [(d(90), -0.04), (d(90), -0.1)], T, w=0.003))
     for k, z in enumerate([0.027, 0.009, -0.009, -0.027]):
         L = [0.042, 0.03, 0.024] if k in (1, 2) else [0.036, 0.026, 0.02]
@@ -88,7 +96,7 @@ def thigh():
         (d(-65), -0.05), (d(-30), -0.025), (d(30), 0.0), (d(70), 0.03), (d(92), 0.06, 1), (d(118), 0.0),
         (d(158), -0.07, 1), (d(150), -0.3), (d(110), -0.37), (d(40), -0.375), (d(0), -0.398, 1), (d(-40), -0.375), (d(-65), -0.34, 1),
     ]
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)]
+    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
     oval = spline([(d(0), -0.08), (d(22), -0.15), (d(14), -0.28), (d(0), -0.33), (d(-14), -0.28), (d(-22), -0.15)], True, 10)
     geos.append(_line(surf, oval, T, w=0.003, h=0.0028, closed=True, taper=0))
     geos.append(_line(surf, spiral(d(0), -0.2, 0.024, 0.005, 1.2, start=math.pi / 2, sign=1), T, taper=0.15))
@@ -96,6 +104,7 @@ def thigh():
     # knee guard
     knee = lathe([(0.0, 0.0), (0.062, 0.0), (0.064, 0.01), (0.056, 0.03), (0.036, 0.048), (0.0, 0.056)], seg=32, rz=0.85, slot='trim')
     geos.append(knee.xform(M((0.0, -0.432, 0.028), (90, 0, 0))))
+    geos += [g.xform(M((0.0, -0.432, 0.075))) for g in gem_on(FLAT, 0, 0, 0.0, r=0.016, h=0.011)]
     flare = [(0.0, 0.0, 1), (0.034, 0.0), (0.03, 0.04), (0.012, 0.08), (0.0, 0.1, 1), (-0.012, 0.08), (-0.03, 0.04), (-0.034, 0.0)]
     bend = Surface(lambda x, y: np.stack([x, y, -0.8 * x * x - 0.4 * y * y], axis=1))
     for g in [bend.wrap(slab(outline(flare), t=0.008, bevel=0.003, step=0.004, slot='pale')),
@@ -117,7 +126,8 @@ def greave():
         (d(150), -0.38, 1), (d(90), -0.405), (d(30), -0.41), (d(0), -0.44, 1), (d(-30), -0.41), (d(-90), -0.405),
         (d(-150), -0.38, 1), (d(-150), -0.06, 1), (d(-120), -0.04), (d(-80), -0.02), (d(-40), -0.01), (d(-14), 0.04),
     ]
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)]
+    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
+    geos += gem_on(surf, d(0), -0.2, T + 0.0015, r=0.011, h=0.008, rot=45)
     geos.append(_line(surf, [(d(0), 0.07), (d(0), -0.4)], T, w=0.0032, h=0.003, taper=0.15, slot='pale'))
     diamond = [(d(0), -0.1), (d(18), -0.2), (d(0), -0.3), (d(-18), -0.2)]
     geos.append(_line(surf, np.array(diamond), T, w=0.0026, closed=True, taper=0))

@@ -5,7 +5,7 @@ import type { V3 } from '../../../three/kit/geometry';
 import { sagittariusGlyph } from '../../../three/kit/geometry';
 import type { ClothModel, PieceModel } from '../../../three/model';
 import { P, aimPose, basisPose, basisQuatYZ, compose, mirrorPose, type Pose } from '../../../three/pose';
-import { DETAILED_URL, glbPiece, loadDetailed } from './detailed';
+import { glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
 import {
   BOW, buildArrow, buildBack, buildBelt, buildBow, buildBracer, buildChest, buildGauntlet,
   buildGreave, buildHelmet, buildShoulder, buildSkirt, buildThigh, buildWing,
@@ -51,13 +51,15 @@ const elbowL = shoulderL.clone().addScaledVector(armDir, 0.3);
 const wristL = elbowL.clone().addScaledVector(armDir, 0.26);
 const handL = wristL.clone().addScaledVector(armDir, 0.13);
 const grip = wristL.clone().addScaledVector(armDir, 0.07);
-const nock = grip.clone().addScaledVector(aim, BOW.rest - BOW.draw);
+/** The bow is held larger in the object form, as tall as on the anime's totem. */
+const BOW_SCALE = 1.25;
+const nock = grip.clone().addScaledVector(aim, (BOW.rest - BOW.draw) * BOW_SCALE);
 const wristR = nock.clone().add(vec([-0.07, -0.01, 0.05]));
 const elbowR = vec([0.06, 1.76, 0.17]);
 const bowUp = vec([0, 1, 0]).addScaledVector(aim, -aim.y).normalize();
 const bowQ = basisQuatYZ(bowUp, aim);
 
-const objectWingL = basisPose([0.15, 1.64, -0.09], [-0.5, 0.25, -1], [0.2, 1, 0]);
+const objectWingL = basisPose([0.15, 1.64, -0.09], [-0.5, 0.25, -1], [0.2, 1, 0], 1.2);
 
 type Build = PieceModel['build'];
 
@@ -155,12 +157,12 @@ export function makeModel(detailed: boolean): ClothModel {
     },
     {
       id: 'arco', build: g('arco', 1, buildBow), hotspot: [0, 0.3, 0.04], order: 9,
-      poses: { worn: wornBow, object: { p: grip.clone(), q: bowQ.clone(), s: ONE() } },
+      poses: { worn: wornBow, object: { p: grip.clone(), q: bowQ.clone(), s: ONE().multiplyScalar(BOW_SCALE) } },
       explode: { worn: [0.3, 0, 0.1], object: [0.35, 0.1, -0.2] },
     },
     {
       id: 'flecha', build: g('flecha', 1, buildArrow), hotspot: [0, 0, 0.62], order: 9.5,
-      poses: { worn: wornArrow, object: { p: nock.clone(), q: bowQ.clone(), s: ONE() } },
+      poses: { worn: wornArrow, object: { p: nock.clone(), q: bowQ.clone(), s: ONE().multiplyScalar(BOW_SCALE) } },
       explode: { worn: [-0.3, 0, 0.1], object: [0.2, 0.25, 0.2] },
     },
   ];
@@ -187,6 +189,7 @@ export function makeModel(detailed: boolean): ClothModel {
       worn: { target: [0, 0.98, 0], dist: 7.6 },
     },
     emblem: () => sagittariusGlyph(0.2, 0.014),
+    boxParts: detailed ? glbBoxParts : undefined,
   };
 }
 
@@ -194,6 +197,6 @@ export function makeModel(detailed: boolean): ClothModel {
 export const SAGITTARIUS_MODEL = makeModel(false);
 
 /** Loads the detailed GLB when available and returns the matching model. */
-export async function loadSagittarius(url = DETAILED_URL): Promise<ClothModel> {
+export async function loadSagittarius(url = pickModelUrl()): Promise<ClothModel> {
   return makeModel(await loadDetailed(url));
 }

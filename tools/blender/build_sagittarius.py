@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 
 from armorkit import blend  # noqa: E402
 from armorkit.kit import M  # noqa: E402
-from sagittarius import head, limbs, torso, weapons, wings, frame  # noqa: E402
+from sagittarius import box, frame, head, limbs, torso, weapons, wings  # noqa: E402
 
 
 def wing(name='asa'):
@@ -31,6 +31,10 @@ def wing(name='asa'):
     for i in range(wings.FEATHERS):
         f = blend.make_object(f'{name}_pena{i}', wings.primary(i), parent=root)
         feathers.append(f)
+    for i in range(wings.SECONDARIES):
+        f = blend.make_object(f'{name}_sec{i}', wings.secondary(i), parent=root)
+        t = i / (wings.SECONDARIES - 1)
+        blend.place(f, M((0.04 + 0.36 * t, -0.03, 0.012 + 0.004 * i), (0, 0, -100 + 60 * t - 90)))
     # preview pose (the web viewer drives these at runtime)
     a = math.radians(10)
     blend.place(arm, M(r=(0, 0, math.degrees(a))))
@@ -58,7 +62,18 @@ PIECES = {
     'arco': lambda: blend.make_object('arco', weapons.bow()),
     'flecha': lambda: blend.make_object('flecha', weapons.arrow()),
     'estrutura': lambda: frame_object(),
+    'caixa': lambda: box_object(),
 }
+
+
+def box_object():
+    root = blend.empty('caixa')
+    blend.make_object('caixa_corpo', box.body(), parent=root)
+    lid = blend.make_object('caixa_tampa', box.lid(), parent=root)
+    blend.place(lid, M((0, box.H, -box.D / 2)))
+    door = blend.make_object('caixa_frente', box.front(), parent=root)
+    blend.place(door, M((0, box.BASE, box.D / 2)))
+    return root
 
 
 def frame_object():
@@ -69,7 +84,8 @@ def frame_object():
 
 
 REQUIRED = ['elmo', 'peitoral', 'dorsal', 'cinturao', 'saiote', 'ombreira', 'bracelete', 'manopla', 'coxal',
-            'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)]
+            'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
+            'caixa_frente'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
 
 def verify_glb(path):
@@ -86,7 +102,7 @@ def verify_glb(path):
     missing = [n for n in REQUIRED if n not in names]
     mats = {m.get('name') for m in doc.get('materials', [])}
     assert not missing, f'missing nodes: {missing}'
-    assert mats <= {'gold', 'trim', 'pale', 'dark'}, f'unexpected materials: {mats}'
+    assert mats <= {'gold', 'trim', 'pale', 'dark', 'gem'}, f'unexpected materials: {mats}'
     print(f'[verify] {len(names)} nodes, materials {sorted(mats)}: OK', flush=True)
 
 
@@ -94,6 +110,8 @@ def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument('--out')
+    ap.add_argument('--lite', help='also export a decimated copy for phones and modest GPUs')
+    ap.add_argument('--ratio', type=float, default=0.4)
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
@@ -127,6 +145,16 @@ def main():
         print(f'[export] {args.out} {os.path.getsize(args.out) / 1e6:.2f} MB', flush=True)
         if not args.only:
             verify_glb(os.path.abspath(args.out))
+        if args.lite:
+            import bpy
+            for ob in bpy.data.objects:
+                if ob.type == 'MESH':
+                    mod = ob.modifiers.new('lod', 'DECIMATE')
+                    mod.ratio = args.ratio
+            blend.export_glb(os.path.abspath(args.lite))
+            print(f'[export] {args.lite} {os.path.getsize(args.lite) / 1e6:.2f} MB (decimated x{args.ratio})', flush=True)
+            if not args.only:
+                verify_glb(os.path.abspath(args.lite))
 
 
 main()

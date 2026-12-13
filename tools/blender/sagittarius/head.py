@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import M, Surface, lathe, offset, orient, resample, ribbon, slab, spiral, spline
+from armorkit.kit import M, Surface, gem_on, lathe, offset, orient, resample, ribbon, slab, spiral, spline, studs
 from .common import outline, sym
 from .wings import feather
 
@@ -35,8 +35,15 @@ def helmet():
         geos.append(surf.wrap(ribbon(spiral(0.1 * s, 0.034, 0.02, 0.005, 1.25, start=math.pi, sign=-s), 0.0026, 0.0026, z0=T - 0.0006, taper=0.12, slot='trim')))
         geos.append(surf.wrap(ribbon(spline([(0.012 * s, 0.0), (0.035 * s, 0.03), (0.04 * s, 0.062)], False, 8), 0.0026, 0.0026, z0=T - 0.0006, slot='trim')))
     # forehead jewel
-    gem = [(0.0, 0.018, 1), (0.014, 0.036), (0.0, 0.058, 1), (-0.014, 0.036)]
-    geos.append(surf.wrap(slab(outline(gem, 4), t=T + 0.008, bevel=0.0035, step=0.003, slot='pale')))
+    gem = [(0.0, 0.012, 1), (0.02, 0.036), (0.0, 0.064, 1), (-0.02, 0.036)]
+    geos.append(surf.wrap(slab(outline(gem, 4), t=T + 0.004, bevel=0.0025, step=0.003, slot='trim')))
+    geos += gem_on(surf, 0.0, 0.037, T + 0.0035, r=0.0115, h=0.008, rot=45)
+    geos.append(studs(surf, offset(loop, 0.016), every=0.028, z=T - 0.0005, r=0.0032, h=0.0026))
+    # back band closing the tiara behind the head
+    band = [(0.19, 0.012, 1), (0.437, 0.012, 1), (0.437, 0.046, 1), (0.19, 0.046, 1)]
+    geos.append(surf.wrap(slab(outline(band, 2), t=0.006, bevel=0.0022, step=0.005, slot='gold')))
+    geos.append(surf.wrap(ribbon(np.array([(0.2, 0.029), (0.427, 0.029)]), 0.0026, 0.0024, z0=0.0055, taper=0.05, slot='trim')))
+    geos.append(studs(surf, np.array([(0.24, 0.029), (0.39, 0.029)]), every=0.05, z=0.0055, closed=False, r=0.0034, h=0.0028))
 
     # central crest: tall flame-shaped blade rising from the brow, curving backwards
     crest = [

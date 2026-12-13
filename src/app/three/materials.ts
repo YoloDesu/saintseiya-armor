@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { FinishId } from '../core/state/viewer-state';
 
-export type Slot = 'gold' | 'trim' | 'pale' | 'dark';
-const SLOTS: Slot[] = ['gold', 'trim', 'pale', 'dark'];
+export type Slot = 'gold' | 'trim' | 'pale' | 'dark' | 'gem';
+const SLOTS: Slot[] = ['gold', 'trim', 'pale', 'dark', 'gem'];
 
 interface PbrSpec {
   color: string;
@@ -21,22 +21,25 @@ const PBR: Record<Exclude<FinishId, 'anime'>, Record<Slot, PbrSpec>> = {
     trim: { color: '#f4cb5e', roughness: 0.18, clearcoat: 0.5 },
     pale: { color: '#ecd6a0', roughness: 0.26, clearcoat: 0.3 },
     dark: { color: '#4a3514', roughness: 0.55, metalness: 0.8 },
+    gem: { color: '#2f73ea', roughness: 0.06, clearcoat: 1, metalness: 0.15 },
   },
   polished: {
     gold: { color: '#f0b844', roughness: 0.1, clearcoat: 0.8 },
     trim: { color: '#ffe28a', roughness: 0.06, clearcoat: 0.9 },
     pale: { color: '#f8e8bd', roughness: 0.08, clearcoat: 0.8 },
     dark: { color: '#5a4218', roughness: 0.4, metalness: 0.8 },
+    gem: { color: '#3b82ff', roughness: 0.03, clearcoat: 1, metalness: 0.2 },
   },
   antique: {
     gold: { color: '#9a6c28', roughness: 0.52 },
     trim: { color: '#c3913d', roughness: 0.4 },
     pale: { color: '#bb9c64', roughness: 0.5 },
     dark: { color: '#33230c', roughness: 0.7, metalness: 0.7 },
+    gem: { color: '#1f4fa8', roughness: 0.18, clearcoat: 0.6, metalness: 0.15 },
   },
 };
 
-const TOON: Record<Slot, string> = { gold: '#f7c312', trim: '#ffdf4d', pale: '#f6dfa0', dark: '#6b3f06' };
+const TOON: Record<Slot, string> = { gold: '#f7c312', trim: '#ffdf4d', pale: '#f6dfa0', dark: '#6b3f06', gem: '#3d86ff' };
 
 const darkenBackFaces = (shader: { fragmentShader: string }) => {
   shader.fragmentShader = shader.fragmentShader.replace(

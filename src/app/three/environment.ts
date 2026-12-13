@@ -1,7 +1,6 @@
 // The Sanctuary stage: night-sky backdrop, starfield, a Greek marble plinth with gold inlays,
 // studio reflections for the metal and the lights.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export interface Stage {
   pedestal: THREE.Group;
@@ -49,12 +48,46 @@ function radialAlpha(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/**
+ * Reflection studio for the metal: a night-blue dome with warm softboxes at the sides and front
+ * and a cool rim at the back. The top light is kept soft so up-facing plates (pauldrons, lid) do
+ * not blow out to white.
+ */
+function studioScene(): THREE.Scene {
+  const env = new THREE.Scene();
+  const basic = (c: THREE.ColorRepresentation, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.BackSide });
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 16), basic('#1b2a44', 1)));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(20, 32), new THREE.MeshBasicMaterial({ color: '#141a24' }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -1.5;
+  env.add(floor);
+  const panel = (w: number, h: number, pos: [number, number, number], color: string, k: number) => {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide }));
+    p.position.set(...pos);
+    p.lookAt(0, 1, 0);
+    env.add(p);
+  };
+  panel(6, 9, [-9, 2.5, 3], '#ffe7c2', 3.2);
+  panel(6, 9, [9, 2.5, 2], '#fff1dc', 2.6);
+  panel(10, 3, [0, 1.5, 10], '#ffe9cc', 2.2);
+  panel(8, 6, [0, 3, -10], '#9fc4ff', 1.8);
+  panel(10, 10, [0, 12, 0], '#fff4e0', 1.1);
+  panel(5, 3, [-4, 0.2, -6], '#ffb35a', 1.4);
+  return env;
+}
+
 export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene): Stage {
   scene.background = gradientTexture([[0, '#1a2a45'], [0.45, '#0d1729'], [1, '#05080f']]);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.6;
+  const studio = studioScene();
+  scene.environment = pmrem.fromScene(studio, 0.03).texture;
+  scene.environmentIntensity = 0.75;
   pmrem.dispose();
+  studio.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    (m.material as THREE.Material | undefined)?.dispose();
+  });
 
   const key = new THREE.DirectionalLight('#fff1da', 2.1);
   key.position.set(2.5, 5.2, 3.6);

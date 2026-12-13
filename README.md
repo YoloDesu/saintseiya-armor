@@ -16,7 +16,7 @@ Também é possível desmontar a armadura (vista explodida), trocar o acabamento
 
 - Angular 21 (standalone, zoneless e signals), com CSS puro.
 - three.js r187, carregado sob demanda: o bundle inicial tem cerca de 62 kB transferidos.
-- Modelo detalhado de Sagitário esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco (cerca de 480 mil triângulos em 0,94 MB). O modelo procedural em three.js continua como reserva.
+- Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 1,1 milhão de triângulos, 2,2 MB) para desktop e versão leve (cerca de 460 mil, 1,5 MB) para celulares e máquinas modestas. O modelo procedural em three.js continua como reserva.
 - Fontes self-hosted: Saira e Barlow Semi Condensed, ambas com licença OFL.
 - Áudio da interface sintetizado com WebAudio, sem arquivos de som.
 - Testes com Vitest (`ng test`).
@@ -37,7 +37,7 @@ O conteúdo de `dist/saintseiya-armor/browser` pode ser publicado em qualquer ho
 O GLB em `public/models/sagittarius.glb` é gerado por código, sem edição manual:
 
 ```bash
-blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --out public/models/sagittarius.glb
+blender -b --factory-startup -P tools/blender/build_sagittarius.py -- \n  --out public/models/sagittarius.glb --lite public/models/sagittarius-lite.glb
 # prévias renderizadas de algumas peças (4 ângulos cada):
 blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral,asa --preview <pasta>
 ```
@@ -45,7 +45,11 @@ blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only pei
 - `tools/blender/armorkit/kit.py` modela no "espaço de folha": cada placa é um contorno 2D com espessura e bordas arredondadas (`slab`). Frisos, espirais e bordas em relevo (`ribbon`) ficam no mesmo espaço. Tudo é então embrulhado sobre uma superfície curva (peito, cilindro do braço, cabeça…).
 - `tools/blender/sagittarius/` contém as peças: elmo-tiara com crista e asas, couraça com placas peitorais e abdominais, ombreiras largas com ponta curvada, asas com penas longas em chama, braços, pernas com botas, arco, flecha e a **estrutura de objeto**. A estrutura é a armação interna que dá corpo ao centauro, como as peças de *object frame* das figuras colecionáveis, e some quando a armadura é montada.
 - Cada peça vira um nó do GLB com o nome usado pelo viewer. As peças do lado direito são as do esquerdo espelhadas em código, e as penas das asas são nós separados para abrir em leque. Os materiais se chamam `gold`, `trim`, `pale` e `dark` e são trocados pelos acabamentos do site.
-- O build confere o GLB exportado e falha se faltar alguma peça ou pena.
+- Detalhes: gemas azuis facetadas (peito, cinto, testa, joelhos, mãos, asas, arco), rebites ao longo das bordas, frisos duplos, placas em camadas, penas com estrias em três camadas, barda dourada no corpo do cavalo (placas laterais, disco no quadril, esporões e cascos com penas).
+- `sagittarius/box.py` esculpe a **Caixa de Pandora**: corpo levemente trapezoidal com colunas, porta com o centauro arqueiro em relevo entre volutas barrocas, tampa com estrela de oito pontas e alças de couro. A tampa e a porta são nós com origem na dobradiça, e o viewer os anima.
+- A versão leve sai do mesmo build, com o modificador Decimate (`--ratio`, padrão 0,4). O site escolhe a versão automaticamente (`?lod=full` ou `?lod=lite` força uma delas).
+- O build confere os GLBs exportados e falha se faltar alguma peça, pena ou parte da caixa.
+- Referências visuais (consultadas, nada copiado ou incluído): fotos oficiais da Tamashii Nations do Saint Cloth Myth EX Sagitário, fotos de colecionadores das Caixas de Pandora, a imagem do anime e o modelo [Cloth Sagitarius](https://sketchfab.com/3d-models/cloth-sagitarius-8028c71014ae4c2498c8adcd2a8f6c93), de GremorySaiyan (CC BY).
 
 ## Estrutura
 

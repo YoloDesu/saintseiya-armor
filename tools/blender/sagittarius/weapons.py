@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import FLAT, M, Surface, lathe, offset, orient, resample, ribbon, slab, spiral, spline, tube
+from armorkit.kit import FLAT, M, Surface, gem_geo, lathe, offset, orient, resample, ribbon, slab, spiral, spline, tube
 from .common import outline
 from .wings import feather
 
@@ -51,6 +51,8 @@ def bow():
         disc = slab(outline([(0.0, -0.045, 1), (0.03, 0.0), (0.0, 0.045, 1), (-0.03, 0.0)], 6), t=0.008, bevel=0.003, step=0.004, slot='pale')
         disc = disc.xform(M((0.0, 0.0, 0.0), (0, 90 * sx, 0))).xform(M((0.019 * sx, 0.0, 0.004)))
         geos.append(disc)
+        for g in gem_geo(0.011, 0.008, seg=8):
+            geos.append(g.xform(M((0.027 * sx, 0.0, 0.004), (0, 90 * sx, 0))))
     return geos
 
 

@@ -193,6 +193,21 @@ class Surface:
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
         return P + N * z[:, None]
 
+    def frame(self, x, y, z=0.0):
+        """4x4 transform at a sheet point: x/y follow the surface tangents, +z is the normal."""
+        X, Y = np.array([x], float), np.array([y], float)
+        h = self.h
+        P = self.fn(X, Y)[0]
+        Sx = (self.fn(X + h, Y) - self.fn(X - h, Y))[0]
+        Sy = (self.fn(X, Y + h) - self.fn(X, Y - h))[0]
+        N = np.cross(Sx, Sy)
+        N /= max(np.linalg.norm(N), 1e-12)
+        T = Sx / max(np.linalg.norm(Sx), 1e-12)
+        B = np.cross(N, T)
+        out = np.eye(4)
+        out[:3, 0], out[:3, 1], out[:3, 2], out[:3, 3] = T, B, N, P + N * z
+        return out
+
     def wrap(self, geo):
         g = geo.copy()
         g.V = self.map(g.V)
@@ -439,3 +454,88 @@ def ellipsoid(c=(0, 0, 0), r=(1, 1, 1), seg=24, rings=14, slot='gold', top_only=
     if top_only:
         F.append(tuple(rmax * seg + j for j in range(seg)))
     return Geo(V, F, slot)
+
+
+# ---------------------------------------------------------------- details
+
+
+def aim_matrix(a, b, front=(0, 0, 1)):
+    """Origin at a, local -y running toward b, local +z as close as possible to `front`."""
+    a = np.asarray(a, float)
+    b = np.asarray(b, float)
+    Y = a - b
+    Y /= np.linalg.norm(Y)
+    Z = np.asarray(front, float) - Y * np.dot(front, Y)
+    Z /= np.linalg.norm(Z)
+    X = np.cross(Y, Z)
+    out = np.eye(4)
+    out[:3, 0], out[:3, 1], out[:3, 2], out[:3, 3] = X, Y, Z, a
+    return out
+
+
+def stud_geo(r=0.0042, h=0.0032, seg=8, slot='pale'):
+    """Small dome along +z (a rivet)."""
+    prof = [(0.0, 0.0), (r, 0.0), (r * 0.96, h * 0.38), (r * 0.66, h * 0.82), (0.0, h)]
+    return lathe(prof, seg=seg, slot=slot).xform(M(r=(90, 0, 0)))
+
+
+def studs(surf, path, every=0.03, z=0.0, r=0.0042, h=0.0032, slot='pale', closed=True, skip_ends=0):
+    """Rivets along a sheet-space path, standing on the surface normal."""
+    pts = resample(np.asarray(path), every, closed)
+    if skip_ends:
+        pts = pts[skip_ends:-skip_ends]
+    base = stud_geo(r, h, slot=slot)
+    return merge([base.copy().xform(surf.frame(px, py, z)) for px, py in pts], slot) if len(pts) else Geo([], [], slot)
+
+
+def gem_geo(r=0.012, h=0.009, seg=8, slot='gem', bezel='trim'):
+    """Faceted cabochon along +z, sitting in a gold bezel."""
+    stone = lathe([(0.0, -0.001), (r * 0.9, 0.0), (r, h * 0.28), (r * 0.66, h * 0.82), (0.0, h)], seg=seg, slot=slot)
+    ring = lathe([(r * 1.02, -0.001), (r * 1.3, 0.0), (r * 1.34, h * 0.32), (r * 1.12, h * 0.42), (r * 1.0, h * 0.2)], seg=max(16, seg * 3), closed_profile=True, slot=bezel)
+    return [stone.xform(M(r=(90, 0, 0))), ring.xform(M(r=(90, 0, 0)))]
+
+
+def gem_on(surf, x, y, z, r=0.012, h=0.009, seg=8, rot=0.0):
+    F = surf.frame(x, y, z) @ M(r=(0, 0, rot))
+    return [g.xform(F) for g in gem_geo(r, h, seg)]
+
+
+def stroke(path, width, cap=True, n=48):
+    """Outline polygon of a thick 2D stroke along a path; width may be a number or a per-point list."""
+    P = resample(np.asarray(path, float), max(0.002, _length(path) / n), False)
+    W = np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(np.atleast_1d(width))), np.atleast_1d(width)) if np.ndim(width) else np.full(len(P), width)
+    T = np.gradient(P, axis=0)
+    T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-12)
+    Nn = np.stack([-T[:, 1], T[:, 0]], axis=1)
+    left = P + Nn * (W / 2)[:, None]
+    right = P - Nn * (W / 2)[:, None]
+    pts = [left]
+    if cap:
+        a0 = math.atan2(Nn[-1, 1], Nn[-1, 0])
+        pts.append(np.array([P[-1] + (W[-1] / 2) * np.array([math.cos(a0 - math.pi * k / 8), math.sin(a0 - math.pi * k / 8)]) for k in range(1, 8)]))
+    pts.append(right[::-1])
+    if cap:
+        a1 = math.atan2(-Nn[0, 1], -Nn[0, 0])
+        pts.append(np.array([P[0] + (W[0] / 2) * np.array([math.cos(a1 - math.pi * k / 8), math.sin(a1 - math.pi * k / 8)]) for k in range(1, 8)]))
+    return np.vstack(pts)
+
+
+def _length(path):
+    P = np.asarray(path, float)
+    return float(np.sum(np.linalg.norm(np.diff(P, axis=0), axis=1)))
+
+
+def ellipse(cx, cy, rx, ry, n=48, rot=0.0):
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    c, s = math.cos(rot), math.sin(rot)
+    x, y = rx * np.cos(a), ry * np.sin(a)
+    return np.stack([cx + x * c - y * s, cy + x * s + y * c], axis=1)
+
+
+def star(cx, cy, r_out, r_in, points=8, rot=0.0):
+    out = []
+    for k in range(points * 2):
+        r = r_out if k % 2 == 0 else r_in
+        a = rot + math.pi * k / points + math.pi / 2
+        out.append((cx + r * math.cos(a), cy + r * math.sin(a), 1))
+    return out

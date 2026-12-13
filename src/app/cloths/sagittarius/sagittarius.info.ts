@@ -62,8 +62,8 @@ export const SAGITTARIUS_PIECES: PieceInfo[] = [
 
 export const BOX_INFO: PieceInfo = {
   id: 'caixa', name: t('Caixa de Pandora', 'Pandora Box'), group: t('Transporte', 'Transport'), desc: t(
-    'Baú dourado que guarda e transporta a armadura. A frente traz o signo de Sagitário em relevo.',
-    'The gold chest that stores and carries the cloth. Its front bears the Sagittarius sign in relief.'),
+    'Baú dourado que guarda e transporta a armadura. Na porta, o centauro arqueiro em alto-relevo entre volutas; na tampa, uma estrela de oito pontas; nas costas, alças de couro para carregá-la.',
+    'The gold chest that stores and carries the cloth. Its door shows the centaur archer in high relief among scrolls; the lid bears an eight-pointed star and the back has leather straps to carry it.'),
 };
 
 /** The "teapot" of Sagittarius, roughly as seen in the sky. */

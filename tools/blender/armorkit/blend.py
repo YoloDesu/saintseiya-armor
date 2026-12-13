@@ -9,12 +9,13 @@ from mathutils import Matrix, Vector
 
 from .kit import Geo, merge
 
-SLOTS = ['gold', 'trim', 'pale', 'dark']
+SLOTS = ['gold', 'trim', 'pale', 'dark', 'gem']
 PREVIEW_COLORS = {
     'gold': ((0.95, 0.62, 0.16, 1), 0.26),
     'trim': ((1.0, 0.78, 0.3, 1), 0.16),
     'pale': ((0.98, 0.86, 0.6, 1), 0.22),
     'dark': ((0.42, 0.27, 0.08, 1), 0.45),
+    'gem': ((0.1, 0.35, 0.95, 1), 0.05),
 }
 
 
@@ -31,7 +32,7 @@ def material(slot):
     bsdf = m.node_tree.nodes.get('Principled BSDF')
     col, rough = PREVIEW_COLORS[slot]
     bsdf.inputs['Base Color'].default_value = col
-    bsdf.inputs['Metallic'].default_value = 1.0
+    bsdf.inputs['Metallic'].default_value = 0.0 if slot == 'gem' else 1.0
     bsdf.inputs['Roughness'].default_value = rough
     return m
 

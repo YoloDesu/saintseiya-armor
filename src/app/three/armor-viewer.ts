@@ -101,6 +101,7 @@ export class ArmorViewer {
   private down: { x: number; y: number } | null = null;
   private hoverClock = 0;
   private disposed = false;
+  private shadowFrames = 3;
   private introHold = 0;
   private pending: FormId | null = null;
   private savedBackground: THREE.Texture | THREE.Color | null = null;
@@ -112,6 +113,9 @@ export class ArmorViewer {
     this.renderer.toneMappingExposure = 0.92;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // the shadow map is redrawn only while something moves (see tick)
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     // nothing exists below the plinth: the box sinks through it like a lift
     this.renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.23)];
 
@@ -148,7 +152,7 @@ export class ArmorViewer {
 
   load(model: ClothModel, init: { form: FormId; finish: FinishId; exploded: boolean; intro: boolean }) {
     this.model = model;
-    this.box = new PandoraBox(this.bank, model.emblem());
+    this.box = new PandoraBox(this.bank, model.emblem(), model.boxParts?.() ?? null);
     this.scene.add(this.box.root);
     this.box.root.traverse((o) => {
       o.userData['piece'] = BOX_PIECE;
@@ -333,6 +337,7 @@ export class ArmorViewer {
   setFinish(id: FinishId) {
     this.finish = id;
     this.bank.setFinish(id);
+    this.shadowFrames = 2;
     this.thumbTimer = 0.4;
   }
 
@@ -340,6 +345,7 @@ export class ArmorViewer {
     if (on === this.blueprint) return;
     this.blueprint = on;
     this.bank.setBlueprint(on);
+    this.shadowFrames = 2;
     this.stage.stars.visible = !on;
     this.scene.background = on ? new THREE.Color('#07101d') : this.savedBackground;
     if (!on) this.events.dims(null);
@@ -504,6 +510,16 @@ export class ArmorViewer {
     this.cosmo.update(dt);
     this.stage.update(this.time, this.cosmoLevel, this.blueprint);
 
+    const moving =
+      this.transitioning ||
+      Math.abs(this.explodeTarget - this.explode) > 1e-3 ||
+      Math.abs(this.chTarget.wings - this.ch.wings) > 1e-3 ||
+      Math.abs(this.chTarget.draw - this.ch.draw) > 1e-3 ||
+      (this.box !== null && (Math.abs(this.boxOpenTarget - this.box.open) > 1e-3 || Math.abs(this.boxPresenceTarget - this.box.presence) > 1e-3));
+    if (moving || this.shadowFrames > 0) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowFrames = moving ? 2 : this.shadowFrames - 1;
+    }
     this.updateCamera(dt);
     this.controls.update(dt);
     this.composer.render(dt);
