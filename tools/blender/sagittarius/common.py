@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import Surface, inside, merge, min_dist, offset, orient, resample, ribbon, spline, stud_geo
+from armorkit.kit import Surface, inside, merge, min_dist, offset, orient, resample, ribbon, slab, spline, stud_geo
 
 
 def interp(x, xs, ys):
@@ -105,3 +105,53 @@ def plate_rivets(surf, contour, inset, every, z, r=0.0038, h=None, slot='pale'):
     path = path[inside(path, loop) & (min_dist(path, loop) > r + 0.003)]
     base = stud_geo(r, h if h is not None else r * 0.8, seg=12, slot=slot)
     return merge([base.copy().xform(surf.frame(x, y, z)) for x, y in path], slot)
+
+
+def chase_depth(points, marks):
+    """Depth of cut along open scrollwork. Width and depth taper out at each stop."""
+    cuts = np.zeros(len(points))
+    for path, width, depth in marks:
+        samples = resample(path, width * 0.80, closed=False)
+        travel = np.linspace(0, 1, len(samples))
+        tip = np.clip(np.minimum(travel, 1 - travel) / 0.15, 0.16, 1)
+        # Restrict comparisons to the padded bounding box of this stroke.
+        lo, hi = samples.min(axis=0) - width * 3, samples.max(axis=0) + width * 3
+        near = np.all((points >= lo) & (points <= hi), axis=1)
+        if not near.any():
+            continue
+        a = samples[:-1]
+        edge = np.diff(samples, axis=0)
+        denom = np.maximum(np.sum(edge * edge, axis=1), 1e-16)
+        indices = np.flatnonzero(near)
+        for start in range(0, len(indices), 1024):
+            ix = indices[start:start + 1024]
+            vec = points[ix, None, :] - a[None, :, :]
+            t = np.clip(np.sum(vec * edge[None, :, :], axis=2) / denom, 0, 1)
+            scale = tip[:-1] + t * np.diff(tip)
+            delta = (vec - t[:, :, None] * edge) / (width * scale[:, :, None])
+            weight = np.exp(-np.sum(delta * delta, axis=2)) * scale
+            cuts[ix] = np.maximum(cuts[ix], depth * weight.max(axis=1))
+    return cuts
+
+
+def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold'):
+    """Cut shallow grooves into the top cap of a wrapped casting, leaving the inside intact."""
+    guides = []
+    for path, width, _ in marks:
+        samples = resample(path, width * 0.42, closed=False)
+        tangents = np.gradient(samples, axis=0)
+        normal = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+        guides.extend(samples + normal * width * k for k in (-1.6, -1.08, -0.65, -0.30, 0, 0.30, 0.65, 1.08, 1.6))
+    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=np.vstack(guides) if guides else None)
+    cap = g.V[:, 2] >= thickness - 1e-7
+    xy = g.V[cap, :2]
+    depth = chase_depth(xy, marks)
+    active = depth > 0.00002
+    distance = min_dist(xy[active], resample(contour, step * 0.55))
+    clearance = min(thickness * 0.5, bevel)
+    ease = np.clip((distance - clearance - 0.001) / 0.0045, 0, 1)
+    depth[active] *= ease * ease * (3 - 2 * ease)
+    g.V[cap, 2] -= depth
+    g.V[:, 2] += lift
+    return surf.wrap(g)

@@ -50,7 +50,7 @@ const lerp = THREE.MathUtils.lerp;
 
 /** Fans the feathers along the wing's arm: 0 folded down the back, 1 spread wide. */
 export function wingPose(arm: THREE.Object3D | undefined, feathers: THREE.Object3D[], secondaries: THREE.Object3D[], w: number) {
-  const a = lerp(-62, 26, w) * DEG;
+  const a = lerp(-52, 36, w) * DEG;
   if (arm) arm.rotation.set(0, 0, a);
   const ca = Math.cos(a);
   const sa = Math.sin(a);
@@ -58,15 +58,15 @@ export function wingPose(arm: THREE.Object3D | undefined, feathers: THREE.Object
   feathers.forEach((f, i) => {
     const t = i / Math.max(1, feathers.length - 1);
     along(0.05 + 0.48 * t, -0.02, f.position);
-    f.position.z = -0.009 * i;
-    const phi = lerp(-95 + i * 1.9, -112 + t * 124, w);
+    f.position.z = -0.010 * i;
+    const phi = lerp(-98 + i * 2.2, -109 + t * 99, w);
     f.rotation.set(0, (i - 4.5) * 1.4 * DEG, (phi - 90) * DEG);
   });
   secondaries.forEach((f, i) => {
     const t = i / Math.max(1, secondaries.length - 1);
     along(0.04 + 0.36 * t, -0.03, f.position);
     f.position.z = 0.012 + 0.004 * i;
-    const phi = lerp(-98 + i * 2.2, -118 + t * 92, w);
+    const phi = lerp(-101 + i * 3, -112 + t * 85, w);
     f.rotation.set(0, (i - 3) * 1.2 * DEG, (phi - 90) * DEG);
   });
 }
@@ -91,19 +91,25 @@ function wing(node: THREE.Object3D, side: 1 | -1): BuiltPiece {
 function bow(node: THREE.Object3D): BuiltPiece {
   const root = new THREE.Group();
   root.add(node);
-  const sg = new THREE.BufferGeometry();
-  sg.setAttribute('position', new THREE.Float32BufferAttribute([0, BOW.tip, BOW.rest, 0, 0, BOW.rest, 0, -BOW.tip, BOW.rest], 3));
-  const string = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: '#fff3c9' }));
-  string.raycast = () => undefined;
-  root.add(string);
-  const pos = sg.getAttribute('position') as THREE.BufferAttribute;
-  return {
-    root,
-    apply: (ch) => {
-      pos.setZ(1, BOW.rest - BOW.draw * ch.draw);
-      pos.needsUpdate = true;
-    },
+  const geometry = new THREE.CylinderGeometry(0.0015, 0.0015, 1, 8);
+  const material = new THREE.MeshStandardMaterial({ color: '#a78a53', roughness: 0.58, metalness: 0.25 });
+  const segments = [new THREE.Mesh(geometry, material), new THREE.Mesh(geometry, material)];
+  for (const segment of segments) {
+    segment.raycast = () => undefined;
+    root.add(segment);
+  }
+  const apply = ({ draw }: Channels) => {
+    const pull = BOW.draw * draw;
+    const length = Math.hypot(BOW.tip, pull);
+    segments[0].position.set(0, BOW.tip * 0.5, BOW.rest - pull * 0.5);
+    segments[1].position.set(0, -BOW.tip * 0.5, BOW.rest - pull * 0.5);
+    const angle = Math.atan2(pull, BOW.tip);
+    segments[0].rotation.x = angle;
+    segments[1].rotation.x = -angle;
+    for (const segment of segments) segment.scale.y = length;
   };
+  apply({ draw: 0, wings: 0 });
+  return { root, apply };
 }
 
 function cloneNode(name: string): THREE.Object3D | null {
@@ -117,7 +123,7 @@ function cloneNode(name: string): THREE.Object3D | null {
 }
 
 /** Builder that clones a node of the detailed model, or falls back to the procedural one. */
-export function glbPiece(name: string, side: 1 | -1, fallback: PieceModel['build']): PieceModel['build'] {
+export function glbPiece(name: string, side: 1 | -1, fallback: PieceModel['build'], ankle = 0): PieceModel['build'] {
   return (bank, owner) => {
     const node = cloneNode(name);
     if (!node) return fallback(bank, owner);
@@ -129,11 +135,16 @@ export function glbPiece(name: string, side: 1 | -1, fallback: PieceModel['build
       return {
         root,
         apply: ({ draw }) => {
-          if (lames) lames.rotation.x = (side === 1 ? -108 : 102) * DEG * draw;
+          if (lames) lames.rotation.x = (side === 1 ? -117 : 103) * DEG * draw;
         },
       };
     }
     if (name === 'arco') return bow(node);
+    if (name === 'perneira') {
+      const foot = node.getObjectByName('perneira_sapata');
+      const root = sided(node, side);
+      return { root, apply: ({ draw }) => { if (foot) foot.rotation.x = ankle * draw; } };
+    }
     return { root: sided(node, side) };
   };
 }

@@ -504,7 +504,7 @@ export class ArmorViewer {
     this.cosmoLevel += (Math.min(1, this.cosmoTarget) - this.cosmoLevel) * ease(4);
     this.bank.glow(this.blueprint ? 0 : this.cosmoLevel, this.selected === BOX_PIECE ? 'box' : this.selected, this.time);
     const anime = this.finish === 'anime';
-    this.bloom.strength = this.blueprint ? 0.25 : (anime ? 0.08 : 0.2) + this.cosmoLevel * (anime ? 0.5 : 0.95);
+    this.bloom.strength = this.blueprint ? 0.25 : (anime ? 0.08 : 0.105) + this.cosmoLevel * (anime ? 0.5 : 0.95);
     this.cosmo.ambient(dt, this.clothBox(), this.blueprint ? 0 : 5 + this.cosmoLevel * 90);
     this.cosmo.points.visible = !this.blueprint;
     this.cosmo.update(dt);

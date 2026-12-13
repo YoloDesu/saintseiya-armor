@@ -4,9 +4,11 @@ import math
 
 import numpy as np
 
-from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipsoid, gem_on, lathe, ribbon, slab, spiral, spline, tube
-from .common import bump, cylinder, interp, outline, plate_rim, plate_rivets
+from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
+from .common import bump, chased_plate, cylinder, interp, outline, plate_rim, plate_rivets, sym
 from .wings import feather
+
+ANKLE = (0, -0.42, 0)
 
 
 def _deco(surf, ctrl, T, inset=0.0055, w=0.0024, h=0.0022, slot='trim'):
@@ -34,14 +36,14 @@ def bracer():
         (d(108), 0.075), (d(92), 0.105, 1), (d(70), 0.06), (d(40), 0.022), (d(0), 0.0), (d(-48), -0.004),
     ]
     geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.0045, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T)
-    geos += gem_on(surf, d(98), 0.035, T - 0.0005, r=0.0095, h=0.007)
-    ridge = [(d(90), 0.017, 1), (d(115), -0.055), (d(110), -0.16), (d(91), -0.212, 1),
-             (d(73), -0.159), (d(69), -0.067)]
-    geos.append(surf.wrap(slab(outline(ridge), t=0.012, bevel=0.0045, step=0.004, slot='trim').xform(M((0, 0, T - 0.007)))))
-    for side in (-1, 1):
-        geos.append(_line(surf, spline([(d(91), -0.202), (d(91 + side * 8), -0.139),
-                                        (d(91 + side * 12), -0.064), (d(91), -0.013)], False, 10), T + 0.005, w=0.0018))
-    geos.append(_line(surf, spiral(d(104), 0.03, 0.02, 0.004, 1.2, start=-math.pi / 2, sign=-1), T, taper=0.15))
+    ridge = [(d(92), 0.085, 1), (d(125), 0.015), (d(124), -0.08), (d(110), -0.16), (d(94), -0.223, 1),
+             (d(65), -0.183), (d(56), -0.09), (d(65), -0.023)]
+    curl = spiral(d(92), -0.043, 0.022, 0.004, 1.26, start=math.pi / 2, sign=-1)
+    fulcrum = spline([(d(87), -0.192), (d(79), -0.15), (d(93), -0.103), (d(112), -0.053),
+                      (d(102), 0.015), (d(93), 0.047)], False, 18)
+    geos.append(chased_plate(surf, outline(ridge), 0.013, [(curl, 0.0023, 0.0045), (fulcrum, 0.0027, 0.005)],
+                             bevel=0.0045, step=0.0022, lift=T - 0.0045, slot='gold'))
+    geos.append(_deco(surf, ridge, T + 0.0085, inset=0.0072, w=0.0017))
     for y in (-0.222, -0.238):
         geos.append(_line(surf, [(d(-40), y), (d(220), y)], T, w=0.0026, taper=0.05, slot='pale'))
     cop = lathe([(0.0, 0.0), (0.04, 0.0), (0.041, 0.008), (0.034, 0.024), (0.018, 0.036), (0.0, 0.04)], seg=28, slot='trim')
@@ -86,8 +88,11 @@ def gauntlet():
     palm = [(d(-65), -0.023), (d(245), -0.023), (d(221), -0.108), (d(172), -0.119),
             (d(89), -0.117), (d(12), -0.112), (d(-50), -0.104)]
     geos.append(surf.wrap(slab(outline(palm), t=0.004, bevel=0.0018, step=0.004, slot='dark').xform(M((0, 0, -0.008)))))
-    geos += gem_on(surf, d(90), -0.062, T - 0.0005, r=0.0095, h=0.007)
-    geos.append(_line(surf, [(d(90), -0.04), (d(90), -0.1)], T, w=0.003))
+    crest = outline([(d(90), -0.039, 1), (d(115), -0.057), (d(113), -0.082), (d(90), -0.108, 1),
+                     (d(68), -0.081), (d(64), -0.058)])
+    scroll = spiral(d(90), -0.071, 0.011, 0.0022, 1.28, start=math.pi / 2)
+    geos.append(chased_plate(surf, crest, 0.009, [(scroll, 0.0015, 0.0032)], bevel=0.0032,
+                             step=0.0015, lift=T - 0.002, slot='trim'))
     for k, z in enumerate([0.027, 0.009, -0.009, -0.027]):
         L = [0.042, 0.03, 0.024] if k in (1, 2) else [0.036, 0.026, 0.02]
         geos += _finger((0.014, -0.114, z), L, 0.0105 - 0.0008 * abs(k - 1.5), [6, 14, 18])
@@ -108,19 +113,37 @@ def thigh():
         (d(158), -0.07, 1), (d(150), -0.3), (d(110), -0.37), (d(40), -0.375), (d(0), -0.398, 1), (d(-40), -0.375), (d(-65), -0.34, 1),
     ]
     geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
-    oval = spline([(d(0), -0.08), (d(22), -0.15), (d(14), -0.28), (d(0), -0.33), (d(-14), -0.28), (d(-22), -0.15)], True, 10)
-    geos.append(_line(surf, oval, T, w=0.003, h=0.0028, closed=True, taper=0))
-    geos.append(_line(surf, spiral(d(0), -0.2, 0.024, 0.005, 1.2, start=math.pi / 2, sign=1), T, taper=0.15))
-    geos.append(_line(surf, spline([(d(92), 0.03), (d(100), -0.1), (d(95), -0.26)], False, 10), T))
+    # The thigh has an ogee on its outer edge, a recessed front scroll and a flared lip at the hip.
+    outer = [(d(-46), -0.056, 1), (d(-14), -0.028), (d(55), -0.001), (d(90), 0.039, 1),
+             (d(105), 0.0), (d(112), -0.097), (d(89), -0.180), (d(66), -0.252),
+             (d(31), -0.332), (d(0), -0.357, 1), (d(-29), -0.324), (d(-40), -0.186)]
+    def muscle(x, y):
+        p = surf.fn(x, y)
+        swell = bump(x, y, 0.036, -0.116, 0.101, 0.213, 0.018, 1.15)
+        p[:, 0] += np.sin(x / R) * swell
+        p[:, 2] += np.cos(x / R) * swell
+        return p
+    front = Surface(muscle)
+    furrow = spline([(d(-22), -0.082), (d(13), -0.078), (d(56), -0.111), (d(58), -0.182),
+                     (d(34), -0.239), (d(9), -0.304), (d(-10), -0.316)], False, 16)
+    motif = spiral(d(8), -0.183, 0.036, 0.006, 1.28, start=math.pi / 2, sign=-1, n=95)
+    marks = [(furrow, 0.0036, 0.0062), (motif, 0.0030, 0.0046)]
+    geos.append(chased_plate(front, outline(outer), 0.016, marks, bevel=0.0047, step=0.0026, lift=-0.002))
+    geos.append(_deco(front, outer, 0.014, inset=0.008, w=0.0020, slot='trim'))
+    ridge = [(d(40), -0.03, 1), (d(78), -0.026), (d(92), -0.009, 1),
+             (d(87), -0.105), (d(70), -0.200), (d(45), -0.264, 1), (d(56), -0.162), (d(67), -0.085)]
+    geos.append(chased_plate(front, outline(ridge), 0.009, [], bevel=0.0032, step=0.0032, lift=0.008, slot='trim'))
     # knee guard
-    knee = lathe([(0.0, 0.0), (0.062, 0.0), (0.064, 0.01), (0.056, 0.03), (0.036, 0.048), (0.0, 0.056)], seg=32, rz=0.85, slot='trim')
+    knee = lathe([(0, 0), (0.058, 0), (0.064, 0.012), (0.063, 0.026), (0.057, 0.033), (0.037, 0.041), (0, 0.045)], seg=56, rz=0.84, slot='gold')
     geos.append(knee.xform(M((0.0, -0.432, 0.028), (90, 0, 0))))
-    geos += [g.xform(M((0.0, -0.432, 0.075))) for g in gem_on(FLAT, 0, 0, 0.0, r=0.016, h=0.011)]
-    flare = [(0.0, 0.0, 1), (0.034, 0.0), (0.03, 0.04), (0.012, 0.08), (0.0, 0.1, 1), (-0.012, 0.08), (-0.03, 0.04), (-0.034, 0.0)]
-    bend = Surface(lambda x, y: np.stack([x, y, -0.8 * x * x - 0.4 * y * y], axis=1))
-    for g in [bend.wrap(slab(outline(flare), t=0.008, bevel=0.003, step=0.004, slot='pale')),
-              bend.wrap(ribbon(np.array([[0.0, 0.01], [0.0, 0.085]]), 0.0026, 0.0024, z0=0.0074, taper=0.3, slot='trim'))]:
-        geos.append(g.xform(M((0.0, -0.405, 0.082), (-12, 0, 0))))
+    flare = sym([(0, -0.051, 1), (0.031, -0.034), (0.045, -0.003), (0.037, 0.031),
+                 (0.022, 0.054), (0.033, 0.084, 1), (0.014, 0.077), (0, 0.091, 1)])
+    bend = Surface(lambda x, y: np.stack([x, y, 0.010 - 4 * x * x - 3.7 * y * y], axis=1))
+    cuts = [(spiral(0, -0.004, 0.026, 0.005, 1.38, start=math.pi * 0.2, sign=1), 0.0026, 0.0044)]
+    loop = outline(flare)
+    move = M((0, -0.432, 0.066), (-10, 0, 0))
+    geos.append(chased_plate(bend, loop, 0.013, cuts, bevel=0.004, step=0.0018, slot='trim').xform(move))
+    geos.append(plate_rim(bend, loop, 0.0065, 0.0018, 0.002, 0.012, 'gold').xform(move))
     for s in (1, -1):
         pivot = M((0.048 * s, -0.432, 0.013), (0, 0, -90 * s))
         geos.append(lathe([(0, 0), (0.024, 0), (0.026, 0.004), (0.026, 0.011), (0.019, 0.015), (0, 0.015)],
@@ -144,28 +167,42 @@ def greave():
         (d(-150), -0.38, 1), (d(-150), -0.06, 1), (d(-120), -0.04), (d(-80), -0.02), (d(-40), -0.01), (d(-14), 0.04),
     ]
     geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
-    shin = [(0, 0.060, 1), (0.026, -0.027), (0.039, -0.091), (0.036, -0.20), (0.019, -0.331),
-            (0, -0.419, 1), (-0.019, -0.331), (-0.036, -0.20), (-0.039, -0.091), (-0.026, -0.027)]
+    shin = sym([(0, -0.423, 1), (0.026, -0.375), (0.028, -0.310), (0.035, -0.245), (0.048, -0.169),
+                (0.049, -0.099), (0.039, -0.043), (0.025, 0.005), (0, 0.054, 1)])
     def keeled(x, y):
         P = surf.fn(x, y)
-        P[:, 2] += bump(x, y, 0, -0.157, 0.038, 0.23, 0.013, 1.1)
+        P[:, 2] += bump(x, y, 0, -0.145, 0.048, 0.17, 0.016, 1.3)
+        P[:, 2] += bump(x, y, 0, -0.27, 0.031, 0.13, 0.011, 1.2)
         return P
     keel = Surface(keeled)
-    geos.append(keel.wrap(slab(outline(shin), t=0.015, bevel=0.004, step=0.004, slot='trim').xform(M((0, 0, -0.005)))))
-    geos.append(_deco(keel, shin, 0.010, inset=0.007, w=0.0018, h=0.0019, slot='gold'))
-    geos += gem_on(keel, 0, -0.16, 0.0095, r=0.010, h=0.008, rot=45)
-    for y0, y1 in ((-0.141, 0.035), (-0.18, -0.392)):
-        geos.append(_line(keel, [(0, y0), (0, y1)], 0.010, w=0.0032, h=0.003, taper=0.21, slot='pale'))
+    marks = []
     for s in (1, -1):
-        geos.append(_line(surf, spiral(d(70 * s), -0.13, 0.026, 0.005, 1.2, start=math.pi / 2, sign=s), T, taper=0.15))
-        geos.append(_line(surf, spline([(d(10 * s), 0.05), (d(40 * s), 0.0), (d(70 * s), -0.01)], False, 8), T))
+        wave = spline([(0.005 * s, -0.377), (0.017 * s, -0.307), (0.015 * s, -0.230),
+                       (0.036 * s, -0.141), (0.030 * s, -0.066), (0.008 * s, -0.017)], False, 19)
+        marks.append((wave, 0.0029, 0.0049))
+    marks.append((spiral(0, -0.144, 0.024, 0.003, 1.3, start=math.pi * 0.8), 0.0023, 0.0042))
+    geos.append(chased_plate(keel, outline(shin), 0.018, marks, bevel=0.0048, step=0.0025, lift=-0.004))
+    geos.append(_deco(keel, shin, 0.014, inset=0.008, w=0.0020, h=0.0021))
+    for s in (1, -1):
+        cheek = [(0.045 * s, -0.065, 1), (0.098 * s, -0.047), (0.124 * s, -0.081, 1), (0.111 * s, -0.191),
+                 (0.099 * s, -0.26), (0.080 * s, -0.368, 1), (0.060 * s, -0.340), (0.059 * s, -0.232), (0.066 * s, -0.16)]
+        leaf = spline([(0.078 * s, -0.335), (0.083 * s, -0.248), (0.104 * s, -0.148),
+                       (0.091 * s, -0.100), (0.074 * s, -0.104)], False, 17)
+        geos.append(chased_plate(surf, outline(cheek), 0.011, [(leaf, 0.0030, 0.0046)],
+                                 bevel=0.0040, step=0.0025, lift=0.004, slot='trim'))
+        geos.append(_deco(surf, cheek, 0.015, inset=0.007, w=0.0015, h=0.0018, slot='gold'))
     # ankle wings on the outer side, sweeping back
     for k, (L, ang) in enumerate([(0.13, 20), (0.105, 42), (0.08, 64)]):
         for g in feather(L, 0.05, curl=0.12, slot='trim' if k == 0 else 'pale'):
             g.xform(M(r=(0, 90, 0)))  # face outward (+x)
             g.xform(M(r=(-(58 + k * 12), 0, 0)))  # point backward and up
             geos.append(g.xform(M((0.05, -0.34 + k * 0.018, -0.005))))
-    # boot
+    return geos
+
+
+def boot():
+    """The sabaton pivots at the ankle when the long hind greaves tilt in Object form."""
+    geos = []
     geos.append(ellipsoid((0.0, -0.468, 0.048), (0.056, 0.062, 0.128), seg=32, rings=20, top_only=True, slot='gold'))
     foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.045, 0.13), (0.0, 0.19, 1), (-0.045, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
     sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='dark')).xform(M((0.0, -0.468, 0.0), (90, 0, 0)))
@@ -190,4 +227,4 @@ def greave():
     geos.append(instep_surface.wrap(slab(outline(cap), t=0.006, bevel=0.0027, step=0.0034, slot='trim')))
     for g in feather(0.07, 0.04, curl=0.1, slot='trim'):
         geos.append(g.xform(M((0.0, -0.44, -0.075), (-60, 0, 0))))
-    return geos
+    return [g.xform(M(tuple(-v for v in ANKLE))) for g in geos]

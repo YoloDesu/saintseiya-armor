@@ -69,8 +69,8 @@ function studioScene(): THREE.Scene {
   };
   panel(6, 9, [-9, 2.5, 3], '#ffe7c2', 3.2);
   panel(6, 9, [9, 2.5, 2], '#fff1dc', 2.6);
-  panel(10, 3, [0, 1.5, 10], '#ffe9cc', 2.2);
-  panel(8, 6, [0, 3, -10], '#9fc4ff', 1.8);
+  panel(13, 5, [0, 1.5, 10], '#fff0d8', 1.65);
+  panel(9, 7, [0, 3, -10], '#c1d7fa', 1.2);
   panel(10, 10, [0, 12, 0], '#fff4e0', 1.1);
   panel(5, 3, [-4, 0.2, -6], '#ffb35a', 1.4);
   return env;
@@ -96,7 +96,7 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene): 
   Object.assign(key.shadow.camera, { left: -2.6, right: 2.6, top: 3.2, bottom: -1.2, near: 0.5, far: 14 });
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
-  const rim = new THREE.DirectionalLight('#6fb8ff', 1.7);
+  const rim = new THREE.DirectionalLight('#aecbff', 1.05);
   rim.position.set(-3.2, 2.6, -4);
   const rim2 = new THREE.DirectionalLight('#ffd28a', 0.7);
   rim2.position.set(4, 1.5, -2.5);

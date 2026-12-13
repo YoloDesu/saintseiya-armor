@@ -51,6 +51,13 @@ def shoulder():
     return root
 
 
+def greave():
+    root = blend.make_object('perneira', limbs.greave())
+    foot = blend.make_object('perneira_sapata', limbs.boot(), parent=root)
+    blend.place(foot, M(limbs.ANKLE))
+    return root
+
+
 PIECES = {
     'elmo': lambda: blend.make_object('elmo', head.helmet()),
     'peitoral': lambda: blend.make_object('peitoral', torso.chest()),
@@ -61,7 +68,7 @@ PIECES = {
     'bracelete': lambda: blend.make_object('bracelete', limbs.bracer()),
     'manopla': lambda: blend.make_object('manopla', limbs.gauntlet()),
     'coxal': lambda: blend.make_object('coxal', limbs.thigh()),
-    'perneira': lambda: blend.make_object('perneira', limbs.greave()),
+    'perneira': greave,
     'asa': wing,
     'arco': lambda: blend.make_object('arco', weapons.bow()),
     'flecha': lambda: blend.make_object('flecha', weapons.arrow()),
@@ -89,7 +96,7 @@ def frame_object():
 
 REQUIRED = ['elmo', 'peitoral', 'dorsal', 'cinturao', 'saiote', 'ombreira', 'ombreira_lames', 'bracelete', 'manopla', 'coxal',
             'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
-            'caixa_frente', 'estrutura_busto'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
+            'caixa_frente', 'estrutura_busto', 'perneira_sapata'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
 
 def verify_glb(path):
@@ -112,6 +119,7 @@ def verify_glb(path):
     for parent, child_names in {
         'asa': [n for n in REQUIRED if n.startswith('asa_')],
         'ombreira': ['ombreira_lames'],
+        'perneira': ['perneira_sapata'],
         'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
         'estrutura': ['estrutura_busto'],
     }.items():
@@ -128,7 +136,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out')
     ap.add_argument('--lite', help='also export a decimated copy for phones and modest GPUs')
-    ap.add_argument('--ratio', type=float, default=0.31)
+    ap.add_argument('--ratio', type=float, default=0.24)
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')

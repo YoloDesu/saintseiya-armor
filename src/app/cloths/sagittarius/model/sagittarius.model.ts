@@ -45,8 +45,8 @@ const vec = (a: V3) => new THREE.Vector3(...a);
 const arr = (v: THREE.Vector3): V3 => [v.x, v.y, v.z];
 
 const shoulderL = vec([0.3, 1.71, -0.19]);
-const armDir = vec([1, 0.33, 0.12]).normalize();
-const aim = vec([1, 0.33, 0]).normalize();
+const armDir = vec([1, 0.54, 0.22]).normalize();
+const aim = vec([1, 0.31, 0]).normalize();
 const elbowL = shoulderL.clone().addScaledVector(armDir, 0.3);
 const wristL = elbowL.clone().addScaledVector(armDir, 0.26);
 const handL = wristL.clone().addScaledVector(armDir, 0.13);
@@ -55,11 +55,12 @@ const grip = wristL.clone().addScaledVector(armDir, 0.07);
 const BOW_SCALE = 1.25;
 const nock = grip.clone().addScaledVector(aim, (BOW.rest - BOW.draw) * BOW_SCALE);
 const wristR = nock.clone().add(vec([-0.07, -0.01, 0.05]));
-const elbowR = vec([0.06, 1.76, 0.17]);
+const elbowR = vec([0.06, 1.79, 0.17]);
 const bowUp = vec([0, 1, 0]).addScaledVector(aim, -aim.y).normalize();
 const bowQ = basisQuatYZ(bowUp, aim);
+const arrowQ = bowQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(vec([0, 0, 1]), THREE.MathUtils.degToRad(72)));
 
-const objectWingL = basisPose([0.15, 1.64, -0.09], [-0.5, 0.25, -1], [0.2, 1, 0], 1.2);
+const objectWingL = basisPose([0.15, 1.64, -0.09], [-0.32, 0.27, -1], [0.16, 1, 0], 1.12);
 
 type Build = PieceModel['build'];
 
@@ -95,13 +96,16 @@ const ONE = () => new THREE.Vector3(1, 1, 1);
  */
 function legs(detailed: boolean) {
   if (detailed) {
+    // Match the chassis in tools/blender/sagittarius/frame.py.
+    const fit = (start: V3, end: V3, length: number, facing: V3): Pose =>
+      aimPose(start, end, facing, [1, vec(start).distanceTo(vec(end)) / length, 1]);
     return {
-      greaveL: aimPose([-0.72, 0.5, -0.13], [-0.74, 0.08, -0.13], [1, 0, 0]),
-      greaveR: aimPose([-0.62, 0.5, 0.13], [-0.6, 0.08, 0.13], [1, 0, 0]),
-      thighL: aimPose([0.26, 1.0, -0.13], [0.55, 0.72, -0.13], [0.6, 1, 0]),
-      thighR: aimPose([0.24, 1.0, 0.13], [0.27, 0.56, 0.13], [1, 0, 0]),
+      greaveL: fit([-0.92, 0.43, -0.17], [-0.77, 0.065, -0.18], 0.42, [1, 0, 0]),
+      greaveR: fit([-0.73, 0.45, 0.16], [-0.54, 0.069, 0.18], 0.42, [1, 0, 0]),
+      thighL: fit([0.26, 1.0, -0.13], [0.64, 0.97, -0.17], 0.432, [0.2, 1, 0]),
+      thighR: fit([0.24, 1.0, 0.13], [0.37, 0.59, 0.19], 0.432, [1, 0, 0]),
       belt: basisPose([0.02, 1.03, 0], [0, 1, 0], [1, 0, 0], [1.32, 1, 1.72]),
-      back: basisPose([-0.3, 0.9, 0], [0, 0, -1], [1, 0, 0], [1.3, 2.0, 2.4]),
+      back: basisPose([-0.27, 0.88, 0], [0, 0, -1], [1, 0, 0], [1.12, 1.78, 1.9]),
     };
   }
   return {
@@ -118,8 +122,15 @@ function legs(detailed: boolean) {
 export function makeModel(detailed: boolean): ClothModel {
   const g = (name: string, side: 1 | -1, fallback: Build): Build => (detailed ? glbPiece(name, side, fallback) : fallback);
   const L = legs(detailed);
+  const greave = (side: 1 | -1): Build => {
+    const fallback: Build = (bank, owner) => buildGreave(bank, owner, side);
+    if (!detailed) return fallback;
+    const pose = side === 1 ? L.greaveL : L.greaveR;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(pose.q.clone().invert());
+    return glbPiece('perneira', side, fallback, Math.atan2(up.z, up.y));
+  };
   const pieces: PieceModel[] = [
-    ...pair('perneira', (s) => g('perneira', s, (b, o) => buildGreave(b, o, s)), wornL.greave, L.greaveL, L.greaveR, [0.0, -0.2, 0.07], 0),
+    ...pair('perneira', greave, wornL.greave, L.greaveL, L.greaveR, [0.0, -0.2, 0.07], 0),
     ...pair('coxal', (s) => g('coxal', s, (b, o) => buildThigh(b, o, s)), wornL.thigh, L.thighL, L.thighR, [0.03, -0.2, 0.08], 1),
     {
       id: 'cinturao', build: g('cinturao', 1, buildBelt), hotspot: [0, 0, 0.13], order: 2.2,
@@ -162,7 +173,7 @@ export function makeModel(detailed: boolean): ClothModel {
     },
     {
       id: 'flecha', build: g('flecha', 1, buildArrow), hotspot: [0, 0, 0.62], order: 9.5,
-      poses: { worn: wornArrow, object: { p: nock.clone(), q: bowQ.clone(), s: ONE().multiplyScalar(BOW_SCALE) } },
+      poses: { worn: wornArrow, object: { p: nock.clone(), q: (detailed ? arrowQ : bowQ).clone(), s: ONE().multiplyScalar(BOW_SCALE) } },
       explode: { worn: [-0.3, 0, 0.1], object: [0.2, 0.25, 0.2] },
     },
   ];

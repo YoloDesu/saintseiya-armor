@@ -217,7 +217,7 @@ class Surface:
 FLAT = Surface(lambda x, y: np.stack([x, y, np.zeros_like(x)], axis=1))
 
 
-def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gold', grid=None):
+def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gold', grid=None, guides=None):
     """A plate in sheet space: outline (and holes) extruded to thickness t with rounded edges.
     Bottom face at z=0, top at z=t."""
     b = min(bevel, t * 0.5)
@@ -264,13 +264,16 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=3, slot='gol
         xs = np.arange(lo[0] + (g * 0.5 if r % 2 else 0), hi[0], g)
         pts.extend((xx, yy) for xx in xs)
     pts = np.array(pts) if pts else np.zeros((0, 2))
+    if guides is not None:
+        pts = np.vstack([pts, guides])
     if len(pts):
         keep = inside(pts, inset_loops[0])
         for h in inset_loops[1:]:
             keep &= ~inside(pts, h)
         pts = pts[keep]
     if len(pts):
-        pts = pts[min_dist(pts, bnd) > g * 0.55]
+        clearance = g * 0.55 if guides is None else min(g * 0.55, 0.0014)
+        pts = pts[min_dist(pts, bnd) > clearance]
 
     coords = [Vector((p[0], p[1])) for p in bnd] + [Vector((p[0], p[1])) for p in pts]
     edges, off = [], 0

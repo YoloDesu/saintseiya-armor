@@ -11,18 +11,18 @@ from armorkit.kit import (
     M, Surface, aim_matrix, ellipse, ellipsoid, gem_on, lathe, offset, orient, resample, ribbon, slab, spiral,
     spline, studs, tube,
 )
-from .common import bump, cylinder, interp, outline, plate_rim, sym
+from .common import bump, chased_plate, cylinder, interp, outline, plate_rim, sym
 from .wings import feather
 
 BODY_Y = 1.03
-FRONT_KNEE_L = (0.55, 0.72, -0.13)
-FRONT_HOOF_L = (0.63, 0.44, -0.13)
-FRONT_KNEE_R = (0.27, 0.56, 0.13)
-FRONT_HOOF_R = (0.29, 0.03, 0.13)
+FRONT_KNEE_L = (0.64, 0.97, -0.17)
+FRONT_HOOF_L = (0.49, 0.60, -0.19)
+FRONT_KNEE_R = (0.37, 0.59, 0.19)
+FRONT_HOOF_R = (0.40, 0.04, 0.21)
 HIND_HIP_L = (-0.64, 1.0, -0.13)
-HIND_HOCK_L = (-0.72, 0.5, -0.13)
+HIND_HOCK_L = (-0.92, 0.43, -0.17)
 HIND_HIP_R = (-0.58, 1.0, 0.13)
-HIND_HOCK_R = (-0.62, 0.5, 0.13)
+HIND_HOCK_R = (-0.73, 0.45, 0.16)
 
 BARREL_X = [-0.88, -0.86, -0.8, -0.68, -0.5, -0.28, -0.08, 0.1, 0.22, 0.32, 0.37, 0.39]
 BARREL_R = [0.0, 0.09, 0.16, 0.2, 0.215, 0.21, 0.2, 0.205, 0.2, 0.16, 0.09, 0.0]
@@ -61,16 +61,14 @@ def _flank():
     T = 0.007
     ctrl = [(-0.6, -0.02, 1), (-0.5, -0.09), (-0.3, -0.11), (-0.1, -0.105), (0.1, -0.11), (0.21, -0.07), (0.25, 0.02, 1),
             (0.2, 0.12), (0.05, 0.15), (-0.2, 0.155), (-0.45, 0.14), (-0.58, 0.08)]
-    geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0026, step=0.007, slot='gold'))]
-    loop = orient(resample(outline(ctrl), 0.004), True)
-    for inset, w, slot in ((0.01, 0.0032, 'trim'), (0.018, 0.0018, 'pale')):
-        geos.append(surf.wrap(ribbon(offset(loop, inset), w, w * 0.9, z0=T - 0.0006, closed=True, slot=slot)))
-    geos.append(studs(surf, offset(loop, 0.03), every=0.045, z=T - 0.0005, r=0.0045, h=0.0036))
-    geos.append(surf.wrap(ribbon(spiral(0.09, 0.02, 0.07, 0.01, 1.6, start=math.pi, sign=1, n=100), 0.0042, 0.004, z0=T - 0.0006, taper=0.1, slot='trim')))
-    geos.append(surf.wrap(ribbon(spiral(-0.42, 0.03, 0.06, 0.01, 1.5, start=0, sign=-1, n=90), 0.0042, 0.004, z0=T - 0.0006, taper=0.1, slot='trim')))
-    geos.append(surf.wrap(ribbon(spline([(-0.35, 0.03), (-0.2, 0.07), (-0.05, 0.05), (0.02, 0.03)], False, 10), 0.0036, 0.0034, z0=T - 0.0006, slot='trim')))
-    geos.append(surf.wrap(ribbon(spline([(-0.5, -0.06), (-0.2, -0.075), (0.15, -0.075)], False, 10), 0.0028, 0.0026, z0=T - 0.0006, slot='pale')))
-    geos += gem_on(surf, -0.16, 0.04, T - 0.0005, r=0.018, h=0.012)
+    marks = [(spiral(0.09, 0.027, 0.061, 0.009, 1.4, start=math.pi, sign=1, n=112), 0.0048, 0.0060),
+             (spiral(-0.42, 0.03, 0.061, 0.008, 1.41, start=0, sign=-1, n=105), 0.0046, 0.0064)]
+    t = T + 0.007
+    geos = [chased_plate(surf, outline(ctrl), t, marks, bevel=0.0050, step=0.0040),
+            plate_rim(surf, outline(ctrl), 0.013, 0.0032, 0.003, t - 0.001, 'trim')]
+    rib = [(-0.53, -0.028, 1), (-0.33, -0.054), (-0.1, -0.046), (0.09, -0.016), (0.224, 0.053, 1),
+           (0.075, 0.019), (-0.109, -0.014), (-0.321, -0.022)]
+    geos.append(chased_plate(surf, outline(rib), 0.012, [], bevel=0.0048, step=0.0045, lift=t - 0.003, slot='trim'))
     return geos
 
 
@@ -112,11 +110,19 @@ def _leg_plate(a, b, r0, r1, cover=200, slot='gold', top_pad=0.02, bottom_pad=0.
     half = cover / 2
     ctrl = [(d(-half), -top_pad - 0.02), (d(0), -top_pad + 0.012, 1), (d(half), -top_pad - 0.02),
             (d(half), -L + bottom_pad + 0.02), (d(0), -L + bottom_pad - 0.014, 1), (d(-half), -L + bottom_pad + 0.02)]
-    geos = [surf.wrap(slab(outline(ctrl, 8), t=T, bevel=0.0024, step=0.006, slot=slot))]
-    loop = orient(resample(outline(ctrl, 8), 0.004), True)
-    geos.append(surf.wrap(ribbon(offset(loop, 0.008), 0.0028, 0.0026, z0=T - 0.0006, closed=True, slot='trim')))
-    geos.append(studs(surf, offset(loop, 0.018), every=0.035, z=T - 0.0005, r=0.0034, h=0.0027))
-    geos.append(surf.wrap(ribbon(spline([(d(0), -top_pad - 0.03), (d(10), -L * 0.5), (d(0), -L + bottom_pad + 0.03)], False, 10), 0.0034, 0.003, z0=T - 0.0006, taper=0.2, slot='pale')))
+    t = T + 0.004
+    loop = outline(ctrl)
+    geos = [chased_plate(surf, loop, t, [], bevel=0.0036, step=0.004, slot=slot),
+            plate_rim(surf, loop, 0.009, 0.0020, 0.0020, t - 0.0008, 'trim')]
+    y0, y1 = -top_pad - 0.012, -L + bottom_pad + 0.012
+    span = y0 - y1
+    cape = outline([(d(0), y0, 1), (d(35), y0 - span * 0.18), (d(48), y0 - span * 0.51),
+                    (d(34), y1 + span * 0.15), (d(-7), y1, 1), (d(-39), y1 + span * 0.29),
+                    (d(-40), y0 - span * 0.23)])
+    groove = spline([(d(4), y0 - span * 0.10), (d(24), y0 - span * 0.34),
+                     (d(21), y0 - span * 0.59), (d(0), y1 + span * 0.1)], False, 19)
+    geos.append(chased_plate(surf, cape, 0.012, [(groove, 0.0030, 0.0045)], bevel=0.0037,
+                             step=0.0031, lift=t - 0.003, slot='trim'))
     F = aim_matrix(a, b, front=(1, 0, 0))
     return [g.xform(F) for g in geos]
 
@@ -129,10 +135,14 @@ def _leg(a, b, ra, rb, slot='dark'):
 
 
 def _hoof(p, feathered=True):
-    g = lathe([(0.0, 0.0), (0.05, 0.0), (0.052, 0.012), (0.046, 0.05), (0.036, 0.075), (0.0, 0.08)], seg=28, slot='gold')
+    g = lathe([(0, 0), (0.052, 0), (0.056, 0.008), (0.055, 0.022), (0.047, 0.053), (0.035, 0.075), (0, 0.08)],
+              seg=42, rz=0.76, slot='gold')
+    g.V[:, 0] += (1 - g.V[:, 1] / 0.08) * 0.029
     out = [g.xform(M(p))]
-    for (y, r) in ((0.006, 0.056), (0.05, 0.05)):
-        out.append(lathe([(r - 0.006, -0.004), (r, 0.0), (r - 0.006, 0.004), (r - 0.01, 0.0)], seg=32, closed_profile=True, slot='trim').xform(M((p[0], p[1] + y, p[2]))))
+    for y, r in ((0.013, 0.056), (0.052, 0.049)):
+        band = lathe([(r - 0.006, -0.004), (r, 0.0), (r - 0.003, 0.004), (r - 0.009, 0.0)],
+                     seg=42, rz=0.76, closed_profile=True, slot='trim')
+        out.append(band.xform(M((p[0] + (1 - y / 0.08) * 0.029, p[1] + y, p[2]))))
     if feathered:
         for k, ang in enumerate((-150, -125)):
             for fg in feather(0.09 - 0.015 * k, 0.04, curl=0.15, slot='pale', barbs=False):

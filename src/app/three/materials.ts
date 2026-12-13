@@ -18,7 +18,7 @@ interface PbrSpec {
 const PBR: Record<Exclude<FinishId, 'anime'>, Record<Slot, PbrSpec>> = {
   classic: {
     gold: { color: '#d9a13a', roughness: 0.3, clearcoat: 0.3 },
-    trim: { color: '#f4cb5e', roughness: 0.18, clearcoat: 0.5 },
+    trim: { color: '#f4cb5e', roughness: 0.24, clearcoat: 0.38 },
     pale: { color: '#ecd6a0', roughness: 0.26, clearcoat: 0.3 },
     dark: { color: '#4a3514', roughness: 0.55, metalness: 0.8 },
     gem: { color: '#2f73ea', roughness: 0.06, clearcoat: 1, metalness: 0.15 },

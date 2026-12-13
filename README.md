@@ -16,7 +16,7 @@ Também é possível desmontar a armadura (vista explodida), trocar o acabamento
 
 - Angular 21 (standalone, zoneless e signals), com CSS puro.
 - three.js r187, carregado sob demanda: o bundle inicial tem cerca de 62 kB transferidos.
-- Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 1,51 milhão de triângulos, 2,62 MB) para desktop e versão leve (cerca de 469 mil, 1,51 MB) para celulares e máquinas modestas. O modelo procedural em three.js continua como reserva.
+- Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 2,67 milhões de triângulos, 4,18 MB) para desktop e versão leve (cerca de 641 mil, 1,88 MB) para celulares e máquinas modestas. O modelo procedural em three.js continua como reserva.
 - Fontes self-hosted: Saira e Barlow Semi Condensed, ambas com licença OFL.
 - Áudio da interface sintetizado com WebAudio, sem arquivos de som.
 - Testes com Vitest (`ng test`).
@@ -44,10 +44,10 @@ blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only pei
 
 - `tools/blender/armorkit/kit.py` modela no "espaço de folha": cada placa é um contorno 2D com espessura e bordas arredondadas (`slab`). Frisos, espirais e bordas em relevo (`ribbon`) ficam no mesmo espaço. Tudo é então embrulhado sobre uma superfície curva (peito, cilindro do braço, cabeça…).
 - `tools/blender/sagittarius/` contém as peças: elmo-tiara com crista e asas, couraça com placas peitorais e abdominais, ombreiras largas com ponta curvada, asas com penas longas em chama, braços, pernas com botas, arco, flecha e a **estrutura de objeto**. A estrutura é a armação interna que dá corpo ao centauro, como as peças de *object frame* das figuras colecionáveis, e some quando a armadura é montada.
-- As peças do lado direito são espelhadas a partir das esquerdas. As penas das asas e as lâminas das ombreiras têm nós próprios para acompanhar a abertura das asas e a postura de arqueiro. Os acabamentos do site usam os materiais `gold`, `trim`, `pale`, `dark` e `gem`.
-- As penas têm nervura e estrias esculpidas dos dois lados. A couraça tem lâminas abdominais sobrepostas, e as pernas e mãos têm placas sobrepostas no peito do pé e nos dedos. O suporte do centauro inclui uma máscara dourada e uma estrutura torácica exclusivas da forma Objeto.
+- As peças do lado direito são espelhadas a partir das esquerdas. Penas, lâminas das ombreiras e sapatas têm nós próprios para abrir as asas, acompanhar o braço do arqueiro e apoiar os pés traseiros na forma Objeto. Os acabamentos do site usam os materiais `gold`, `trim`, `pale`, `dark` e `gem`.
+- Arco, elmo, couraça e placas das pernas têm entalhes modelados na malha. Os sulcos recebem amostras adicionais ao longo de cada curva. O suporte do centauro inclui máscara, estrutura torácica e barda esculpidas para a forma Objeto.
 - `sagittarius/box.py` modela a **Caixa de Pandora**, incluindo as colunas caneladas, as dobradiças intercaladas e os medalhões laterais. `sagittarius/relief.py` define a anatomia, as placas e os sulcos do centauro em relevo na porta. A tampa e a porta são nós com origem na dobradiça para a animação no visualizador.
-- A versão leve sai do mesmo build, com o modificador Decimate (`--ratio`, padrão 0,31). O site escolhe a versão automaticamente (`?lod=full` ou `?lod=lite` força uma delas).
+- A versão leve sai do mesmo build, com o modificador Decimate (`--ratio`, padrão 0,24). O site escolhe a versão automaticamente (`?lod=full` ou `?lod=lite` força uma delas).
 - O build verifica a hierarquia das peças articuladas, os materiais e a presença de compressão Draco nas duas versões.
 - Referências visuais da modelagem própria. [Saint Cloth Myth EX Sagitário, Tamashii Nations](https://tamashiiweb.com/item/15298/?wovn=en) · [Cloth Sagitarius, GremorySaiyan](https://sketchfab.com/3d-models/cloth-sagitarius-8028c71014ae4c2498c8adcd2a8f6c93)
 
