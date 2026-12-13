@@ -156,3 +156,7 @@ latest binary's recommended copy:
 Both are idempotent: re-runs replace the block delimited by the ai-memory
 start/end HTML-comment markers, without disturbing the rest of the file.
 <!-- ai-memory:end -->
+
+## Armaduras (modelagem e visualizador)
+
+Ao criar, modificar ou otimizar uma armadura, siga `docs/pipeline-das-armaduras.md`: arquitetura Blender → GLB → three.js, regras de armadura vazia, linguagem visual, orçamento e o checklist de testes (auditoria no build, `node tools/qa/viewer-shots.mjs`, testes unitários). Atualize esse documento quando o processo mudar.

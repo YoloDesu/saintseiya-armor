@@ -44,6 +44,8 @@ Abre o build no Edge ou Chrome headless e captura as três formas, os acabamento
 
 ## Modelo detalhado (Blender)
 
+O processo completo (como Sagitário chegou aqui, convenções, critérios de qualidade, armadilhas e o checklist para as próximas armaduras) está em [`docs/pipeline-das-armaduras.md`](docs/pipeline-das-armaduras.md).
+
 O GLB em `public/models/sagittarius.glb` é gerado por código, sem edição manual:
 
 ```bash

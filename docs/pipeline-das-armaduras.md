@@ -1,0 +1,233 @@
+# Pipeline das Armaduras de Ouro
+
+Como a armadura de Sagitário chegou ao estado atual e como repetir o processo nas outras onze. Este documento descreve o método, as convenções, os critérios de qualidade e os erros que já custaram tempo. O README cobre a instalação e os comandos; aqui fica o porquê.
+
+Estado de referência (commit `58436e8`):
+
+| Item | Valor |
+| --- | --- |
+| Modelo completo | 9,82 milhões de triângulos, 18,4 MB (GLB com Draco) |
+| Modelo leve | 850 mil triângulos, 3,4 MB |
+| Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
+| Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
+| Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
+| Testes | QA visual com 13 cenas, 15 testes unitários, auditoria de malha no build |
+
+## 1. O que se buscou
+
+O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visualizador web, com três formas: Caixa de Pandora, Objeto (o totem) e Montada (a vestimenta). Três exigências guiaram todas as decisões:
+
+1. **Detalhe de figura.** Placas em camadas, bordas em relevo, entalhes cortados no metal, rebites e motivos próprios da constelação. Um modelo liso e arredondado lê como "jogo antigo", mesmo com muitos polígonos.
+2. **Armadura vazia.** Nada pode sugerir um corpo dentro: sem manequim, sem pele, sem dedos, sem forro escuro com cara de roupa. O interior das cascas tem de aparecer escuro pelas aberturas.
+3. **Ouro de verdade.** Metal polido refletindo um estúdio, com a sujeira escura nos sulcos (a "lavagem" das figuras) e sombras de contato entre as peças.
+
+## 2. Linha do tempo
+
+| Commit | Etapa | O que mudou |
+| --- | --- | --- |
+| `bc71c3d` | Configurador | Site Angular e modelo procedural em three.js (continua como reserva). |
+| `118c8a7` a `a3aa898` | Primeiro modelo no Blender | Kit em "espaço de folha", placas com entalhes, referências do anime e da figura, Caixa de Pandora esculpida. |
+| `c1b63b9` | Armadura vazia e oclusão | Remoção do manequim e de tudo que parecia corpo; slot `inner`; bake de oclusão no Cycles; correção de normais; GTAO; estúdio de reflexão corrigido; penas refeitas; corpo do cavalo como barda; QA visual. |
+| `fdf87f6` | Densidade | Malha densa no topo das placas, sulcos usinados, linhas de painel, motivo de asa, peitoral de cavalo, traço em tela (`InkPass`), modelo leve por orçamento de triângulos. |
+| `58436e8` | Sombras | Kernel PCF mais largo. |
+
+O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
+
+## 3. Arquitetura
+
+```
+tools/blender/
+  armorkit/          genérico, serve a todas as armaduras
+    kit.py           geometria em espaço de folha (slab, ribbon, lathe, tube, Surface, DETAIL)
+    blend.py         objetos, materiais, limpeza de malha, auditoria, export glTF, prévias
+    bake.py          oclusão por vértice no Cycles (COLOR_0)
+  sagittarius/       específico de Sagitário (peças, superfícies, motivos)
+  build_sagittarius.py   monta as peças, assa, exporta completo e leve, verifica o GLB
+tools/qa/viewer-shots.mjs   QA visual do site
+src/app/three/       visualizador (cena, materiais, passes, poses)
+src/app/cloths/<signo>/model/  poses, ordem de montagem, adaptador do GLB
+public/models/       GLBs gerados (nunca editar à mão)
+```
+
+O fluxo é sempre o mesmo: **código Python gera a malha no Blender → bake → GLB Draco (completo e leve) → o site carrega e aplica materiais próprios**. Nada é modelado à mão nem importado de terceiros.
+
+### Contrato entre o Blender e o site
+
+- Cada peça é um nó raiz com o id da peça (`elmo`, `peitoral`, `asa`…). O site procura os nós pelo nome.
+- Só o lado esquerdo é modelado; o site espelha para o direito (`sided()` em `detailed.ts`).
+- Partes articuladas são filhos com nome próprio e origem na articulação: `asa_pena0..9`, `asa_sec0..6`, `asa_braco`, `ombreira_lames`, `perneira_sapata`, `caixa_tampa`, `caixa_frente`, `dorsal_encaixes`. O site os anima pelos canais `wings` e `draw`.
+- O nome do material escolhe o acabamento no site: `gold`, `trim`, `pale`, `dark`, `gem` e `inner`. O site descarta os materiais do GLB e usa os seus.
+- `COLOR_0` carrega a oclusão assada (seção 6).
+- A estrutura da forma Objeto (`estrutura`) é modelada já nas coordenadas do mundo dessa forma; as demais peças são modeladas no próprio referencial e posicionadas pelas poses em TypeScript.
+- `REQUIRED` e `verify_glb()` em `build_sagittarius.py` listam os nós que o site espera. Toda peça ou nó novo entra nessa lista.
+
+## 4. Método de modelagem
+
+### 4.1 Espaço de folha
+
+Cada placa é desenhada em 2D (x, y) com espessura z e depois embrulhada numa superfície curva `S(x, y)` (peito, cilindro do braço, cabeça, cúpula da garupa). A normal da superfície aponta para fora; por isso, vista de fora, x corre para a direita e y para cima. Errar essa orientação vira a placa do avesso.
+
+Superfícies típicas: `chest_surface`, `back_surface`, `cylinder` (membros), `head_surface`, `_pad_surface` (ombreira), `flank_surface`, `crupper_surface`, `peytral_surface`. Para relevos locais (peitorais, músculos estilizados), compõe-se a superfície base com `bump()`.
+
+### 4.2 Blocos de construção
+
+| Função | Uso |
+| --- | --- |
+| `slab(outline, t, bevel, step, inner=)` | Placa com espessura e borda arredondada. `inner='inner'` dá à face de baixo o material escuro do interior. |
+| `chased_plate(surf, contour, t, marks, panel=, lift=, inner=)` | Placa embrulhada com entalhes cortados no topo. É a peça-padrão. |
+| `marks` | Lista de `(caminho, largura, profundidade[, fechado])`. Traços abertos afinam nas pontas; fechados (folhas, contornos) correm inteiros. |
+| `panel=inset` | Linha de painel: sulco que acompanha o contorno da placa a `inset` metros da borda. |
+| `plate_rim(...)` | Borda em relevo (friso) seguindo o contorno; interrompida onde a placa estreita. |
+| `plate_rivets(...)` | Rebites ao longo do contorno. |
+| `ribbon(...)` | Linha em relevo livre (ornamento, friso). |
+| `lathe`, `tube`, `ellipsoid` | Peças de revolução, tubos, bossas. A densidade cresce com `DETAIL`. |
+| `gem_on(surf, ...)` | Gema lapidada com aro. |
+| `feather(L, w, curl)` | Pena fundida: seção em lente, espinha, chanfro e vãos gravados nas duas faces. |
+
+Hoje `chased_plate`, `panel_line`, `chase_depth`, `plate_rim`, `plate_rivets`, `cylinder`, `sym`, `bump` e `outline` estão em `sagittarius/common.py`, mas são genéricos. Antes da segunda armadura, mover para `armorkit` (seção 11).
+
+### 4.3 Densidade e nitidez
+
+- `DETAIL` (variável `ARMOR_DETAIL`, padrão 0,5) multiplica todos os passos em espaço de folha. Menor é mais denso.
+- O topo das placas é triangulado com densidade cheia. A face interna, que nunca recebe entalhe, fica até 3× mais esparsa.
+- Os entalhes são sulcos usinados: fundo levemente arredondado e paredes íngremes (perfil em `chase_depth`). Fileiras de pontos-guia paralelas ao traço definem as paredes; os pontos da grade hexagonal perto de um sulco são removidos, senão a parede fica serrilhada.
+- Valores que funcionaram nesta escala (metros):
+
+| Elemento | Faixa |
+| --- | --- |
+| Espessura de placa base | 0,0065 a 0,009 |
+| Espessura de placa sobreposta | 0,008 a 0,016 |
+| Largura de entalhe (`width` em `marks`) | 0,0013 a 0,0042 |
+| Profundidade de entalhe | 0,0015 a 0,006 |
+| Linha de painel (`panel`) | 0,011 (lâminas) a 0,034 (placas grandes) |
+| Friso (`plate_rim`, recuo) | 0,0055 a 0,0095 |
+| Rebite (raio) | 0,0022 a 0,0042, a 0,012–0,022 da borda |
+
+Rebites não podem cair em cima da linha de painel: mantenha 4–5 mm entre eles.
+
+### 4.4 Camadas e sobreposição
+
+- Placas sobrepostas usam `lift >= 0` em relação à superfície da placa de baixo. Com `lift` negativo, o fundo da placa de cima atravessa a casca e aparece por dentro como mancha preta.
+- Lâminas em sequência (abdômen, barda do cavalo) sobrepõem a seguinte e sobem 3–5 mm a cada uma, para não precisarem de forro por baixo.
+- Peças em destaque (ombreiras, peitoral, braçadeiras, coxais) têm duas ou três camadas: casca base, placa intermediária com entalhe e uma crista ou escudo no topo.
+
+### 4.5 Armadura vazia
+
+Regras que valem para todas as armaduras:
+
+1. Nenhum manequim, máscara facial ou volume com forma de corpo, nem na forma Objeto.
+2. Toda casca tem a face interna em `inner` (`slab(..., inner='inner')` ou `chased_plate(..., inner='inner')`).
+3. Membros abrem no lado interno: braçadeira com abertura de cerca de 120°, perneira e coxal abertos atrás.
+4. Manoplas com falanges ocas e sem palma.
+5. Nada de material `dark` em superfícies grandes. Ele fica para detalhes pequenos (enrolamento do arco, anéis de articulação).
+6. Na forma Objeto, a estrutura é uma barda oca: núcleo em `inner` visto pelas frestas, lâminas e placas por cima. Tubos de ligação ficam abertos nas pontas (`tube(..., caps=False)`), sem tampa chata.
+
+### 4.6 Motivos e identidade
+
+Cada armadura precisa de um motivo gravado próprio. Em Sagitário são penas em leque saindo de uma voluta (peitoral, ombreiras, peitoral do cavalo) e chamas nas lâminas. Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de amador. Para as próximas: chifres e espirais em Áries, chamas e juba em Leão, garras e segmentos em Escorpião, e assim por diante, sempre a partir das referências do anime e da figura.
+
+### 4.7 Reaproveitamento de peças na forma Objeto
+
+No totem, peças da vestimenta assumem outros papéis: a `dorsal` vira a sela e o `cinturao` vira a cilha do cavalo. Isso causou três problemas: a sela ficou escondida dentro do barril, a cilha ficou sob as lâminas e os encaixes das asas, levados junto para a sela, viraram calombos. Para evitar:
+
+- Depois de qualquer mudança na estrutura, renderize a forma Objeto de vários ângulos e confira cada peça reaproveitada.
+- Detalhes que só fazem sentido numa forma ficam num nó filho e são escondidos pelo canal (`dorsal_encaixes` some quando `draw > 0,5`, ver `detailed.ts`).
+
+## 5. Materiais e acabamentos
+
+- Os acabamentos ficam em `src/app/three/materials.ts` (`PBR` e `TOON`), por slot.
+- O Ouro Clássico usa rugosidade 0,16–0,21 e um pouco de verniz (clearcoat). O polido reflete mais o estúdio; rugosidade abaixo de 0,1 deixa tudo preto.
+- `inner` precisa ser bem escuro (`#4a3217` no clássico). Quando os reflexos ficaram quentes, um `inner` mais claro voltou a parecer "corpo".
+- O shader (`shadeMetal`) aplica a oclusão e uma variação leve de polimento e tom, por ruído 3D no espaço do objeto (só nos materiais físicos).
+
+## 6. Oclusão assada (`armorkit/bake.py`)
+
+- O Cycles (GPU quando houver) assa dois AO por vértice: próximo (0,010 m), para sulcos e frestas, e distante (0,11 m), para o interior das cascas. A convexidade das arestas é calculada à parte.
+- `COLOR_0`: R = AO próximo, G = AO distante, B = convexidade.
+- Cada grupo é assado sozinho, porque as peças são construídas sobrepostas na origem. Filhos articulados (penas, tampa, porta, lâminas) são assados isolados, porque se movem no site. `TOGETHER` lista as montagens rígidas assadas juntas (`estrutura`, `perneira`).
+- Os valores são quantizados em 64 níveis. O exportador grava as cores como inteiros de 16 bits que o Draco não quantiza; sem isso o GLB passava de 11 MB. O modelo leve é reduzido antes de exportar e as cores são requantizadas, porque o Decimate as interpola.
+- No site, os limites contam: `occNear` nunca abaixo de 0,25 e `occFar` nunca abaixo de 0,2 (seção 10).
+
+## 7. Renderização no site
+
+| Recurso | Onde | Observação |
+| --- | --- | --- |
+| Tons ACES, exposição 0,92 | `armor-viewer.ts` | AgX lavava o ouro; Neutral o deixava laranja. |
+| Estúdio de reflexão (PMREM) | `environment.ts` | Painéis, faixas estreitas, caixas diagonais, rebatimento quente e piso marrom escuro. O recorte global do renderer é desligado durante a geração. |
+| GTAO | `armor-viewer.ts` | Só em máquinas capazes (`richDevice()`); `?ao=0` desliga. Fica fora do Anime e do desenho técnico. |
+| `InkPass` | `ink-pass.ts` | Traço em tela (Sobel sobre normais e profundidade) no Anime e no desenho técnico. |
+| Sombras PCF 2048, raio 2,2 | `environment.ts` | Mapa redesenhado só enquanto algo se move. |
+| Nível de detalhe | `detailed.ts` | Completo em desktop, leve em celular ou máquina modesta; `?lod=full|lite` força. |
+
+## 8. Qualidade e testes
+
+Toda iteração passa por estas etapas, nesta ordem:
+
+1. **Prévias por peça** no Blender, já com o bake:
+   `blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral --preview <pasta> --views 20:8,150:10 --size 800`
+2. **Auditoria de malha** no build (`blend.audit`): nenhuma parte do avesso (volume assinado negativo) e nenhuma normal nula. O build falha se houver.
+3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas, nas duas versões.
+4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
+5. **QA visual do site**: `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 13 cenas (formas, acabamentos, desenho técnico, versão leve). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
+6. **Testes unitários**: `npm test -- --watch=false`.
+7. **Comparação lado a lado** com as capturas da iteração anterior, sempre no mesmo ângulo.
+
+Os passos 4 e 7 ainda usam scripts fora do repositório (`tmp/poses.ts`, que exporta as poses do TypeScript para JSON via esbuild, e um script de montagem derivado de `tmp/assembly.py`). Versioná-los está na seção 11.
+
+## 9. Orçamento
+
+| Peça | Triângulos |
+| --- | --- |
+| estrutura (forma Objeto) | 3,60 M |
+| asa (uma, espelhada no site) | 1,69 M |
+| caixa | 0,84 M |
+| peitoral | 0,62 M |
+| elmo | 0,46 M |
+| perneira | 0,44 M |
+| arco | 0,40 M |
+| saiote | 0,38 M |
+| ombreira | 0,37 M |
+| coxal | 0,32 M |
+| dorsal | 0,27 M |
+| bracelete | 0,17 M |
+| flecha | 0,13 M |
+| manopla | 0,08 M |
+| cinturao | 0,06 M |
+
+O teto combinado é de 30 MB para o modelo completo. Ficamos em 18,4 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve mira `--lite-tris` (850 mil).
+
+## 10. Armadilhas conhecidas
+
+| Sintoma | Causa | Solução |
+| --- | --- | --- |
+| Partes escuras demais no site e pretas no AO distante | Componentes com normais invertidas (o `recalc_face_normals` do Blender erra em fundidos que se cruzam) | `_orient_outward` vira todo componente de volume negativo; `audit` impede a regressão. |
+| Pontinhos verdes ou vermelhos brilhando | NaN no sombreamento espalhado pelo bloom: normais nulas em pontas comprimidas e base muito escura com brilho muito estreito | Triangular ou remover as faces de normal nula; `SAFE_NORMAL` e `sanitizeNormals` no site; limites no shader. |
+| Placas voltadas para baixo refletindo preto | `renderer.clippingPlanes` também cortava o estúdio na geração do PMREM | Desligar o recorte durante `pmrem.fromScene`. |
+| Página congelada ao trocar para Anime | `EdgesGeometry` na CPU custa proporcional aos triângulos (15,6 s com 10 M) | `InkPass` na GPU. |
+| Manchas pretas dentro das cascas | Placa sobreposta com `lift` negativo atravessando a casca | `lift >= 0`. |
+| Sulcos serrilhados | Pontos da grade ao lado das paredes do sulco | Remover os pontos da grade a menos de 0,7 espaçamento de grade de qualquer guia (já feito em `slab`). |
+| Haste escura no AO | Faces longas com poucos vértices interpolam o AO das pontas | Densificar (`tube(..., step=)`). |
+| GLB enorme depois do bake | Cores em 16 bits sem quantização | Quantizar em 64 níveis; aplicar o Decimate e requantizar no modelo leve. |
+| Peça reaproveitada sumida ou estranha na forma Objeto | Pose do totem atravessando a estrutura nova | Renderizar a forma Objeto após cada mudança; nós filhos por forma. |
+| Prévia preta no Blender | Render de montagem sem bake (o material de prévia espera `COLOR_0`) | Assar antes de renderizar. |
+
+## 11. Pendências antes da próxima armadura
+
+1. Mover para `armorkit` os auxiliares genéricos que estão em `sagittarius/common.py` (`chased_plate`, `panel_line`, `chase_depth`, `plate_rim`, `plate_rivets`, `cylinder`, `sym`, `bump`, `outline`).
+2. Generalizar `build_sagittarius.py` num build comum (peças, `TOGETHER`, `REQUIRED`, verificação e exportação como parâmetros da armadura).
+3. Versionar a exportação de poses e o render de montagem (`tools/qa/export-poses.ts` e `tools/blender/render_assembly.py`).
+4. Estender o QA visual para escolher a armadura pela URL.
+5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (meshopt), GTAO em meia resolução e o pedestal esculpido.
+
+## 12. Checklist de uma nova armadura
+
+1. **Referências.** Reúna o anime (vestimenta e totem) e fotos da figura Myth Cloth EX. Defina o motivo gravado da constelação.
+2. **Peças e formas.** Liste as peças da vestimenta, o que cada uma vira no totem e o que precisa de estrutura própria na forma Objeto.
+3. **Poses.** Crie `src/app/cloths/<signo>/model/<signo>.model.ts` com as juntas do manequim, as poses Montada e Objeto, os canais e a câmera (Sagitário é o modelo de referência).
+4. **Peças no Blender.** Crie `tools/blender/<signo>/` com superfícies e peças, modelando só o lado esquerdo. Comece pela casca base com `inner`, depois frisos, linhas de painel, camadas, entalhes do motivo e rebites.
+5. **Prévias por peça** até cada uma se sustentar sozinha de perto.
+6. **Build.** Exporte completo e leve, com o bake. Inclua os nós em `REQUIRED` e os grupos rígidos em `TOGETHER`.
+7. **Adaptador no site.** Registre a armadura (`registry.ts`) e o adaptador do GLB (como `detailed.ts`), com os nós articulados.
+8. **Montagem.** Renders das duas formas de vários ângulos, de perto e de costas. Confira as regras de armadura vazia (seção 4.5) e as peças reaproveitadas (seção 4.7).
+9. **Testes.** QA visual sem falhas, testes unitários, tempo de carga e quadros por segundo dentro do orçamento.
+10. **Documentação.** Atualize o README e a tabela de orçamento deste documento.
