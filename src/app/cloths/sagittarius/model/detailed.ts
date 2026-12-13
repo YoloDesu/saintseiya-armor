@@ -123,6 +123,16 @@ export function glbPiece(name: string, side: 1 | -1, fallback: PieceModel['build
     if (!node) return fallback(bank, owner);
     bank.adopt(node, owner);
     if (name === 'asa') return wing(node, side);
+    if (name === 'ombreira') {
+      const lames = node.getObjectByName('ombreira_lames');
+      const root = sided(node, side);
+      return {
+        root,
+        apply: ({ draw }) => {
+          if (lames) lames.rotation.x = (side === 1 ? -108 : 102) * DEG * draw;
+        },
+      };
+    }
     if (name === 'arco') return bow(node);
     return { root: sided(node, side) };
   };

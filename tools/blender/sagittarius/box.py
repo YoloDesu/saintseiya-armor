@@ -10,10 +10,11 @@ import math
 import numpy as np
 
 from armorkit.kit import (
-    FLAT, M, ellipse, ellipsoid, lathe, merge, offset, orient, resample, ribbon, slab, spiral, spline, star, stroke,
+    FLAT, M, ellipse, ellipsoid, lathe, offset, orient, resample, ribbon, slab, spiral, spline, star, stroke,
     stud_geo, studs, tube,
 )
 from .common import outline
+from .relief import centaur_relief
 
 H, D, WT, WB = 0.82, 0.46, 0.64, 0.56
 BASE = 0.045
@@ -45,70 +46,14 @@ def _scroll(cx, cy, r, turns, start, sign, w=0.0075, h=0.0075, z=0.0, slot='trim
     return ribbon(spiral(cx, cy, r, r * 0.16, turns, start=start, sign=sign, n=70), w, h, z0=z, taper=0.12, slot=slot)
 
 
-# ---------------------------------------------------------------- centaur archer relief
-
-
-def centaur_relief(z0=0.0):
-    """High relief in its own frame (metres, centred); built from pillowy layered strokes."""
-    out = []
-
-    def blob(loop, t, slot='gold', bevel=None, lift=0.0):
-        # sculpted bas-relief: moderate depth, crisp contour line and a softened edge
-        t = t * 0.95
-        out.append(slab(loop, t=t, bevel=bevel or t * 0.36, step=0.004, slot=slot).xform(M((0, 0, z0 + lift))))
-        ring = offset(orient(resample(np.asarray(loop)[:, :2], 0.003), True), 0.0035)
-        out.append(ribbon(ring, 0.0014, 0.0016, z0=z0 + lift + t - 0.0004, closed=True, step=0.004, seg=3, slot='pale'))
-
-    blob(ellipse(-0.035, -0.03, 0.105, 0.052, rot=-0.08), 0.022)
-    blob(ellipse(-0.11, -0.02, 0.056, 0.06), 0.026)
-    blob(ellipse(0.052, -0.022, 0.046, 0.056), 0.024)
-    legs = [
-        ([(0.06, -0.06), (0.1, -0.09), (0.126, -0.12), (0.112, -0.152)], [0.03, 0.02, 0.016, 0.014]),
-        ([(0.048, -0.06), (0.058, -0.14), (0.064, -0.222)], [0.03, 0.018, 0.015]),
-        ([(-0.13, -0.05), (-0.156, -0.11), (-0.14, -0.162), (-0.15, -0.222)], [0.04, 0.024, 0.016, 0.015]),
-        ([(-0.094, -0.06), (-0.1, -0.13), (-0.085, -0.172), (-0.09, -0.222)], [0.034, 0.02, 0.015, 0.014]),
-    ]
-    for path, w in legs:
-        blob(stroke(spline(path, False, 8), w), 0.016)
-        end = path[-1]
-        blob(ellipse(end[0] + 0.004, end[1] - 0.004, 0.012, 0.008), 0.018, slot='trim')
-    blob(stroke(spline([(-0.16, -0.012), (-0.2, -0.04), (-0.212, -0.1), (-0.19, -0.152)], False, 10), [0.026, 0.022, 0.016, 0.004]), 0.012, slot='pale')
-    # human half
-    # muscle masses on the horse: shoulder, haunch and belly
-    blob(ellipse(0.03, -0.012, 0.034, 0.03, rot=0.3), 0.01, lift=0.02)
-    blob(ellipse(-0.115, -0.006, 0.04, 0.038), 0.01, lift=0.022)
-    blob(ellipse(-0.04, -0.05, 0.06, 0.018, rot=-0.08), 0.008, lift=0.03, slot='pale')
-    blob(stroke([(0.064, -0.004), (0.07, 0.05), (0.076, 0.1)], [0.05, 0.056, 0.064]), 0.024)
-    blob(ellipse(0.07, 0.07, 0.022, 0.018), 0.008, lift=0.022, slot='pale')
-    blob(stroke([(0.05, 0.11), (0.066, 0.13), (0.1, 0.12)], [0.014, 0.018, 0.012]), 0.01, lift=0.022, slot='trim')
-    for k in range(3):
-        out.append(ribbon(np.array([(0.058, 0.03 - k * 0.018), (0.082, 0.032 - k * 0.018)]), 0.0022, 0.003, z0=z0 + 0.026, taper=0.2, slot='trim'))
-    for k in range(4):
-        out.append(ribbon(spline([(-0.205 + k * 0.004, -0.03 - k * 0.012), (-0.215, -0.08 - k * 0.01), (-0.2, -0.13)], False, 8), 0.002, 0.003, z0=z0 + 0.011, taper=0.3, slot='trim'))
-    blob(ellipse(0.08, 0.146, 0.021, 0.026), 0.024)
-    blob(stroke([(0.076, 0.168), (0.072, 0.21)], [0.012, 0.002]), 0.012, slot='trim')
-    for k in (-1, 1):
-        blob(stroke([(0.08 + 0.012 * k, 0.16), (0.08 + 0.03 * k, 0.188)], [0.008, 0.002]), 0.01, slot='trim')
-    blob(stroke([(0.09, 0.09), (0.135, 0.11), (0.176, 0.124)], [0.02, 0.016, 0.014]), 0.016)
-    blob(stroke([(0.056, 0.094), (0.012, 0.104), (0.046, 0.126)], [0.02, 0.016, 0.014]), 0.016)
-    # bow, string, arrow
-    bow = spline([(0.168, 0.272), (0.186, 0.2), (0.192, 0.125), (0.186, 0.05), (0.168, -0.022)], False, 12)
-    blob(stroke(bow, [0.006, 0.01, 0.013, 0.01, 0.006]), 0.012, slot='pale')
-    for (x, y, s) in [(0.168, 0.272, 1), (0.168, -0.022, -1)]:
-        out.append(ribbon(spiral(x - 0.008, y + 0.008 * s, 0.01, 0.002, 1.0, start=0, sign=s, n=30), 0.0025, 0.003, z0=z0 + 0.01, taper=0.2, slot='pale'))
-    for a, b in [((0.168, 0.27), (0.046, 0.126)), ((0.046, 0.126), (0.168, -0.02))]:
-        out.append(ribbon(np.array([a, b]), 0.0018, 0.0022, z0=z0 + 0.002, taper=0.02, slot='pale'))
-    out.append(ribbon(np.array([(0.046, 0.126), (0.228, 0.132)]), 0.0032, 0.004, z0=z0 + 0.012, taper=0.04, slot='trim'))
-    blob(np.array([(0.226, 0.118), (0.258, 0.133), (0.226, 0.148), (0.232, 0.133)]), 0.012, slot='pale')
-    for path in ([(-0.14, 0.02), (-0.1, 0.03), (-0.06, 0.02)], [(-0.12, -0.06), (-0.09, -0.04), (-0.07, -0.06)],
-                 [(0.02, 0.01), (0.04, -0.02), (0.035, -0.05)], [(-0.03, -0.075), (0.02, -0.078)],
-                 [(0.066, 0.04), (0.07, 0.065), (0.083, 0.08)], [(0.12, 0.112), (0.14, 0.104)]):
-        out.append(ribbon(spline(path, False, 6), 0.0016, 0.0018, z0=z0 + 0.02, taper=0.3, step=0.003, seg=3, slot='trim'))
-    # ground cartouche under the hooves
-    blob(stroke([(-0.17, -0.244), (0.0, -0.25), (0.17, -0.244)], 0.018), 0.01, slot='trim')
-    for s in (-1, 1):
-        out.append(_scroll(0.19 * s, -0.236, 0.024, 1.3, math.pi if s > 0 else 0, s, z=z0, slot='trim'))
-    return out
+def _hinge_knuckles(runs, y, z, pin=False):
+    geos = [tube([(-0.153, y, z), (0.153, y, z)], 0.0075, sides=24, slot='dark')] if pin else []
+    for x0, x1 in runs:
+        length = x1 - x0
+        profile = [(0.007, 0), (0.012, 0), (0.015, 0.004), (0.015, length - 0.004),
+                   (0.012, length), (0.007, length)]
+        geos.append(lathe(profile, seg=28, closed_profile=True, slot='trim').xform(M((x0, y, z), (0, 0, -90))))
+    return geos
 
 
 # ---------------------------------------------------------------- parts
@@ -149,30 +94,57 @@ def body():
         boss = lathe([(0.0, 0.0), (0.03, 0.0), (0.034, 0.01), (0.022, 0.03), (0.0, 0.036)], seg=24, slot='pale').xform(M((cx, 0.62, T), (90, 0, 0)))
         sg += [ring, boss]
         sg += _balls([(cx - 0.12, 0.43), (cx + 0.12, 0.43)], r=0.012, z=T)
+        # Cast inserts below the handles, with an incised arrow and a beaded border.
+        medal = ellipse(0, 0.381, 0.089, 0.086, n=64)
+        sg.append(slab(medal, t=0.009, bevel=0.0042, step=0.0055, slot='dark').xform(M((0, 0, T - 0.003))))
+        lip = ellipse(0, 0.381, 0.086, 0.083, n=64)
+        sg.append(ribbon(lip, 0.004, 0.004, z0=T + 0.003, closed=True, slot='trim'))
+        sg.append(studs(FLAT, ellipse(0, 0.381, 0.071, 0.068, n=64), every=0.034, z=T + 0.0044, r=0.0028, h=0.0025))
+        shaft = stroke([(-0.034, 0.345), (0.034, 0.415)], 0.010)
+        cross = stroke([(-0.036, 0.38), (0.000, 0.344)], 0.010)
+        tip = outline([(0.001, 0.418, 1), (0.045, 0.426, 1), (0.043, 0.386, 1), (0.031, 0.407, 1)], 3)
+        for mark in (shaft, cross, tip):
+            sg.append(slab(mark, t=0.008, bevel=0.0026, step=0.0035, slot='pale').xform(M((0, 0, T + 0.004))))
         for g in sg:
             # sheet x runs along depth: rotate so the panel faces ±x, then tilt with the taper
             g.xform(M(r=(0, 90 * s, 0)))
             g.xform(M((s * WB / 2 - s * T, 0, 0), (0, 0, -s * math.degrees(ALPHA))))
             geos.append(g)
-    # corner pilasters with capitals
+    # Fluted columns with turned capitals.
     for sx in (-1, 1):
         for sz in (-1, 1):
             a = np.array([sx * (WB / 2 + 0.004), BASE, sz * (D / 2 + 0.002)])
             b = np.array([sx * (WT / 2 + 0.004), H, sz * (D / 2 + 0.002)])
-            geos.append(tube([a, b], 0.022, sides=20, slot='trim'))
-            for k, (p, r) in enumerate([(a + (b - a) * 0.02, 0.03), (a + (b - a) * 0.08, 0.026), (a + (b - a) * 0.92, 0.026), (a + (b - a) * 0.98, 0.03)]):
+            geos.append(tube([a, b], 0.020, sides=36, slot='gold'))
+            for i in range(12):
+                angle = i * math.tau / 12
+                shift = 0.019 * np.array([math.cos(angle), 0, math.sin(angle)])
+                start = a + 0.075 * (b - a) + shift
+                end = b - 0.075 * (b - a) + shift
+                geos.append(tube([start, start + (end - start) * 0.035, end - (end - start) * 0.035, end],
+                                 [0.0015, 0.0037, 0.0037, 0.0015], sides=8, slot='trim'))
+            for p, r in [(a + (b - a) * 0.02, 0.03), (a + (b - a) * 0.08, 0.026), (a + (b - a) * 0.92, 0.026), (a + (b - a) * 0.98, 0.03)]:
                 geos.append(lathe([(r, -0.008), (r + 0.006, 0.0), (r, 0.008), (r - 0.004, 0.0)], seg=24, closed_profile=True, slot='pale').xform(M(tuple(p))))
             geos.append(ellipsoid(tuple(b + np.array([0, 0.012, 0])), (0.028, 0.02, 0.028), seg=20, rings=12, slot='pale'))
     # dark interior
     liner = lambda w, h: slab(outline([(-w / 2, -h / 2, 1), (w / 2, -h / 2, 1), (w / 2, h / 2, 1), (-w / 2, h / 2, 1)], 2), t=0.002, bevel=0.0008, step=0.05, slot='dark')
     geos.append(liner(WB - 0.04, H - 0.06).xform(M((0, (H + BASE) / 2, -D / 2 + T + 0.001))))
     geos.append(liner(WB - 0.04, D - 0.06).xform(M((0, BASE + 0.001, 0), (-90, 0, 0))))
+    for s in (-1, 1):
+        side_liner = liner(D - 0.076, H - 0.098).xform(M((0, (H + BASE) / 2, 0), (0, -90 * s, 0)))
+        geos.append(side_liner.xform(M((s * (WB / 2 - T - 0.001), 0, 0), (0, 0, -s * math.degrees(ALPHA)))))
+    geos += _hinge_knuckles([(-0.145, -0.097), (-0.047, -0.004), (0.004, 0.047), (0.097, 0.145)], H, -D / 2, pin=True)
+    geos += _hinge_knuckles([(-0.145, -0.097), (-0.047, -0.004), (0.004, 0.047), (0.097, 0.145)], BASE, D / 2, pin=True)
     # leather straps on the back, riveted top and bottom
     for sx in (-1, 1):
         path = [(sx * 0.14, 0.16, -D / 2 - 0.004), (sx * 0.14, 0.32, -D / 2 - 0.06), (sx * 0.14, 0.52, -D / 2 - 0.07), (sx * 0.14, 0.7, -D / 2 - 0.004)]
         P = spline([(p[1], p[2]) for p in path], False, 10)
         pts = [(sx * 0.14, y, z) for y, z in P]
         geos.append(tube(pts, 0.006, sides=10, ellip=(3.2, 1.0), up=(1, 0, 0), slot='dark'))
+        for direction in (-1, 1):
+            stitch = [(x + 0.014 * direction, y, z - 0.0043) for x, y, z in pts]
+            for k in range(2, len(stitch) - 2, 2):
+                geos.append(tube(stitch[k:k + 2], 0.0009, sides=6, slot='trim'))
         for p in (pts[0], pts[-1]):
             geos.append(stud_geo(0.012, 0.008, slot='pale').xform(M((p[0], p[1], p[2] - 0.006), (0, 180, 0))))
     return geos
@@ -205,7 +177,7 @@ def lid():
         # lay the slab flat (sheet y -> -z), lift onto the box and move the origin to the hinge
         g.xform(M((0, 0, 0), (-90, 0, 0)))
         geos.append(g.xform(M((0, 0, D / 2))))
-    return geos
+    return geos + _hinge_knuckles([(-0.093, -0.051), (0.051, 0.093)], 0, 0)
 
 
 def front():
@@ -229,10 +201,15 @@ def front():
     parts += _balls([(0.0, 0.752), (0.0, 0.108)], r=0.011, z=T)
     for g in centaur_relief(z0=T - 0.001):
         parts.append(g.xform(M((0.0, 0.43, 0.0), (0, 0, 0), (1.18, 1.18, 1.0))))
-    # bottom moulding (the latch)
+    # Lock face and the keeper under the lid.
     latch = [(-0.07, y0 + 0.006, 1), (0.07, y0 + 0.006, 1), (0.07, y0 + 0.026, 1), (-0.07, y0 + 0.026, 1)]
     parts.append(slab(outline(latch, 2), t=0.01, bevel=0.003, step=0.006, slot='pale').xform(M((0, 0, T - 0.002))))
+    key = outline([(0, 0.724, 1), (0.035, 0.747), (0.038, 0.777), (0, 0.788),
+                   (-0.038, 0.777), (-0.035, 0.747)])
+    parts.append(slab(key, t=0.013, bevel=0.004, step=0.004, slot='trim').xform(M((0, 0, T + 0.0008))))
+    parts.append(slab(stroke([(0, 0.748), (0, 0.770)], [0.012, 0.009]),
+                      t=0.002, bevel=0.0007, step=0.002, slot='dark').xform(M((0, 0, T + 0.0129))))
     for g in parts:
         g.xform(M((0, 0, D / 2 - T)))
         geos.append(g.xform(M((0, -BASE, -D / 2))))
-    return geos
+    return geos + _hinge_knuckles([(-0.093, -0.051), (0.051, 0.093)], 0, 0)

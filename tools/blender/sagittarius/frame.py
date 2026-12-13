@@ -11,7 +11,7 @@ from armorkit.kit import (
     M, Surface, aim_matrix, ellipse, ellipsoid, gem_on, lathe, offset, orient, resample, ribbon, slab, spiral,
     spline, studs, tube,
 )
-from .common import cylinder, interp, outline
+from .common import bump, cylinder, interp, outline, plate_rim, sym
 from .wings import feather
 
 BODY_Y = 1.03
@@ -33,8 +33,9 @@ def barrel_r(x):
 
 
 def _barrel():
-    prof = [(r, x) for x, r in zip(BARREL_X, BARREL_R)]
-    g = lathe(prof, seg=48, rz=0.86, slot='dark')
+    xs = np.linspace(BARREL_X[0], BARREL_X[-1], 94)
+    prof = [(r, x) for x, r in zip(xs, barrel_r(xs))]
+    g = lathe(prof, seg=64, rz=0.86, slot='gold')
     return g.xform(M((0.0, BODY_Y, 0.0), (0, 0, -90)))
 
 
@@ -139,14 +140,51 @@ def _hoof(p, feathered=True):
     return out
 
 
+def _bust():
+    """Articulated mannequin core and faceplate belonging to the centaur display frame."""
+    rings = [(0, 1.235), (0.137, 1.24), (0.141, 1.30), (0.113, 1.36), (0.115, 1.44),
+             (0.141, 1.52), (0.168, 1.60), (0.166, 1.66), (0.097, 1.70), (0.055, 1.73),
+             (0.046, 1.82), (0, 1.84)]
+    geos = [lathe(rings, seg=56, rz=0.74, slot='dark').xform(M((0.3, 0, 0), (0, 90, 0)))]
+    for y, r in ((1.389, 0.117), (1.436, 0.119), (1.487, 0.130), (1.727, 0.057), (1.768, 0.051)):
+        collar = lathe([(r - 0.005, -0.013), (r + 0.006, -0.010), (r + 0.008, 0.005),
+                        (r, 0.014), (r - 0.008, 0.01)], seg=48, closed_profile=True, rz=0.80, slot='trim')
+        geos.append(collar.xform(M((0.3, y, 0), (0, 90, 0))))
+
+    def face(x, y):
+        z = 0.087 - 3.6 * x * x - 0.45 * (y + 0.022) ** 2
+        z += bump(x, y, 0, -0.047, 0.018, 0.034, 0.020, 1.1)
+        z += bump(abs(x), y, 0.036, -0.050, 0.03, 0.023, 0.008)
+        z -= bump(abs(x), y, 0.031, -0.028, 0.025, 0.012, 0.009)
+        z += bump(x, y, 0, -0.100, 0.033, 0.017, 0.006)
+        return np.stack([x, y, z], axis=1)
+
+    surf = Surface(face)
+    ctrl = sym([(0, -0.122, 1), (0.033, -0.112), (0.059, -0.084), (0.074, -0.049),
+                (0.073, -0.013), (0.063, 0.029), (0.035, 0.047), (0, 0.050)])
+    surround = ellipsoid((0, -0.014, -0.011), (0.079, 0.106, 0.088), seg=40, rings=28, slot='dark')
+    mask = [surround, surf.wrap(slab(outline(ctrl), t=0.008, bevel=0.0028, step=0.002, slot='gold'))]
+    mask.append(plate_rim(surf, outline(ctrl), 0.006, 0.0016, 0.0014, 0.0074))
+    for s in (-1, 1):
+        path = spline([(0.011 * s, -0.034), (0.027 * s, -0.03), (0.044 * s, -0.027), (0.057 * s, -0.023)], False, 10)
+        mask.append(surf.wrap(ribbon(path, 0.0035, 0.0013, z0=0.0076, step=0.002, taper=0.36, slot='dark')))
+        path = spline([(0.014 * s, -0.022), (0.039 * s, -0.013), (0.060 * s, -0.015)], False, 10)
+        mask.append(surf.wrap(ribbon(path, 0.003, 0.0026, z0=0.0074, step=0.002, taper=0.32, slot='trim')))
+    lip = spline([(-0.024, -0.078), (0, -0.081), (0.024, -0.078)], False, 10)
+    mask.append(surf.wrap(ribbon(lip, 0.0015, 0.0013, z0=0.0075, step=0.002, taper=0.3, slot='dark')))
+    pose = M((0.3, 1.92, 0), (0, 90, 0)) @ M(r=(-12, 0, 0))
+    geos.extend(g.xform(pose) for g in mask)
+    return geos
+
+
 def parts():
     body = [_barrel()]
     for x in (-0.66, 0.16):
         r = float(barrel_r(x))
         ring = lathe([(r + 0.012, -0.012), (r + 0.024, 0.0), (r + 0.012, 0.012), (r + 0.002, 0.0)], seg=56, closed_profile=True, rz=0.86, slot='trim')
         body.append(ring.xform(M((x, BODY_Y, 0.0), (0, 0, -90))))
-    body.append(tube([(0.2, 1.12, 0), (0.25, 1.22, 0), (0.29, 1.32, 0), (0.3, 1.4, 0)], [0.15, 0.135, 0.12, 0.11], sides=32, slot='dark'))
-    body.append(lathe([(0.122, -0.01), (0.13, 0.0), (0.122, 0.01), (0.114, 0.0)], seg=40, closed_profile=True, slot='trim').xform(M((0.29, 1.32, 0))))
+    body.append(tube([(0.19, 1.09, 0), (0.25, 1.19, 0), (0.29, 1.27, 0), (0.3, 1.31, 0)],
+                     [0.166, 0.151, 0.134, 0.124], sides=40, ellip=(0.85, 1), slot='gold'))
     # gold barding: flank plates on both sides and the domed rump disc
     flank = _flank()
     body += flank
@@ -180,4 +218,4 @@ def parts():
         for g in feather(L, 0.07, curl=0.2, slot='pale' if k % 2 == 0 else 'gold'):
             tail.append(g.xform(M((-0.86, 1.1 - k * 0.02, (k - 1.5) * 0.018), (0, 0, ang - 90))))
     tail.append(lathe([(0.0, -0.03), (0.04, -0.025), (0.045, 0.0), (0.035, 0.025), (0.0, 0.03)], seg=24, slot='trim').xform(M((-0.86, 1.1, 0.0), (0, 0, 90))))
-    return {'corpo': body, 'pernas': legs, 'cauda': tail}
+    return {'corpo': body, 'pernas': legs, 'cauda': tail, 'busto': _bust()}

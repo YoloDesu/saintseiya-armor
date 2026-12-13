@@ -4,20 +4,19 @@ import math
 
 import numpy as np
 
-from armorkit.kit import FLAT, M, Surface, ellipsoid, gem_on, lathe, offset, orient, resample, ribbon, slab, spiral, spline, studs, tube
-from .common import cylinder, interp, outline
+from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipsoid, gem_on, lathe, ribbon, slab, spiral, spline, tube
+from .common import bump, cylinder, interp, outline, plate_rim, plate_rivets
 from .wings import feather
 
 
 def _deco(surf, ctrl, T, inset=0.0055, w=0.0024, h=0.0022, slot='trim'):
-    loop = orient(resample(outline(ctrl), 0.003), True)
-    return surf.wrap(ribbon(offset(loop, inset), w, h, z0=T - 0.0006, closed=True, slot=slot))
+    return plate_rim(surf, outline(ctrl), inset, w, h, T - 0.0007, slot)
 
 
 def _extras(surf, ctrl, T, inset=0.019, every=0.03):
-    loop = orient(resample(outline(ctrl), 0.003), True)
-    return [surf.wrap(ribbon(offset(loop, 0.011), 0.0016, 0.0015, z0=T - 0.0006, closed=True, slot='pale')),
-            studs(surf, offset(loop, inset), every=every, z=T - 0.0005, r=0.0034, h=0.0027)]
+    loop = outline(ctrl)
+    return [plate_rim(surf, loop, 0.011, 0.0016, 0.0015, T - 0.0008, 'pale'),
+            plate_rivets(surf, loop, inset, every, T - 0.0013, r=0.0034)]
 
 
 def _line(surf, pts, T, w=0.0024, h=0.0022, slot='trim', taper=0.25, closed=False):
@@ -36,8 +35,12 @@ def bracer():
     ]
     geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.0045, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T)
     geos += gem_on(surf, d(98), 0.035, T - 0.0005, r=0.0095, h=0.007)
-    geos.append(_line(surf, spline([(d(92), -0.04), (d(104), -0.12), (d(92), -0.2), (d(80), -0.12)], True, 10), T, closed=True, taper=0))
-    geos.append(_line(surf, spiral(d(92), -0.12, 0.022, 0.005, 1.1, start=math.pi / 2, sign=1), T, taper=0.15))
+    ridge = [(d(90), 0.017, 1), (d(115), -0.055), (d(110), -0.16), (d(91), -0.212, 1),
+             (d(73), -0.159), (d(69), -0.067)]
+    geos.append(surf.wrap(slab(outline(ridge), t=0.012, bevel=0.0045, step=0.004, slot='trim').xform(M((0, 0, T - 0.007)))))
+    for side in (-1, 1):
+        geos.append(_line(surf, spline([(d(91), -0.202), (d(91 + side * 8), -0.139),
+                                        (d(91 + side * 12), -0.064), (d(91), -0.013)], False, 10), T + 0.005, w=0.0018))
     geos.append(_line(surf, spiral(d(104), 0.03, 0.02, 0.004, 1.2, start=-math.pi / 2, sign=-1), T, taper=0.15))
     for y in (-0.222, -0.238):
         geos.append(_line(surf, [(d(-40), y), (d(220), y)], T, w=0.0026, taper=0.05, slot='pale'))
@@ -47,7 +50,7 @@ def bracer():
     return geos
 
 
-def _finger(base, lengths, r, curl, side_z, slot='gold'):
+def _finger(base, lengths, r, curl):
     geos = []
     p = np.array(base, float)
     ang = 0.0
@@ -56,10 +59,15 @@ def _finger(base, lengths, r, curl, side_z, slot='gold'):
         dvec = np.array([-math.sin(math.radians(ang)), -math.cos(math.radians(ang)), 0.0])
         q = p + dvec * L
         rr = r * (1 - 0.08 * k)
-        geos.append(tube([p + dvec * rr * 0.3, q], [rr, rr * 0.92], sides=10, ellip=(1.0, 1.15), up=(1, 0, 0), slot=slot))
-        geos.append(ellipsoid(tuple(p), (rr * 1.05, rr * 1.05, rr * 1.15), seg=12, rings=8, slot='trim'))
+        geos.append(tube([p, q], [rr * 0.81, rr * 0.73], sides=16, ellip=(1.0, 1.06), up=(1, 0, 0), slot='dark'))
+        geos.append(ellipsoid(tuple(p), (rr * 1.05, rr * 1.05, rr * 1.08), seg=18, rings=12, slot='trim'))
+        cover = [(0, -L * 0.99, 1), (rr * 0.73, -L * 0.82), (rr * 0.92, -L * 0.36),
+                 (rr * 0.60, -L * 0.15), (-rr * 0.60, -L * 0.15), (-rr * 0.92, -L * 0.36), (-rr * 0.73, -L * 0.82)]
+        arch = Surface(lambda x, y: np.stack([x, y, rr * (0.66 - 0.40 * (x / rr) ** 2)], axis=1))
+        geos.append(arch.wrap(slab(outline(cover), t=rr * 0.52, bevel=rr * 0.22, step=0.0018, slot='gold'))
+                    .xform(aim_matrix(p, q, (1, 0, 0))))
         p = q
-    geos.append(ellipsoid(tuple(p), (r * 0.85, r * 0.85, r * 0.95), seg=10, rings=6, slot=slot))
+    geos.append(ellipsoid(tuple(p), (r * 0.79, r * 0.79, r * 0.84), seg=16, rings=10, slot='gold'))
     return geos
 
 
@@ -75,12 +83,15 @@ def gauntlet():
     T = 0.006
     ctrl = [(d(28), -0.032, 1), (d(152), -0.032, 1), (d(150), -0.1), (d(120), -0.112), (d(90), -0.108), (d(60), -0.114), (d(30), -0.1)]
     geos += [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0022, step=0.004, slot='gold')), _deco(surf, ctrl, T, inset=0.005)]
+    palm = [(d(-65), -0.023), (d(245), -0.023), (d(221), -0.108), (d(172), -0.119),
+            (d(89), -0.117), (d(12), -0.112), (d(-50), -0.104)]
+    geos.append(surf.wrap(slab(outline(palm), t=0.004, bevel=0.0018, step=0.004, slot='dark').xform(M((0, 0, -0.008)))))
     geos += gem_on(surf, d(90), -0.062, T - 0.0005, r=0.0095, h=0.007)
     geos.append(_line(surf, [(d(90), -0.04), (d(90), -0.1)], T, w=0.003))
     for k, z in enumerate([0.027, 0.009, -0.009, -0.027]):
         L = [0.042, 0.03, 0.024] if k in (1, 2) else [0.036, 0.026, 0.02]
-        geos += _finger((0.014, -0.114, z), L, 0.0105 - 0.0008 * abs(k - 1.5), [6, 14, 18], z)
-    thumb = _finger((0.006, 0.0, 0.0), [0.034, 0.028], 0.0115, [0, 18], 0)
+        geos += _finger((0.014, -0.114, z), L, 0.0105 - 0.0008 * abs(k - 1.5), [6, 14, 18])
+    thumb = _finger((0.006, 0.0, 0.0), [0.034, 0.028], 0.0115, [0, 18])
     for g in thumb:
         geos.append(g.xform(M((0.004, -0.045, 0.036), (-28, 0, 8))))
     return geos
@@ -111,7 +122,13 @@ def thigh():
               bend.wrap(ribbon(np.array([[0.0, 0.01], [0.0, 0.085]]), 0.0026, 0.0024, z0=0.0074, taper=0.3, slot='trim'))]:
         geos.append(g.xform(M((0.0, -0.405, 0.082), (-12, 0, 0))))
     for s in (1, -1):
-        geos.append(lathe([(0.0, 0.0), (0.016, 0.0), (0.017, 0.006), (0.01, 0.012), (0.0, 0.013)], seg=20, slot='pale').xform(M((0.056 * s, -0.432, 0.0), (0, 0, -90 * s))))
+        pivot = M((0.048 * s, -0.432, 0.013), (0, 0, -90 * s))
+        geos.append(lathe([(0, 0), (0.024, 0), (0.026, 0.004), (0.026, 0.011), (0.019, 0.015), (0, 0.015)],
+                          seg=32, slot='gold').xform(pivot))
+        geos.append(lathe([(0.024, 0.010), (0.024, 0.016), (0.019, 0.018), (0.016, 0.015)],
+                          seg=32, closed_profile=True, slot='dark').xform(pivot))
+        geos.append(lathe([(0, 0.014), (0.012, 0.014), (0.014, 0.020), (0.01, 0.025), (0, 0.025)],
+                          seg=12, slot='trim').xform(pivot))
     return geos
 
 
@@ -127,10 +144,18 @@ def greave():
         (d(-150), -0.38, 1), (d(-150), -0.06, 1), (d(-120), -0.04), (d(-80), -0.02), (d(-40), -0.01), (d(-14), 0.04),
     ]
     geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0024, step=0.005, slot='gold')), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
-    geos += gem_on(surf, d(0), -0.2, T + 0.0015, r=0.011, h=0.008, rot=45)
-    geos.append(_line(surf, [(d(0), 0.07), (d(0), -0.4)], T, w=0.0032, h=0.003, taper=0.15, slot='pale'))
-    diamond = [(d(0), -0.1), (d(18), -0.2), (d(0), -0.3), (d(-18), -0.2)]
-    geos.append(_line(surf, np.array(diamond), T, w=0.0026, closed=True, taper=0))
+    shin = [(0, 0.060, 1), (0.026, -0.027), (0.039, -0.091), (0.036, -0.20), (0.019, -0.331),
+            (0, -0.419, 1), (-0.019, -0.331), (-0.036, -0.20), (-0.039, -0.091), (-0.026, -0.027)]
+    def keeled(x, y):
+        P = surf.fn(x, y)
+        P[:, 2] += bump(x, y, 0, -0.157, 0.038, 0.23, 0.013, 1.1)
+        return P
+    keel = Surface(keeled)
+    geos.append(keel.wrap(slab(outline(shin), t=0.015, bevel=0.004, step=0.004, slot='trim').xform(M((0, 0, -0.005)))))
+    geos.append(_deco(keel, shin, 0.010, inset=0.007, w=0.0018, h=0.0019, slot='gold'))
+    geos += gem_on(keel, 0, -0.16, 0.0095, r=0.010, h=0.008, rot=45)
+    for y0, y1 in ((-0.141, 0.035), (-0.18, -0.392)):
+        geos.append(_line(keel, [(0, y0), (0, y1)], 0.010, w=0.0032, h=0.003, taper=0.21, slot='pale'))
     for s in (1, -1):
         geos.append(_line(surf, spiral(d(70 * s), -0.13, 0.026, 0.005, 1.2, start=math.pi / 2, sign=s), T, taper=0.15))
         geos.append(_line(surf, spline([(d(10 * s), 0.05), (d(40 * s), 0.0), (d(70 * s), -0.01)], False, 8), T))
@@ -145,10 +170,24 @@ def greave():
     foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.045, 0.13), (0.0, 0.19, 1), (-0.045, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
     sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='dark')).xform(M((0.0, -0.468, 0.0), (90, 0, 0)))
     geos.append(sole)
-    toe = [(0.0, 0.0, 1), (0.04, 0.02), (0.044, 0.07), (0.0, 0.12, 1), (-0.044, 0.07), (-0.04, 0.02)]
-    tsurf = Surface(lambda x, y: np.stack([-x, 0.0 * y + 0.052 * np.sqrt(np.clip(1 - (x / 0.058) ** 2 - ((y - 0.02) / 0.15) ** 2, 0.02, 1)), y], axis=1))
-    geos.append(tsurf.wrap(slab(outline(toe), t=0.007, bevel=0.0026, step=0.004, slot='trim')).xform(M((0.0, -0.468, 0.04))))
-    geos.append(tube([(0.0, -0.416, 0.035), (0.0, -0.418, 0.09), (0.0, -0.432, 0.14), (0.0, -0.45, 0.17)], 0.004, sides=8, slot='pale'))
+    def instep(x, z):
+        height = 0.062 * np.sqrt(np.clip(1 - (x / 0.056) ** 2 - ((z - 0.048) / 0.128) ** 2, 0.008, 1))
+        return np.stack([-x, -0.468 + height, z], axis=1)
+
+    instep_surface = Surface(instep)
+    # Sliding metal sabaton with overlapping steps and an independent toe cap.
+    for i in range(4):
+        z = 0.028 + i * 0.024
+        w = 0.049 - i * 0.003
+        lame = [(-w, z, 1), (0, z - 0.014), (w, z, 1), (w * 0.87, z + 0.021),
+                (0, z + 0.031, 1), (-w * 0.87, z + 0.021)]
+        loop = outline(lame)
+        height = 0.011 - i * 0.0012
+        geos.append(instep_surface.wrap(slab(loop, t=height, bevel=0.0028, step=0.0035, slot='gold')))
+        geos.append(plate_rim(instep_surface, loop, 0.0055, 0.0014, 0.0015, height - 0.0008))
+    cap = [(-0.036, 0.107), (0, 0.121, 1), (0.036, 0.107), (0.027, 0.143),
+           (0.014, 0.160), (0, 0.165, 1), (-0.014, 0.160), (-0.027, 0.143)]
+    geos.append(instep_surface.wrap(slab(outline(cap), t=0.006, bevel=0.0027, step=0.0034, slot='trim')))
     for g in feather(0.07, 0.04, curl=0.1, slot='trim'):
         geos.append(g.xform(M((0.0, -0.44, -0.075), (-60, 0, 0))))
     return geos

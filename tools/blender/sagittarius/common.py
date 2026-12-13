@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import Surface, spline
+from armorkit.kit import Surface, inside, merge, min_dist, offset, orient, resample, ribbon, spline, stud_geo
 
 
 def interp(x, xs, ys):
@@ -81,3 +81,27 @@ def cylinder(radius_fn, rz=1.0, R=None, theta0=0.0):
 
 def outline(ctrl, samples=10):
     return spline(ctrl, True, samples)
+
+
+def plate_rim(surf, contour, inset, width, height, z, slot='trim'):
+    """Break a rim where the plate narrows too far to support its full width."""
+    loop = orient(resample(contour, 0.0018), True)
+    path = offset(loop, inset)
+    keep = inside(path, loop) & (min_dist(path, loop) > max(width + 0.0025, 0.76 * inset))
+    if keep.all():
+        return surf.wrap(ribbon(path, width, height, z0=z, closed=True, slot=slot))
+    start = np.flatnonzero(~keep)[0]
+    order = np.roll(np.arange(len(path)), -start)
+    spans = np.split(order, np.flatnonzero(np.diff(keep[order])) + 1)
+    return merge([
+        surf.wrap(ribbon(path[span], width, height, z0=z, taper=0.24, slot=slot))
+        for span in spans if len(span) > 7 and keep[span[0]]
+    ], slot)
+
+
+def plate_rivets(surf, contour, inset, every, z, r=0.0038, h=None, slot='pale'):
+    loop = orient(resample(contour, 0.0018), True)
+    path = resample(offset(loop, inset), every)
+    path = path[inside(path, loop) & (min_dist(path, loop) > r + 0.003)]
+    base = stud_geo(r, h if h is not None else r * 0.8, seg=12, slot=slot)
+    return merge([base.copy().xform(surf.frame(x, y, z)) for x, y in path], slot)

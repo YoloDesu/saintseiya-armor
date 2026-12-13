@@ -11,10 +11,10 @@ from .kit import Geo, merge
 
 SLOTS = ['gold', 'trim', 'pale', 'dark', 'gem']
 PREVIEW_COLORS = {
-    'gold': ((0.95, 0.62, 0.16, 1), 0.26),
-    'trim': ((1.0, 0.78, 0.3, 1), 0.16),
-    'pale': ((0.98, 0.86, 0.6, 1), 0.22),
-    'dark': ((0.42, 0.27, 0.08, 1), 0.45),
+    'gold': ((0.74, 0.37, 0.070, 1), 0.29),
+    'trim': ((0.95, 0.58, 0.150, 1), 0.20),
+    'pale': ((0.87, 0.65, 0.31, 1), 0.25),
+    'dark': ((0.13, 0.062, 0.018, 1), 0.48),
     'gem': ((0.1, 0.35, 0.95, 1), 0.05),
 }
 
@@ -141,8 +141,9 @@ def _studio():
     bg = world.node_tree.nodes['Background']
     bg.inputs['Color'].default_value = (0.05, 0.07, 0.12, 1)
     bg.inputs['Strength'].default_value = 0.6
-    scn.view_settings.view_transform = 'Standard'
-    scn.view_settings.exposure = 0.6
+    scn.view_settings.view_transform = 'AgX'
+    scn.view_settings.exposure = 0.2
+    scn.eevee.taa_render_samples = 48
     rigs = []
     for (loc, size, energy, col) in [
         ((2.5, -3.0, 3.5), 2.5, 900, (1, 0.95, 0.85)),
@@ -195,21 +196,26 @@ def render_views(objs, out_prefix, views=((30, 12), (0, 5), (90, 5), (180, 10)),
     center = (lo + hi) / 2
     radius = (hi - lo).length / 2
     cam_data = bpy.data.cameras.new('cam')
-    cam_data.lens = 60
+    cam_data.type = 'ORTHO'
     cam = bpy.data.objects.new('cam', cam_data)
     scn.collection.objects.link(cam)
     scn.camera = cam
     scn.render.resolution_x = size
     scn.render.resolution_y = size
     files = []
-    dist = radius / math.tan(math.atan(18 / 60)) * 1.12
     for k, (az, el) in enumerate(views):
         a, e = math.radians(az), math.radians(el)
         # three azimuth 0 = front (+z three = -y blender)
         d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
-        cam.location = center + d * dist
+        cam.location = center + d * (radius * 3 + 1)
         cam.rotation_euler = (center - cam.location).to_track_quat('-Z', 'Y').to_euler()
-        f = f'{out_prefix}-{k}.png'
+        inverse = cam.rotation_euler.to_matrix().transposed()
+        projected = [inverse @ (p - center) for p in pts]
+        x0, x1 = min(p.x for p in projected), max(p.x for p in projected)
+        y0, y1 = min(p.y for p in projected), max(p.y for p in projected)
+        cam.location += cam.rotation_euler.to_matrix() @ Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
+        cam_data.ortho_scale = max(x1 - x0, y1 - y0) * 1.16
+        f = os.path.abspath(f'{out_prefix}-{k}.png')
         scn.render.filepath = f
         bpy.ops.render.render(write_still=True)
         files.append(f)

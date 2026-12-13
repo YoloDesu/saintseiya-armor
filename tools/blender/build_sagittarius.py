@@ -16,8 +16,6 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import numpy as np  # noqa: E402
-
 from armorkit import blend  # noqa: E402
 from armorkit.kit import M  # noqa: E402
 from sagittarius import box, frame, head, limbs, torso, weapons, wings  # noqa: E402
@@ -47,13 +45,19 @@ def wing(name='asa'):
     return root
 
 
+def shoulder():
+    root = blend.make_object('ombreira', wings.shoulder())
+    blend.make_object('ombreira_lames', wings.shoulder_lames(), parent=root)
+    return root
+
+
 PIECES = {
     'elmo': lambda: blend.make_object('elmo', head.helmet()),
     'peitoral': lambda: blend.make_object('peitoral', torso.chest()),
     'dorsal': lambda: blend.make_object('dorsal', torso.back()),
     'cinturao': lambda: blend.make_object('cinturao', torso.belt()),
     'saiote': lambda: blend.make_object('saiote', torso.skirt()),
-    'ombreira': lambda: blend.make_object('ombreira', wings.shoulder()),
+    'ombreira': shoulder,
     'bracelete': lambda: blend.make_object('bracelete', limbs.bracer()),
     'manopla': lambda: blend.make_object('manopla', limbs.gauntlet()),
     'coxal': lambda: blend.make_object('coxal', limbs.thigh()),
@@ -83,9 +87,9 @@ def frame_object():
     return root
 
 
-REQUIRED = ['elmo', 'peitoral', 'dorsal', 'cinturao', 'saiote', 'ombreira', 'bracelete', 'manopla', 'coxal',
+REQUIRED = ['elmo', 'peitoral', 'dorsal', 'cinturao', 'saiote', 'ombreira', 'ombreira_lames', 'bracelete', 'manopla', 'coxal',
             'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
-            'caixa_frente'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
+            'caixa_frente', 'estrutura_busto'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
 
 def verify_glb(path):
@@ -97,13 +101,26 @@ def verify_glb(path):
     magic, _, _ = struct.unpack_from('<III', data, 0)
     assert magic == 0x46546C67, 'not a GLB file'
     length, kind = struct.unpack_from('<II', data, 12)
+    assert kind == 0x4E4F534A, 'GLB must start with a JSON chunk'
     doc = json.loads(data[20:20 + length])
     names = {n.get('name') for n in doc.get('nodes', [])}
     missing = [n for n in REQUIRED if n not in names]
     mats = {m.get('name') for m in doc.get('materials', [])}
     assert not missing, f'missing nodes: {missing}'
-    assert mats <= {'gold', 'trim', 'pale', 'dark', 'gem'}, f'unexpected materials: {mats}'
-    print(f'[verify] {len(names)} nodes, materials {sorted(mats)}: OK', flush=True)
+    assert mats == set(blend.SLOTS), f'unexpected materials: {mats}'
+    nodes = {n['name']: n for n in doc['nodes']}
+    for parent, child_names in {
+        'asa': [n for n in REQUIRED if n.startswith('asa_')],
+        'ombreira': ['ombreira_lames'],
+        'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
+        'estrutura': ['estrutura_busto'],
+    }.items():
+        children = {doc['nodes'][i]['name'] for i in nodes[parent]['children']}
+        assert set(child_names) <= children, f'{parent} lost children: {set(child_names) - children}'
+    primitives = [p for mesh in doc['meshes'] for p in mesh['primitives']]
+    assert all('KHR_draco_mesh_compression' in p['extensions'] for p in primitives), 'uncompressed primitive'
+    triangles = sum(doc['accessors'][p['indices']]['count'] // 3 for p in primitives)
+    print(f'[verify] {len(names)} nodes, {triangles:,} triangles, materials {sorted(mats)}: OK', flush=True)
 
 
 def main():
@@ -111,7 +128,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out')
     ap.add_argument('--lite', help='also export a decimated copy for phones and modest GPUs')
-    ap.add_argument('--ratio', type=float, default=0.4)
+    ap.add_argument('--ratio', type=float, default=0.31)
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
@@ -157,4 +174,5 @@ def main():
                 verify_glb(os.path.abspath(args.lite))
 
 
-main()
+if __name__ == '__main__':
+    main()

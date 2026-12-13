@@ -4,8 +4,8 @@ import math
 
 import numpy as np
 
-from armorkit.kit import FLAT, M, Surface, gem_on, lathe, offset, orient, resample, ribbon, slab, spiral, spline, studs
-from .common import outline
+from armorkit.kit import FLAT, M, Geo, Surface, gem_on, lathe, ribbon, slab, spiral, spline, studs
+from .common import outline, plate_rim, plate_rivets
 
 # ---------------------------------------------------------------- pauldron
 
@@ -21,8 +21,7 @@ def _pad_surface(h0=0.074, R=0.135, up_out=3.6, up_in=1.6, u_out=0.12, u_in=-0.0
 
 
 def _rings(surf, ctrl, T, insets=(0.008, 0.014), w=(0.003, 0.0018), slot='trim'):
-    loop = orient(resample(outline(ctrl), 0.003), True)
-    return [surf.wrap(ribbon(offset(loop, i), ww, ww * 0.85, z0=T - 0.0006, closed=True, slot=slot)) for i, ww in zip(insets, w)]
+    return [plate_rim(surf, outline(ctrl), i, ww, ww * 0.85, T - 0.001, slot) for i, ww in zip(insets, w)]
 
 
 def shoulder():
@@ -35,8 +34,7 @@ def shoulder():
     T = 0.0075
     geos = [surf.wrap(slab(outline(ctrl), t=T, bevel=0.0026, step=0.005, slot='gold'))]
     geos += _rings(surf, ctrl, T)
-    loop = orient(resample(outline(ctrl), 0.003), True)
-    geos.append(studs(surf, offset(loop, 0.022), every=0.03, z=T - 0.0005))
+    geos.append(plate_rivets(surf, outline(ctrl), 0.022, 0.038, T - 0.0015, r=0.0032))
     # raised top layer: a second, smaller plate following the same curve
     top = [(-0.07, 0.0, 1), (-0.03, 0.05), (0.06, 0.07), (0.14, 0.05), (0.2, 0.012, 1), (0.14, -0.04), (0.05, -0.07), (-0.04, -0.05)]
     up = _pad_surface(lift=T - 0.001)
@@ -45,17 +43,25 @@ def shoulder():
     for (cx, cy, r0, turns, sgn, st) in [(0.12, 0.0, 0.034, 1.5, 1, math.pi), (0.0, 0.026, 0.022, 1.2, -1, 0.0), (0.0, -0.026, 0.02, 1.1, 1, 0.0)]:
         geos.append(up.wrap(ribbon(spiral(cx, cy, r0, 0.006, turns, start=st, sign=sgn, n=80), 0.0028, 0.0026, z0=0.0055, taper=0.12, slot='pale')))
     geos += gem_on(up, 0.045, 0.0, 0.0055, r=0.011, h=0.008)
-    # layered deltoid plates hanging over the upper arm (arm axis tilted 20 degrees outward)
-    arm = Surface(lambda x, y: np.stack([0.072 * np.sin(x / 0.072), y, 0.072 * 0.95 * np.cos(x / 0.072)], axis=1))
-    for k in range(3):
-        top_y = 0.012 - k * 0.028
-        w = 0.07 - k * 0.006
-        lame = [(-w, top_y, 1), (w, top_y, 1), (w * 0.92, top_y - 0.05), (0.0, top_y - 0.062), (-w * 0.92, top_y - 0.05)]
-        place = M((0.02 + k * 0.006, 0.0, 0.0), (0, 0, 20))
-        geos.append(arm.wrap(slab(outline(lame), t=0.005, bevel=0.0018, step=0.0045, slot='trim' if k == 1 else 'gold').xform(M((0.08, 0, 0)))).xform(place))
-        rib = ribbon(np.array([[0.08 - w * 0.8, top_y - 0.008], [0.08 + w * 0.8, top_y - 0.008]]), 0.0022, 0.0018, z0=0.0045, taper=0.2, slot='pale')
-        geos.append(arm.wrap(rib).xform(place))
-        geos.append(studs(arm, np.array([[0.08 - w * 0.7, top_y - 0.03], [0.08, top_y - 0.04], [0.08 + w * 0.7, top_y - 0.03]]), every=w * 0.7, z=0.0045, closed=False, r=0.003, h=0.0024).xform(place))
+    return geos
+
+
+def shoulder_lames():
+    # Scalloped upper-arm lames descend from the underside of the pauldron.
+    geos = []
+    for k in range(4):
+        top_y = 0.023 - k * 0.046
+        r = 0.083 - k * 0.0068
+        arm = Surface(lambda x, y: np.stack([r * np.cos(x / r), y, -0.9 * r * np.sin(x / r)], axis=1))
+        w = 0.116 - k * 0.011
+        lame = [(-w, top_y + 0.006, 1), (0.0, top_y + 0.014), (w, top_y + 0.006, 1),
+                (0.91 * w, top_y - 0.035), (0.46 * w, top_y - 0.047), (0.0, top_y - 0.064, 1),
+                (-0.46 * w, top_y - 0.047), (-0.91 * w, top_y - 0.035)]
+        loop = outline(lame)
+        place = M((0.034, 0.0, 0.0), (0, 0, 18))
+        geos.append(arm.wrap(slab(loop, t=0.007, bevel=0.0025, step=0.0045, slot='gold')).xform(place))
+        geos.append(plate_rim(arm, loop, 0.006, 0.0017, 0.0019, 0.006, 'trim').xform(place))
+        geos.append(plate_rivets(arm, loop, 0.016, 0.052, 0.0054, r=0.0028).xform(place))
     return geos
 
 
@@ -65,40 +71,39 @@ FEATHERS = 10
 SECONDARIES = 7
 
 
-def feather_outline(L, w, curl=0.12, kink=0.05):
-    """Long flame-shaped feather along +y from the root, S-curved, with a hooked tip."""
-    s = np.linspace(0, 1, 70)
-    cx = kink * L * np.sin(math.pi * s) * (1 - s) - curl * L * s ** 3
-    hw = w * (0.38 + 0.9 * s * (1 - s) ** 0.55 * 1.6) * (1 - s ** 6) * 0.6
-    hw[-1] = 0.0
-    right = np.stack([cx + hw, s * L], axis=1)
-    left = np.stack([cx - hw * 0.8, s * L], axis=1)[::-1]
-    left_root = np.array([[cx[0] - hw[0] * 0.8, -0.004]])
-    pts = np.vstack([right, left[:-1], left_root])
-    return pts, np.stack([cx, s * L], axis=1), hw
-
-
 def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True):
-    pts, center, hw = feather_outline(L, w, curl)
-    bend = Surface(lambda x, y: np.stack([x, y, -1.6 * x * x - 0.06 * y * y], axis=1))
-    T = 0.0075
-    geos = [bend.wrap(slab(pts, t=T, bevel=0.0028, step=0.009, slot=slot))]
-    if rib:
-        c = center[3:-6]
-        geos.append(bend.wrap(ribbon(c, 0.0034, 0.003, z0=T - 0.0007, taper=0.2, step=0.007, slot='trim')))
-        loop = orient(resample(pts, 0.006), True)
-        geos.append(bend.wrap(ribbon(offset(loop, 0.0055), 0.0018, 0.0016, z0=T - 0.0006, closed=True, step=0.007, seg=3, slot='trim')))
-    if barbs and L > 0.15:
-        n = len(center)
-        count = max(3, int(L / 0.075))
-        for k in range(count):
-            i = int(n * (0.12 + 0.72 * k / count))
-            j = min(n - 2, i + max(2, int(n * 0.06)))
-            for side, f in ((1, 1.0), (-1, 0.8)):
-                a = center[i] + np.array([side * hw[i] * 0.12, 0.0])
-                b = center[j] + np.array([side * hw[j] * f * 0.72, 0.0])
-                geos.append(bend.wrap(ribbon(np.array([a, (a + b) / 2 + np.array([0, 0.004]), b]), 0.0016, 0.0016, z0=T - 0.0006, taper=0.35, step=0.005, seg=3, slot='trim')))
-    return geos
+    """Loft a solid feather with a high spine, cut edges and swept fluting on both faces."""
+    stations = max(42, int(L / 0.0044))
+    section = 48
+    s = np.linspace(0, 1, stations, endpoint=False)[:, None]
+    a = np.linspace(0, math.tau, section, endpoint=False)[None, :]
+    u = np.broadcast_to(np.cos(a), (stations, section))
+    edge = np.abs(u)
+    progress = np.minimum(1.0, 12 * s) * (1 - s ** 4)
+    camber = 0.05 * L * np.sin(math.pi * s) * (1 - s) - curl * L * s ** 3
+    hw = w * (0.26 + 1.10 * s * (1 - s) ** 0.58) * (1 - s ** 5) * 0.85
+    spine = np.exp(-np.square(u / 0.19)) if rib else 0.0
+    # Relief comes from the cross-section itself: the chevrons curve toward the tips.
+    phase = s * max(4, round(L / 0.033)) - 1.22 * edge ** 1.45 + 0.19 * u
+    channels = (0.5 + 0.5 * np.cos(math.tau * phase)) ** 3
+    flutes = channels * edge ** 0.62 * (1 - edge ** 8) if barbs else 0.0
+    thickness = min(0.012, w * 0.17)
+    height = thickness * (0.38 + progress * (0.28 + 0.62 * spine - 0.28 * flutes))
+    bevel = 1 + 0.17 * np.exp(-np.square((edge - 0.94) / 0.06))
+    x = camber + hw * u * np.where(u < 0, 0.8, 1.0)
+    y = L * s + progress * min(0.008, L * 0.04) * edge ** 2
+    z = 0.004 - 0.083 * y * y - 1.25 * x * x + height * np.sin(a) * bevel * (1 - s ** 8)
+    vertices = np.stack([x, y, z], axis=-1).reshape(-1, 3).tolist()
+    vertices.append((-curl * L, L, 0.004 - 0.083 * L ** 2 - 1.25 * (curl * L) ** 2))
+    faces = [tuple(reversed(range(section)))]
+    for i in range(stations - 1):
+        for j in range(section):
+            k = (j + 1) % section
+            faces.append((i * section + j, i * section + k, (i + 1) * section + k, (i + 1) * section + j))
+    last = (stations - 1) * section
+    for j in range(section):
+        faces.append((last + j, last + (j + 1) % section, len(vertices) - 1))
+    return [Geo(vertices, faces, slot)]
 
 
 def primary(i):
@@ -127,13 +132,25 @@ def wing_arm():
     bend = Surface(lambda x, y: np.stack([x, y, -0.12 * x * x], axis=1))
     T = 0.016
     geos = [bend.wrap(slab(outline(arm_ctrl), t=T, bevel=0.004, step=0.006, slot='trim'))]
-    loop = orient(resample(outline(arm_ctrl), 0.004), True)
-    geos.append(bend.wrap(ribbon(offset(loop, 0.008), 0.0028, 0.0026, z0=T - 0.0008, closed=True, slot='pale')))
-    geos.append(bend.wrap(ribbon(offset(loop, 0.016), 0.0018, 0.0016, z0=T - 0.0008, closed=True, slot='pale')))
+    geos += _rings(bend, arm_ctrl, T, slot='pale')
     geos.append(bend.wrap(ribbon(spiral(0.08, 0.005, 0.032, 0.006, 1.3, start=math.pi, sign=1), 0.003, 0.003, z0=T - 0.0008, taper=0.12, slot='pale')))
     geos.append(bend.wrap(ribbon(spline([(0.13, 0.0), (0.3, 0.01), (0.47, 0.02)], False, 10), 0.003, 0.0026, z0=T - 0.0008, slot='pale')))
     geos.append(studs(bend, spline([(0.16, 0.03), (0.32, 0.038), (0.48, 0.03)], False, 8), every=0.04, z=T - 0.0006, closed=False))
     geos += gem_on(bend, 0.3, 0.008, T - 0.0006, r=0.012, h=0.008)
+    # Underside of the hinge beam, visible as the feathers fan out in Object mode.
+    underside = Surface(lambda x, y: np.stack([x, -y, -0.12 * x * x + 0.001], axis=1))
+    shield = [(0.025, 0, 1), (0.104, -0.039), (0.277, -0.041), (0.415, -0.023), (0.528, -0.017, 1),
+              (0.435, 0.012), (0.319, 0.020), (0.126, 0.021)]
+    geos.append(underside.wrap(slab(outline(shield), t=0.007, bevel=0.0026, step=0.005, slot='gold')))
+    geos.append(plate_rim(underside, outline(shield), 0.006, 0.0019, 0.002, 0.0062, 'pale'))
+    for i in range(6):
+        x = 0.105 + i * 0.062
+        vane = spline([(x - 0.035, -0.019), (x, -0.015), (x + 0.024, 0.002), (x + 0.046, 0.007)], False, 7)
+        geos.append(underside.wrap(ribbon(vane, 0.0021, 0.0022, z0=0.0063, taper=0.36)))
+    for i in range(FEATHERS):
+        x = 0.05 + 0.048 * i
+        geos.append(lathe([(0, 0), (0.016, 0), (0.016, 0.004), (0.011, 0.007), (0, 0.007)],
+                          seg=24, slot='gold').xform(M((x, -0.021, -0.12 * x * x + 0.001), (-90, 0, 0))))
     # coverts: two rows of short feathers hanging from the arm, fixed to it
     for row, (n, base, span, Lmin, Lmax, zoff) in enumerate([(7, 0.04, 0.5, 0.17, 0.33, -0.012), (6, 0.08, 0.42, 0.1, 0.18, 0.004)]):
         for k in range(n):
