@@ -1,0 +1,128 @@
+/* ---------- centre: viewer controls, pins, forms, steps ---------- */
+.armor-stage > *:not(#gl) { position: absolute; z-index: 3; }
+
+.loading {
+  left: 425px; top: 330px; width: 930px; height: 300px; display: grid; place-items: center; align-content: center; gap: 18px;
+  font-size: 11.5px; letter-spacing: 0.3em; color: var(--ink-2); text-align: center;
+}
+.loading p { max-width: 420px; line-height: 1.6; letter-spacing: 0.04em; font-size: 13px; }
+.loading button { padding: 10px 18px; border: 1px solid var(--gold); color: var(--gold-bright); font-size: 11px; letter-spacing: 0.2em; }
+.load-mark { width: 36px; height: 36px; border: 1px solid var(--gold); transform: rotate(45deg); animation: pulse 1.4s ease-in-out infinite; box-shadow: 0 0 22px rgba(232, 184, 74, 0.5); }
+@keyframes pulse { 50% { transform: rotate(225deg) scale(0.7); opacity: 0.5; } }
+
+.cosmo-btn {
+  left: 471px; top: 222px; height: 38px; padding: 0 16px; display: flex; align-items: center; gap: 10px;
+  border: 1px solid rgba(232, 184, 74, 0.45); background: rgba(12, 20, 34, 0.7);
+  font-size: 11px; font-weight: 600; letter-spacing: 0.26em; color: var(--gold-bright);
+  box-shadow: 0 0 0 rgba(232, 184, 74, 0);
+  transition: box-shadow 0.3s, background 0.3s;
+}
+.cosmo-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.cosmo-btn:hover { background: rgba(232, 184, 74, 0.12); box-shadow: 0 0 24px rgba(232, 184, 74, 0.35); }
+
+.view-tools { left: 1079px; top: 290px; display: flex; gap: 8px; }
+.view-tools button {
+  width: 44px; height: 44px; display: grid; place-items: center;
+  border: 1px solid var(--line-2); background: rgba(10, 18, 31, 0.72);
+}
+.view-tools svg { width: 20px; height: 20px; fill: none; stroke: var(--ink-2); stroke-width: 1.5; }
+.view-tools button:hover { border-color: var(--gold); }
+.view-tools button:hover svg { stroke: var(--gold-bright); }
+.view-tools button[aria-pressed='true'] { border-color: var(--gold); background: rgba(232, 184, 74, 0.14); }
+.view-tools button[aria-pressed='true'] svg { stroke: var(--gold-bright); }
+.view-tools [data-tip]:hover::after { top: auto; bottom: calc(100% + 8px); }
+
+/* pins follow the pieces; positioned each frame from the 3D scene */
+.pins { left: 0; top: 0; width: 0; height: 0; z-index: 4; }
+.pin {
+  position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; opacity: 0; pointer-events: none;
+  border: 1.5px solid var(--gold-bright); background: rgba(8, 14, 25, 0.55);
+  transition: opacity 0.25s;
+}
+.pin i { width: 6px; height: 6px; border-radius: 50%; background: var(--gold-bright); box-shadow: 0 0 10px var(--gold); }
+.pins.on .pin { opacity: 1; pointer-events: auto; }
+.pin.sel { opacity: 1; border-color: var(--cosmo); }
+.pin.sel i { background: var(--cosmo); box-shadow: 0 0 10px var(--cosmo); }
+.pin.hidden { opacity: 0 !important; pointer-events: none !important; }
+.pin:hover { border-color: var(--ink); }
+.pin::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 1px solid rgba(255, 216, 115, 0.35); animation: ring 2.2s ease-out infinite; }
+@keyframes ring { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+.hotspot-card {
+  z-index: 5; width: 270px; padding: 18px 20px 16px;
+  background: rgba(9, 16, 28, 0.94); border: 1px solid var(--line-2); border-top: 2px solid var(--gold);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  transition: left 0.12s linear, top 0.12s linear;
+}
+.hotspot-card .hs-sub { font-size: 9.5px; letter-spacing: 0.26em; color: var(--gold); text-transform: uppercase; }
+.hotspot-card h3 { margin-top: 6px; font-size: 17px; font-weight: 700; letter-spacing: 0.04em; }
+.hotspot-card .hs-text { margin-top: 8px; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); user-select: text; }
+.hs-close { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; display: grid; place-items: center; }
+.hs-close svg, .popover-close svg { width: 16px; height: 16px; fill: none; stroke: var(--grey); stroke-width: 1.6; }
+.hs-close:hover svg, .popover-close:hover svg { stroke: var(--ink); }
+.hs-more { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 10px; font-weight: 600; letter-spacing: 0.22em; color: var(--gold-bright); }
+.hs-more svg { width: 12px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+
+/* blueprint dimensions */
+.dims { left: 0; top: 0; width: 0; height: 0; color: var(--cosmo); font: 500 11px/1 var(--val); letter-spacing: 0.08em; }
+.dim-top { position: absolute; display: flex; align-items: center; gap: 8px; }
+.dim-top i { flex: 1; height: 1px; background: currentColor; position: relative; }
+.dim-top i:first-child::before, .dim-top i:last-child::after { content: ''; position: absolute; top: -5px; width: 1px; height: 11px; background: currentColor; }
+.dim-top i:first-child::before { left: 0; }
+.dim-top i:last-child::after { right: 0; }
+.dim-side { position: absolute; width: 1px; background: currentColor; }
+.dim-side::before, .dim-side::after { content: ''; position: absolute; left: -5px; width: 11px; height: 1px; background: currentColor; }
+.dim-side::before { top: 0; }
+.dim-side::after { bottom: 0; }
+.dim-side span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); white-space: nowrap; }
+.dims span, .dim-width { padding: 3px 6px; background: rgba(7, 16, 29, 0.85); white-space: nowrap; }
+.dim-width { position: absolute; }
+
+.explode-btn {
+  left: 864px; top: 700px; transform: translateX(-50%); height: 24px; padding: 0 12px; display: flex; align-items: center; gap: 9px;
+  border: 1px solid var(--line-2); background: rgba(10, 18, 31, 0.78);
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.26em; color: var(--ink);
+}
+.explode-btn svg { width: 12px; height: 12px; fill: none; stroke: var(--gold); stroke-width: 1.4; }
+.explode-btn:hover { border-color: var(--gold); }
+.explode-btn.on { background: var(--gold); color: #1a1205; border-color: var(--gold); }
+.explode-btn.on svg { stroke: #1a1205; }
+
+.mode-context { text-shadow: 0 1px 10px rgba(5, 8, 15, 0.95), 0 0 2px rgba(5, 8, 15, 0.9); left: 452px; top: 734px; width: 824px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; pointer-events: none; }
+.mode-context strong { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; color: var(--ink); }
+.mode-context .chips { font-size: 9.5px; font-weight: 500; letter-spacing: 0.08em; color: var(--gold); }
+.mode-context span:last-child { font-size: 12px; color: var(--grey); }
+
+.forms { left: 386px; top: 800px; width: 932px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.form-card {
+  position: relative; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 14px; gap: 4px;
+  border: 1px solid var(--line); background: linear-gradient(180deg, rgba(18, 29, 49, 0.85), rgba(10, 17, 30, 0.85));
+  overflow: hidden; transition: border-color 0.2s, background 0.2s;
+}
+.form-card img { mix-blend-mode: lighten; position: absolute; left: 50%; top: 4px; width: 200px; height: 91px; transform: translateX(-50%); object-fit: contain; opacity: 0.8; transition: opacity 0.2s, transform 0.3s; }
+.form-card .form-glyph { position: absolute; top: 18px; left: 0; right: 0; font: 400 34px/1 var(--glyph); color: var(--gold-deep); }
+.form-card b { position: relative; font-size: 11.5px; font-weight: 600; letter-spacing: 0.22em; color: var(--ink); }
+.form-card small { position: relative; font-size: 11px; color: var(--grey); }
+.form-card:hover { border-color: var(--line-2); }
+.form-card:hover img { opacity: 1; transform: translateX(-50%) scale(1.04); }
+.form-card[aria-checked='true'] { border-color: var(--gold); background: linear-gradient(180deg, rgba(232, 184, 74, 0.12), rgba(10, 17, 30, 0.9)); }
+.form-card[aria-checked='true'] img { opacity: 1; }
+.form-card[aria-checked='true']::after { content: ''; position: absolute; right: -1px; bottom: -1px; width: 18px; height: 18px; background: linear-gradient(135deg, transparent 50%, var(--gold) 50%); }
+.forms.flash .form-card { animation: flash 0.9s ease; }
+@keyframes flash { 30% { border-color: var(--gold-bright); box-shadow: 0 0 24px rgba(232, 184, 74, 0.4); } }
+
+.steps { text-shadow: 0 1px 8px rgba(5, 8, 15, 0.95); left: 500px; top: 936px; display: flex; gap: 66px; list-style: none; }
+.steps button { display: flex; align-items: flex-end; gap: 12px; color: var(--grey); }
+.steps b { font: 500 13px/1 var(--val); color: var(--grey); }
+.steps span { font-size: 10.5px; font-weight: 500; letter-spacing: 0.28em; }
+.steps li { position: relative; }
+.steps li + li::before { content: ''; position: absolute; left: -52px; top: 12px; width: 38px; height: 1px; background: var(--line-2); }
+.steps li.on b { font-size: 26px; color: var(--gold); }
+.steps li.on span { color: var(--ink); font-weight: 600; }
+.steps button:hover span { color: var(--gold-bright); }
+
+.hint { left: 1079px; top: 344px; display: flex; gap: 10px; align-items: flex-start; font-size: 9px; letter-spacing: 0.2em; color: var(--grey-2); pointer-events: none; }
+.hint svg { width: 14px; height: 12px; fill: none; stroke: var(--grey-2); stroke-width: 1; margin-top: 1px; }
+.hint > span { display: flex; flex-direction: column; gap: 4px; }
+.touch-hint { display: none; }

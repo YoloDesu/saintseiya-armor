@@ -1,0 +1,22 @@
+/* ---------- right column: the twelve cloths ---------- */
+.selector { position: absolute; left: 1410px; top: 124px; width: 286px; z-index: 3; }
+.selector h2 { padding-bottom: 14px; border-bottom: 1px solid var(--line-2); font-size: 11px; font-weight: 600; letter-spacing: 0.24em; color: var(--ink-2); }
+.selector ul { list-style: none; margin-top: 8px; display: grid; gap: 6px; }
+.ctab {
+  position: relative; width: 100%; height: 56px; display: grid; grid-template-columns: 104px 1fr; align-items: center; text-align: left;
+  background: rgba(14, 23, 39, 0.72); border: 1px solid transparent; border-left: 3px solid transparent;
+  transition: background 0.2s, border-color 0.2s;
+}
+.ctab .thumb { display: grid; place-items: center; height: 100%; overflow: hidden; }
+.ctab .thumb img { width: 104px; height: 50px; object-fit: contain; mix-blend-mode: lighten; }
+.ctab .glyph { font: 400 24px/1 var(--glyph); color: var(--grey-2); }
+.ctab .label { display: flex; flex-direction: column; gap: 4px; }
+.ctab b { font-size: 11px; font-weight: 600; letter-spacing: 0.2em; color: var(--ink-2); }
+.ctab small { font-size: 9.5px; color: var(--grey); letter-spacing: 0.02em; }
+.ctab .tag { position: absolute; right: 10px; top: 8px; font-size: 7.5px; font-weight: 600; letter-spacing: 0.2em; color: var(--grey-2); }
+.ctab:hover { background: rgba(22, 36, 60, 0.9); }
+.ctab.locked b { color: var(--grey); }
+.ctab.locked:hover .glyph { color: var(--gold-deep); }
+.ctab.on { background: linear-gradient(90deg, rgba(232, 184, 74, 0.16), rgba(22, 36, 60, 0.9) 60%); border-left-color: var(--gold); }
+.ctab.on b { color: var(--ink); }
+.ctab.on .glyph { color: var(--gold); }
