@@ -114,6 +114,7 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene): 
   Object.assign(key.shadow.camera, { left: -2.6, right: 2.6, top: 3.2, bottom: -1.2, near: 0.5, far: 14 });
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
+  key.shadow.radius = 2.2; // wider PCF kernel: soft-edged shadows between the plates
   const rim = new THREE.DirectionalLight('#aecbff', 1.05);
   rim.position.set(-3.2, 2.6, -4);
   const rim2 = new THREE.DirectionalLight('#ffd28a', 0.7);
