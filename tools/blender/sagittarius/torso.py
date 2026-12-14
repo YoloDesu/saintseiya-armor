@@ -239,6 +239,30 @@ def back_sockets():
     return geos
 
 
+def _waist_band(surf):
+    """Sweep a 7 mm section with four 2.5 mm rounds. Join the last row to the
+    first at the back, without end caps or a double layer of sheet metal."""
+    profile = []
+    for z, y, start in [(4.5, -31.5, -90), (4.5, 31.5, 0), (2.5, 31.5, 90), (2.5, -31.5, 180)]:
+        for a in np.radians(np.linspace(start, start + 90, kit.dense(7, 4))):
+            profile.append((y + 2.5 * np.sin(a), z + 2.5 * np.cos(a)))
+        if start == -90:
+            profile.extend((v, 7) for v in np.linspace(-30, 30, kit.dense(21, 7)))
+        if start == 90:
+            profile.extend((v, 0) for v in np.linspace(30, -30, kit.dense(11, 5)))
+    n, m = kit.dense(352, 112), len(profile)
+    x = np.arange(n) * (2 * math.pi * 0.16 / n)
+    vertices = [(u, y / 1000, z / 1000) for u in x for y, z in profile]
+    faces, slots = [], []
+    for i in range(n):
+        a, b = i * m, (i + 1) % n * m
+        for j in range(m):
+            k = (j + 1) % m
+            faces.append((a + j, b + j, b + k, a + k))
+            slots.append('inner' if max(profile[j][1], profile[k][1]) < 1e-6 else 'gold')
+    return surf.wrap(kit.Geo(vertices, faces, fslot=slots))
+
+
 def belt():
     """Cinturão: waist band with square studs and the plain hexagonal buckle."""
     geos = []
@@ -251,21 +275,35 @@ def belt():
     rs = ring_surface(lambda y: 0.163 + 0.0 * y)
     # wraps the full waist (2*pi*0.16 = 1.005) with the ends overlapping slightly at the back
     band = [(-0.507, -0.034, 1), (0.507, -0.034, 1), (0.507, 0.034, 1), (-0.507, 0.034, 1)]
-    geos.append(rs.wrap(slab(outline(band, 2), t=0.007, bevel=0.0025, step=0.006, slot='gold', inner='inner')))
+    fine = kit.PREMIUM
+    geos.append(_waist_band(rs) if fine else
+                rs.wrap(slab(outline(band, 2), t=0.007, bevel=0.0025, step=0.006, slot='gold', inner='inner')))
     for y in (-0.024, 0.024):
-        geos.append(rs.wrap(ribbon(np.array([[-0.49, y], [0.49, y]]), 0.0035, 0.003, z0=0.0065, taper=0.02, slot='trim')))
+        # Run around the back and taper towards the buckle shoulders.
+        ends = (0.041, 2 * math.pi * 0.16 - 0.041) if fine else (-0.49, 0.49)
+        geos.append(rs.wrap(ribbon(np.array([[u, y] for u in ends]), 0.0035, 0.003, z0=0.0065,
+                                   taper=0.009 if fine else 0.02, slot='trim')))
     # the figure's buckle: a plain hexagon, flat at top and bottom, with a raised face
     hexa = [(-0.026, -0.047, 1), (0.026, -0.047, 1), (0.051, 0.0, 1), (0.026, 0.047, 1), (-0.026, 0.047, 1), (-0.051, 0.0, 1)]
-    geos.append(rs.wrap(slab(outline(hexa, 2), t=0.016, bevel=0.004, step=0.004, slot='trim')))
+    seat = 0.0035 if fine else 0
+    buckle = slab(outline(hexa, 2), t=0.016 - seat, bevel=0.004, step=0.004, slot='trim')
+    if fine:
+        _underside(buckle).xform(M((0, 0, seat)))
+    geos.append(rs.wrap(buckle))
     inner = [(x * 0.66, y * 0.66) + tuple(r) for (x, y, *r) in hexa]
     geos.append(rs.wrap(slab(outline(inner, 2), t=0.004, bevel=0.0018, step=0.003, slot='trim').xform(M((0, 0, 0.0155)))))
     # square studs along the band
-    for x in (0.105, 0.23, 0.355, 0.47):
+    for x in (0.105, 0.201 if fine else 0.23, 0.355, 0.47):
         for sx in (1, -1):
             sq = [(sx * x - 0.012, -0.012, 1), (sx * x + 0.012, -0.012, 1), (sx * x + 0.012, 0.012, 1), (sx * x - 0.012, 0.012, 1)]
             geos.append(rs.wrap(slab(outline(sq, 2), t=0.0045, bevel=0.0016, step=0.003, slot='trim').xform(M((0, 0, 0.0062)))))
     for s in (1, -1):
-        geos.append(lathe([(0.0, 0.0), (0.018, 0.0), (0.02, 0.006), (0.012, 0.014), (0.0, 0.016)], seg=20, slot='pale').xform(M((0.163 * s * 0.98, 0, 0.0), (0, 0, -90 * s))))
+        if fine:
+            profile = [(0, 0), (0.018, 0), (0.019, 0.003), (0.018, 0.005),
+                       (0.014, 0.008), (0.009, 0.0095), (0, 0.010)]
+            geos.append(lathe(profile, seg=kit.dense(64, 28), slot='pale').xform(M((0.166 * s, 0, 0), (0, 0, -90 * s))))
+        else:
+            geos.append(lathe([(0.0, 0.0), (0.018, 0.0), (0.02, 0.006), (0.012, 0.014), (0.0, 0.016)], seg=20, slot='pale').xform(M((0.163 * s * 0.98, 0, 0.0), (0, 0, -90 * s))))
     return geos
 
 
