@@ -307,6 +307,18 @@ def belt():
     return geos
 
 
+def _apron_scrolls():
+    """Two cast S curves with a separate returning flourish below each eye."""
+    stem = spline([(58, -83), (57, -74), (65, -67), (76, -69), (81, -79),
+                   (78, -93), (61, -119), (48, -140), (49, -157),
+                   (60, -164), (71, -158), (72, -146), (66, -140)], False, 14)
+    tail = spline([(39, -197), (49, -192), (52, -182), (44, -175), (33, -179),
+                   (26, -194), (22, -218), (16, -230), (8, -229), (7, -222),
+                   (13, -220)], False, 14)
+    return [(line * [s * 0.001, 0.001], w) for s in (-1, 1)
+            for line, w in ((stem, 0.0062), (tail, 0.0052))]
+
+
 def skirt():
     """Saiote: big front shield with the mirrored S-scrolls, side tassets and a back flap."""
     def hip_surface(r=0.2, rz=0.72, tilt=0.12):
@@ -320,11 +332,17 @@ def skirt():
     # hangs below the belt, so the hexagonal buckle shows whole as on the figure
     half = [(0.0, -0.32, 1), (0.05, -0.262), (0.096, -0.19), (0.118, -0.1), (0.122, -0.062), (0.112, -0.036, 1), (0.0, -0.036)]
     ctrl = sym(half)
-    geos.append(chased_plate(front, outline(ctrl), 0.013, [], bevel=0.0044, step=0.0025, inner='inner', panel=0.02))
-    geos.append(_border(ctrl, front, inset=0.009, w=0.003, h=0.0026, z=0.013, slot='trim'))
+    fine = kit.PREMIUM
+    scrolls = _apron_scrolls() if fine else []
+    clear = [(line, w + 0.004) for line, w in scrolls]
+    geos.append(chased_plate(front, outline(ctrl), 0.013, [], bevel=0.0044, step=0.0025, inner='inner',
+                             panel=0.02, keepout=clear))
+    geos.append(_border(ctrl, front, inset=0.009, w=0.003, h=0.0026, z=0.013, slot='trim', clear=clear))
+    for line, w in scrolls:
+        geos.append(_relief(line, front, w=w, h=w * 0.94, z=0.013, taper=0.09))
     # the figure's front tasset: two mirrored S-scrolls in relief, hook curling out at the top and
     # an eye rolling in at the bottom, around a small hexagonal medallion with a round boss
-    for s in (1, -1):
+    for s in (() if fine else (1, -1)):
         hook = spiral(0.068 * s, -0.068, 0.016, 0.004, 1.05, start=math.pi if s > 0 else 0.0, sign=-s, n=60)
         stem = spline([(0.052 * s, -0.068), (0.045 * s, -0.098), (0.053 * s, -0.136), (0.074 * s, -0.166)], False, 14)
         geos.append(_relief(np.vstack([hook[::-1], stem[1:]]), front, w=0.0062, h=0.0058, z=0.013, taper=0.08))
@@ -345,12 +363,14 @@ def skirt():
             tasset = outline([(x, y - 0.223 + i * 0.048, 1), (x + s * 0.051, y - 0.16),
                               (x + s * 0.067, y - 0.046), (x + s * 0.051, y + 0.010, 1),
                               (x - s * 0.064, y + 0.003), (x - s * 0.064, y - 0.112)])
+            lift = -i * (0.0145 if fine else 0.004)
             geos.append(chased_plate(side, tasset, 0.012, [], step=0.0028,
-                                     bevel=0.004, lift=i * -0.004, slot='gold', inner='inner', panel=0.015))
-            geos.append(plate_rim(side, tasset, 0.007, 0.002, 0.0022, 0.011 - i * 0.004, 'trim'))
+                                     bevel=0.004, lift=lift, slot='gold', inner='inner', panel=0.015))
+            geos.append(plate_rim(side, tasset, 0.007, 0.002, 0.0022, 0.011 + lift, 'trim'))
             # the figure's side tassets carry the same S-scroll as the front one
-            geos += _s_scroll(side, (x + s * 0.012, y - 0.040), (x - s * 0.004, y - 0.150), 0.013, 0.015,
-                              0.012 - i * 0.004, side=s, w=0.0046, h=0.0045)
+            drop = (0.135 - i * 0.033) if fine else 0.150
+            geos += _s_scroll(side, (x + s * 0.012, y - 0.040), (x - s * 0.004, y - drop), 0.013, 0.015,
+                              0.012 + lift, side=s, w=0.0046, h=0.0045)
     back = hip_surface(0.17, 0.7, 0.12)
     bflap = [(0.0, -0.19, 1), (0.08, -0.15), (0.1, -0.056), (0.09, -0.036, 1), (-0.09, -0.036, 1), (-0.1, -0.056), (-0.08, -0.15)]
     shifted = [(x + 0.5345, y) + tuple(r) for x, y, *r in bflap]
