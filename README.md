@@ -42,7 +42,7 @@ npm run build
 node tools/qa/viewer-shots.mjs tmp/qa
 ```
 
-Abre o build no Edge ou Chrome headless e captura as três formas, os acabamentos, o desenho técnico, o modelo leve, a versão clássica, o peitoral clássico de perto, a troca de versão na página e a interface (19 cenas), com o tempo até o palco ficar pronto e a taxa de quadros girando a câmera. O script falha se a página der erro, se a armadura não aparecer ou se algum quadro tiver "fireflies" (pixels verdes ou vermelhos saturados, a assinatura de NaN no sombreamento espalhado pelo bloom). Sem GPU, use `SHOT_GL=swiftshader`. No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
+Abre o build no Edge ou Chrome headless e captura as três formas, os acabamentos, o desenho técnico, o modelo leve, a versão clássica, o peitoral clássico de perto, a troca de versão na página e a interface (19 cenas), com o tempo até o palco ficar pronto e a taxa de quadros girando a câmera. O script falha se a página der erro, se a armadura não aparecer ou se algum quadro tiver "fireflies" (pixels verdes ou vermelhos saturados, a assinatura de NaN no sombreamento espalhado pelo bloom). Sem GPU, use `SHOT_GL=swiftshader`. `SHOT_ONLY=classica-perto,montada` roda só essas cenas. Uma cena com `focus: '<peça>'` enquadra a peça pelo painel `?debug=1`. Os quadros por segundo variam com a carga da placa de vídeo: compare sempre com uma cena de controle (seção 8.2 do pipeline). No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
 
 ## Modelo detalhado (Blender)
 
@@ -57,6 +57,11 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagitta
 blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral,asa --preview <pasta>
 # rascunho rápido sem o bake do Cycles:
 blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only asa --preview <pasta> --no-bake
+# acabamento de close-up: mede uma peça com e sem kit.premium e renderiza as duas no estúdio e na zebra:
+blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece peitoral --shots <pasta>
+# só a peça certa mudou? triângulos por nó entre o GLB anterior e o novo (falha se outro nó mudou):
+git show HEAD:public/models/sagittarius-classic.glb > tmp/antes.glb
+python tools/qa/glb_diff.py tmp/antes.glb public/models/sagittarius-classic.glb --expect peitoral
 # o pedestal do Santuário (comum a todas as armaduras):
 blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_pedestal.py -- --out public/models/pedestal.glb --lite public/models/pedestal-lite.glb
 ```
@@ -70,6 +75,7 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_pedesta
 - Arco, elmo, couraça e placas das pernas têm entalhes modelados na malha. Os sulcos recebem amostras adicionais ao longo de cada curva. As penas são lâminas polidas com espinha central, chanfro e sulco gravado; o braço da asa tem uma crista em chama e escamas sobrepostas; ombreiras, braçadeiras e coxais têm placas em camadas. Peitoral e ombreiras levam o motivo de asa de Sagitário: penas gravadas em leque saindo de uma voluta.
 - Na forma Objeto, a estrutura do centauro é uma barda oca: lâminas sobrepostas sobre um núcleo escuro, guardas em chama nos flancos, garupeira em cúpula com medalhão, peitoral de cavalo entre as patas dianteiras, cintura segmentada, pernas com lâminas e a placa das costas do arqueiro. A peça `dorsal` vira a sela (os encaixes das asas, nó `dorsal_encaixes`, somem nessa forma) e o cinturão vira a cilha.
 - `sagittarius/box.py` modela a **Caixa de Pandora**, incluindo as colunas caneladas, as dobradiças intercaladas e os medalhões laterais. `sagittarius/relief.py` define a anatomia, as placas e os sulcos do centauro em relevo na porta. A tampa e a porta são nós com origem na dobradiça para a animação no visualizador.
+- **Acabamento de close-up** (`kit.premium`, seção 4.9 do pipeline): um modo do kit, ligado por peça, para close-ups extremos. Ele fecha buracos e arestas não-manifold, corrige z-fighting e encaixes, tira as dobras da superfície que quebravam os reflexos e refaz frisos e volutas sem facetas. Hoje está ligado no peitoral clássico; o roteiro para converter as outras peças está na mesma seção. Para iterar ao vivo no Blender aberto pelo MCP do Blender, use `tools/blender/live.py` (seção 8.1).
 - A versão leve sai do mesmo build, reconstruída com `DETAIL` maior (`--lite-detail`, padrão 2,8) em vez de decimada, e assada de novo. O site escolhe a versão automaticamente (`?lod=full` ou `?lod=lite` força uma delas).
 - O build audita as malhas antes de exportar (nenhuma parte virada do avesso, nenhuma normal nula, que viraria um pontinho colorido no site) e verifica a hierarquia das peças articuladas, os materiais, a compressão Draco e a oclusão assada nas duas versões.
 - Referências visuais da modelagem própria. [Saint Cloth Myth EX Sagitário, Tamashii Nations](https://tamashiiweb.com/item/15298/?wovn=en) · [Cloth Sagitarius, GremorySaiyan](https://sketchfab.com/3d-models/cloth-sagitarius-8028c71014ae4c2498c8adcd2a8f6c93)

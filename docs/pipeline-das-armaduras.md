@@ -2,12 +2,12 @@
 
 Como a armadura de Sagitário chegou ao estado atual e como repetir o processo nas outras onze. Este documento descreve o método, as convenções, os critérios de qualidade e os erros que já custaram tempo. O README cobre a instalação e os comandos; aqui fica o porquê.
 
-Estado de referência (commit `58436e8`):
+Estado de referência (commit `ff1b3c5`):
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | 9,06 milhões de triângulos, 19,1 MB (GLB com Draco, posições em 16 bits, normais em 12) |
-| Modelo leve | 1,41 milhão de triângulos, 5,1 MB (reconstruído com `DETAIL` 2,8) |
+| Modelo completo | EX: 9,06 milhões de triângulos, 19,1 MB. Clássica: 9,62 milhões, 20,2 MB. GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo leve | EX: 1,41 milhão de triângulos, 5,1 MB. Clássica: 1,47 milhão, 5,3 MB. Reconstruído com `DETAIL` 2,8. |
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
@@ -30,6 +30,12 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | `c1b63b9` | Armadura vazia e oclusão | Remoção do manequim e de tudo que parecia corpo; slot `inner`; bake de oclusão no Cycles; correção de normais; GTAO; estúdio de reflexão corrigido; penas refeitas; corpo do cavalo como barda; QA visual. |
 | `fdf87f6` | Densidade | Malha densa no topo das placas, sulcos usinados, linhas de painel, motivo de asa, peitoral de cavalo, traço em tela (`InkPass`), modelo leve por orçamento de triângulos. |
 | `58436e8` | Sombras | Kernel PCF mais largo. |
+| `8f27894` a `496f3ab` | Palco | Tela cheia, céu de galáxias em movimento, pedestal grego de mármore com o zodíaco. |
+| `7211939`, `0edc956` | Auditoria | Painel `?debug=1` e auditoria de renderização de Sagitário, com as correções. |
+| `c5740a5` a `4f4742c` | Fidelidade à figura | Tronco, elmo, membros, costas, ombreiras, gola, asas e pernas aproximados da Myth Cloth EX; pose do totem. |
+| `9652250` | Versões | Clássica e EX em GLBs próprios, seletor Versão no site. |
+| `7e6218b` | Referências | Pasta `referencias/` com um manifesto por armadura. |
+| `ff1b3c5` | Acabamento de close-up | Modo `kit.premium` no peitoral clássico, `qa_closeup.py` e a cena `classica-perto` (seção 4.9). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -44,7 +50,10 @@ tools/blender/
   sagittarius/       específico de Sagitário (peças, superfícies, motivos)
   build_sagittarius.py   monta as peças, assa, exporta completo e leve, verifica o GLB
   build_pedestal.py      o pedestal do Santuário, comum a todas as armaduras (seção 7.1)
+  qa_closeup.py          QA de close-up de uma peça, com e sem kit.premium: medidas e capturas (seção 4.9)
+  live.py                iteração ao vivo no Blender aberto, pelo MCP do Blender (seção 8.1)
 tools/qa/viewer-shots.mjs   QA visual do site
+tools/qa/glb_diff.py        triângulos por nó de dois GLBs: prova que só a peça certa mudou
 src/app/three/       visualizador (cena, materiais, passes, poses)
 src/app/cloths/<signo>/model/  poses, ordem de montagem, adaptador do GLB
 public/models/       GLBs gerados (nunca editar à mão)
@@ -195,7 +204,25 @@ Custo no peitoral clássico: de 443 mil para 603 mil triângulos (+36%), +0,19 M
 - **Script sem erro não é validação.** Três "correções" deste trabalho pioraram a peça e só a zebra mostrou: a primeira amostragem fina expôs as dobras nas espirais, o limite de curvatura medido sobre a polilinha fez "contas" ao longo do tubo, e a borda macia estreita demais dobrou a tampa.
 - **Uma linha reta numa vista em perspectiva, cruzando superfícies em profundidades diferentes, pode ser uma propriedade da superfície base.** Antes de culpar a renderização, varra as normais da superfície em espaço de folha.
 
-Para levar o acabamento a outra peça: ligue `kit.premium` no `PIECES` dela, rode `qa_closeup.py` antes e depois e corrija os encaixes que aparecerem (como as condicionais `fine` em `torso.chest`). A forma tem de continuar a mesma.
+#### Roteiro para converter a próxima peça
+
+Converta uma peça por vez e faça um commit por peça. A forma e o desenho têm de continuar os mesmos; o que muda é a tesselação e os encaixes.
+
+1. **Escolha a peça e a versão.** As peças estão em `PIECES`, no `build_sagittarius.py`. Quase todas são comuns às duas versões (cinto, saiote, braços, arco, costas, estrutura, caixa): ligar o modo sem condição muda as duas. Para mexer só na clássica, use `kit.premium(variant.classic())`, como `chest_plate()`. Se ligar nas duas, reconstrua os dois GLBs.
+2. **Guarde o antes:** `git show HEAD:public/models/sagittarius-classic.glb > tmp/antes.glb` (e o da EX, se ela for mudar). O `tmp/` está fora do git.
+3. **Meça.** Rode `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece <peça> --shots tmp/qa-<peça>`. O script força o modo na peça inteira, mesmo antes de você ligá-lo no build. A linha `padrao` é o estado atual; a linha `premium` mostra o que o modo resolve sozinho (buracos, arestas não-manifold, lascas, facetas, pontas pinçadas) e o que sobra para corrigir na própria peça. Exemplo medido no cinturão: o modo zerou 12 arestas abertas e 88 não-manifold, mas sobraram 9.681 mm² de sobreposição coplanar, um encaixe da peça a investigar como foi o fundo do medalhão.
+4. **Itere** no build de uma peça só (`--only <peça> --preview <pasta> --no-bake`) ou ao vivo no Blender aberto pelo MCP (seção 8.1, cerca de 10 s por reconstrução).
+5. **Ligue o modo no build:** envolva a entrada da peça no `PIECES` em `with kit.premium(...)`, como `chest_plate()`.
+6. **Corrija os encaixes da peça**, sempre sob `fine = kit.PREMIUM`, para a versão sem o modo continuar idêntica. Os casos já resolvidos no peitoral servem de molde:
+   - fundido com o fundo coplanar à face interna de uma casca: comece o fundido dentro da espessura e dê ao fundo exposto o slot `inner` (`_underside`, em `torso.py`);
+   - friso furando uma casca por dentro: afunde mais a placa de baixo (`lift` mais negativo, como o abdome: de -9,5 para -11 mm);
+   - ornamento sobre um friso: `plate_rim(..., clear=[(caminho, folga)])`;
+   - sulco correndo sob um relevo: `chased_plate(..., keepout=[(caminho, folga)])`;
+   - linha reta ou serrilhada nos reflexos: procure vinco na superfície base (`bump` com `p <= 1`, `interp` com nós desiguais) e troque por uma curva sem vinco (`_soft_bump`, em `torso.py`; `interp_c1`, em `common.py`; os dois entram no `armorkit` com a pendência 1 da seção 11). Confirme varrendo as normais da superfície em espaço de folha, como na lição acima.
+7. **Valide** (seção 8, passo 2): arestas abertas e não-manifold em zero, pares de interseção lidos um a um, sobreposição coplanar restante só por dentro, e as capturas lado a lado em `tmp/qa-<peça>` vistas por você, na zebra e no estúdio.
+8. **Build completo** da versão (ou das duas) e `python tools/qa/glb_diff.py tmp/antes.glb public/models/sagittarius-classic.glb --expect <nó>`: o script falha se outro nó mudou.
+9. **Site:** acrescente em `tools/qa/viewer-shots.mjs` uma cena com `focus: '<peça>'` (como `classica-perto`) e rode o QA inteiro. Para comparar antes e depois no próprio site, siga o passo 5 da seção 8.
+10. **Feche:** testes unitários, a linha da peça na tabela de defeitos acima (antes → depois), a seção 9 (orçamento) e as armadilhas novas na seção 10. Depois faça o commit.
 
 ## 5. Materiais e acabamentos
 
@@ -247,15 +274,60 @@ Toda iteração passa por estas etapas, nesta ordem:
 1. **Prévias por peça** no Blender, já com o bake:
    `blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral --preview <pasta> --views 20:8,150:10 --size 800`
 2. **Auditoria de malha** no build (`blend.audit`): nenhuma parte do avesso (volume assinado negativo) e nenhuma normal nula. O build falha se houver. Nas peças com o acabamento de close-up (seção 4.9), rode também `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece <peça> --shots <pasta>`: arestas abertas e não-manifold têm de ficar em zero. A lista de interseções inclui os relevos afundados de propósito nas placas, então leia os pares: defeito é um friso atravessando uma casca, um ornamento fundido num friso. A sobreposição coplanar que restar precisa estar escondida dentro dos fundidos (no peitoral clássico, 37 mm² entre o peitoral e a couraça). As capturas da zebra lado a lado não podem mostrar dobras.
-3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas, nas duas versões.
+3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas, nas duas versões. Depois, `python tools/qa/glb_diff.py tmp/antes.glb public/models/<glb> --expect <nós>` confirma que só os nós esperados mudaram (o antes sai de `git show HEAD:public/models/<glb>`).
 4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
 5. **QA visual do site**: `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 19 cenas (formas, acabamentos, desenho técnico, versão leve, versão clássica e o peitoral clássico de perto). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
+   - `SHOT_ONLY=classica-perto,montada node tools/qa/viewer-shots.mjs <pasta>` roda só essas cenas.
+   - Uma cena com `focus: '<peça>'` abre o site com `?debug=1` e enquadra a peça pelo "focar componente…" do painel, que some da captura com o resto da interface. As setas e o zoom só giram em volta do alvo fixo na cintura, então não servem para enquadrar o peito.
+   - **Antes e depois no próprio site, sem rebuild:** depois do `npm run build`, copie o GLB antigo para `dist/saintseiya-armor/browser/models/`, rode as cenas com `SHOT_ONLY` numa pasta, copie de volta o GLB novo e rode de novo noutra pasta. Confira com `cmp` que o `dist` voltou ao GLB novo.
 6. **Testes unitários**: `npm test -- --watch=false`.
 7. **Comparação lado a lado** com as capturas da iteração anterior, sempre no mesmo ângulo.
 
 **Diagnóstico de artefatos.** Quando algo parecer errado no site, abra `/?debug=1` antes de mexer na malha: o painel liga e desliga cada fonte de sombra, troca os materiais por cinza fosco, normais ou desvio de normais, mostra wireframe, ajusta `bias`, `normalBias`, resolução do mapa de sombra, MSAA, resolução interna e plano near, oculta cada peça e inspeciona o triângulo sob o cursor (Alt + clique). Um artefato que some no cinza fosco é de renderização; um que continua no cinza ou aparece em magenta visto de fora é de geometria. `tools/qa/render-audit.mjs` repete as mesmas variantes por script e `tools/qa/glb_geometry_audit.py` mede o GLB sem alterá-lo. O método e os achados de Sagitário estão em `docs/auditoria-renderizacao-sagitario.md`.
 
 Os passos 4 e 7 ainda usam scripts fora do repositório (`tmp/poses.ts`, que exporta as poses do TypeScript para JSON via esbuild, e um script de montagem derivado de `tmp/assembly.py`). Versioná-los está na seção 11.
+
+### 8.1 Iteração ao vivo pelo MCP do Blender
+
+Com o MCP do Blender, uma IA roda Python no Blender que o usuário tem aberto (ferramenta `execute_blender_code`) e vê o resultado com `look`. Reconstruir uma peça leva cerca de 10 s, contra uns 5 min do build completo. É o caminho para iterar, mas o GLB final sai sempre do build em linha de comando (seção 3).
+
+**O Blender aberto é do usuário.** Regras:
+1. **Nunca** chame `blend.reset()` nem o `main()` do `build_sagittarius.py` nele. O `reset()` recarrega as configurações de fábrica e joga fora o arquivo inteiro do usuário.
+2. Construa numa cena própria, nunca nas cenas dele. `live.scene()` cria uma cena marcada e recusa uma cena existente com objetos e sem a marca.
+3. Os materiais `gold`, `trim`… do arquivo podem ser do usuário: `live.build()` aponta as peças para cópias privadas (`live_gold`…). Não altere os originais.
+4. Não salve o arquivo nem apague objetos dele. Os nomes num arquivo do Blender são globais: se ele já tem um `peitoral`, o seu vira `peitoral.001`.
+5. Antes de qualquer alteração, só leia: `get_scene_info` e `look` não mudam nada (o `look` restaura o que muda para capturar).
+
+Receita (cada chamada de `execute_blender_code` começa com um namespace novo, mas os módulos importados continuam carregados; por isso, `live.reload()` depois de editar o código):
+
+```python
+import sys; sys.path.insert(0, r'C:/dev/saintseiya-armor/tools/blender')
+import live
+live.reload()
+live.scene('wip')
+root = live.build('peitoral', variant='classic', premium=True, into='v1')   # premium=None segue o build
+live.report(root)            # as mesmas medidas do qa_closeup.py, com os pares de interseção
+live.zebra(True)             # cromo num mundo listrado; depois MCP look(shading='rendered')
+live.zebra(False)
+live.clear('v1')
+```
+
+Para comparar versões com a mesma câmera e a mesma luz, construa cada uma numa coleção (`into='v0'`, `into='v1'`), crie câmeras fixas na cena de trabalho e renderize com `bpy.ops.render.render(write_still=True)`, mostrando uma coleção por vez. Com o `look`, use `mode='camera'` e alterne `shading` entre `solid`, `wireframe` e `rendered`. O wireframe é o que mostra dobras e costuras na malha.
+
+**Antes de culpar a malha por uma linha estranha:**
+- esconda luzes e câmeras da cena de trabalho (o contorno delas é desenhado no viewport);
+- teste com `scene.ray_cast` a partir da câmera, cruzando a linha, e compare as normais das faces atingidas;
+- varra as normais da superfície base em espaço de folha.
+
+A costura do peitoral foi achada assim, depois de três hipóteses erradas.
+
+Ao terminar, remova a cena de trabalho (`bpy.data.scenes.remove`) se o usuário não quiser guardá-la. Se a conexão cair ("Not connected to Blender"), continue pela linha de comando (`qa_closeup.py`, build com `--only`).
+
+### 8.2 Medir quadros por segundo
+
+O número do `viewer-shots.mjs` depende do que mais usa a placa de vídeo. Neste trabalho, a mesma cena da EX, sem nenhuma mudança, caiu de 180 para 27 quadros/s em execuções seguidas, com um Blender pesado aberto. A primeira cena de uma execução também sai mais lenta (navegador frio).
+- Para comparar dois GLBs, alterne antigo e novo na mesma sessão e inclua uma cena de controle que não mudou (`montada`, da EX). Compare a razão entre a cena medida e a de controle, não o número absoluto.
+- O valor de referência é o de uma execução completa com a máquina livre.
 
 ## 9. Orçamento
 
@@ -307,6 +379,9 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Padrão pontilhado ou serrilhado visto por dentro da casca | Fundo de um fundido coplanar com a face interna da casca (z-fighting) | Começar o fundido dentro da espessura da casca; fundo exposto em `inner`. |
 | Linha reta ou serrilhada atravessando placa e relevo nos reflexos | Superfície base com vinco (`bump` com `p ≤ 1`, `interp` com nós desiguais) e tampa ou relevo deslocado ao longo da normal mais do que o raio de curvatura | `_soft_bump`, `interp_c1`; conferir varrendo as normais em espaço de folha. |
 | Metal rasgado no olho das volutas; ponta pinçada | Seção do friso mais larga que o raio da espiral; última seção colapsada | `_ribbon_fine` (largura limitada pela curvatura, polo na ponta). |
+| Arquivo do usuário perdido durante iteração ao vivo | `blend.reset()` (ou o `main()` do build) chamado no Blender aberto pelo MCP | Usar só `tools/blender/live.py`, numa cena própria (seção 8.1). |
+| Modo premium "forçado" sem efeito numa peça nova | O builder da peça não chamava `kit.premium` | `qa_closeup.py` e `live.build` envolvem a peça inteira no modo forçado. |
+| Quadros por segundo despencando em todas as cenas | Placa de vídeo ocupada (outro programa, Blender aberto) ou navegador frio | Cena de controle e execuções alternadas (seção 8.2). |
 
 ## 11. Pendências antes da próxima armadura
 

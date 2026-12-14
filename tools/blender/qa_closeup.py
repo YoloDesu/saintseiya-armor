@@ -287,7 +287,10 @@ def main():
     for label, on in (('padrao', False), ('premium', True)):
         blend.reset()
         FORCED['on'] = on
-        root = build.PIECES[args.piece]()
+        # the switch holds for the whole piece, also for one whose builder does not ask for the
+        # finish yet (a piece about to be converted)
+        with kit.premium():
+            root = build.PIECES[args.piece]()
         objs = [root] + list(root.children_recursive)
         report(f'{args.piece} {label}', diagnose(objs))
         if args.shots:

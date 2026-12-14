@@ -161,4 +161,8 @@ start/end HTML-comment markers, without disturbing the rest of the file.
 
 Ao criar, modificar ou otimizar uma armadura, siga `docs/pipeline-das-armaduras.md`: arquitetura Blender → GLB → three.js, regras de armadura vazia, linguagem visual, orçamento e o checklist de testes (auditoria no build, `node tools/qa/viewer-shots.mjs`, testes unitários). Atualize esse documento quando o processo mudar.
 
+**Acabamento de close-up.** O peitoral clássico usa o modo `kit.premium` (seção 4.9 do pipeline, com o roteiro para converter a próxima peça). Valide cada peça convertida com `tools/blender/qa_closeup.py` e confirme com `tools/qa/glb_diff.py` que só ela mudou no GLB. Script sem erro não é validação: olhe as capturas lado a lado, na zebra e no estúdio.
+
+**Blender ao vivo (MCP).** O Blender aberto é do usuário. Trabalhe só por `tools/blender/live.py`, numa cena própria e com materiais privados. Nunca chame ali `blend.reset()` nem o `main()` do build, que apagam o arquivo dele, e nunca salve o arquivo (seção 8.1 do pipeline).
+
 As referências visuais ficam em `referencias/<armadura>/` (uma subpasta por versão quando houver mais de uma). As imagens ficam só na máquina, fora do git; o `README.md` de cada pasta é o manifesto versionado. Antes de modelar, leia o manifesto e compare a peça com as imagens. Ao receber uma imagem de referência nova, salve-a lá com o nome padrão (`referencias/README.md`) e registre-a no manifesto.
