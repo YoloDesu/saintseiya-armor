@@ -186,8 +186,104 @@ def _finger(base, lengths, r, curl):
     return geos
 
 
+def _finger_lames(joints, r, front):
+    """Segmented U-sections. The raised knuckle overlaps the preceding tube,
+    while the return just under the lip conceals the join from the side.
+    The palm and the ends stay open, as on the empty display.
+    """
+    parts = []
+    for j, (p, q) in enumerate(zip(joints, joints[1:])):
+        frame = aim_matrix(p, q, front)
+        length = np.linalg.norm(q-p)
+        tip = j == len(joints)-2
+        a = r * (1 - .065*j)
+        # Local x is arc length. Relief at the joint falls smoothly towards the fingertip.
+        def knuckle(x, y):
+            t = x / a
+            flare = .25*np.exp(-((y+.001)/.005)**2)
+            radius = a*(.80 + .12*y/length)
+            return np.column_stack((radius*np.sin(t), y,
+                                    radius*np.cos(t) + a*flare*(.5+.5*np.cos(t))))
+        shell = Surface(knuckle)
+        if j:
+            # Bridge the two angled shells with a smaller, open saddle. Its ends
+            # rise into the backs of both plates, leaving their rolled edges free.
+            axis = aim_matrix(joints[j-1], q, front)
+            axis[:3, 3] = p
+            def hinge(x, y):
+                arc = x / a
+                crown = a*(.40 - .37*arc**2) - .04*y + 4*y*y
+                return np.column_stack((x, y, crown))
+            link = outline(sym([(0, -.009), (.45*a, -.007), (.53*a, .001),
+                                (.46*a, .008), (0, .009)]))
+            parts.append(chased_plate(Surface(hinge), link, .0029, [], step=.0015,
+                                      bevel=.00085, slot='gold', inner='inner').xform(axis))
+        side = 1.53*a
+        lip = -.98*length if tip else -length+.0022
+        shape = outline(sym([(0, lip-.001), (.77*side, lip), (side*.94, lip+.002),
+                             (side, -.006), (.91*side, .001), (.5*side, .0045), (0, .005)]))
+        parts.append(chased_plate(shell, shape, .002, [], bevel=.00085, step=.00165,
+                                  inner='inner').xform(frame))
+        # A burnished knuckle arch and a fine transverse hem on the distal edge.
+        for y, w, span in [(-.0015 if j else -.012, .00105, 1.18), (lip+.003, .0008, 1.11)]:
+            arch = spline([(-span*a, y-.0012), (0, y), (span*a, y-.0012)], False, 12)
+            parts.append(_line(shell, arch, .00215, w, w*1.3, taper=.13).xform(frame))
+    return parts
+
+
+def _statue_glove():
+    # A narrow bracelet inside the flared end of the bracer. The metal ends at
+    # the dorsal plate, leaving room for the thumb to move across the palm.
+    wrist = [(37, -.7), (39, -1), (40, -4), (40, -12), (43, -16), (45, -19),
+             (45, -23), (44, -26), (41, -28), (37, -28), (36, -25), (35, -4)]
+    parts = [lathe(np.array(wrist)*.001, seg=kit.dense(88, 40), closed_profile=True, slot='gold')]
+    # Flatten the back of the hand towards the knuckles. The previous near-circular
+    # section ended far above the roots of the fingers, leaving them suspended.
+    def back(u, y):
+        t = u/.054
+        x = .042 + .226*(y+.025) - .034*(1-np.cos(t))
+        return np.stack([x, y, -.054*np.sin(t)], axis=1)
+
+    palm = Surface(back)
+    outline_mm = [(-51, -25, 1), (-31, -20), (0, -19), (32, -20), (58, -26, 1),
+                  (65, -56), (58, -86), (41, -100), (14, -108), (-13, -110),
+                  (-40, -106), (-54, -94), (-53, -75), (-44, -53)]
+    contour = outline([(u*.001, v*.001, *k) for u, v, *k in outline_mm])
+    parts += [chased_plate(palm, contour, .0048, [], bevel=.002, step=.0022, inner='inner'),
+              plate_rim(palm, contour, .0046, .0018, .0017, .0042)]
+    # Chamfered knuckle shield, with a swept upper edge and a low central arris.
+    shield = outline(sym([(0, -.097, 1), (.022, -.091), (.036, -.082, 1),
+                          (.032, -.053, 1), (.018, -.049), (0, -.042, 1)]))
+    def crown(u, y):
+        pos = back(u, y)
+        pos[:, 0] += .005*np.exp(-(u/.016)**2)
+        return pos
+    face = Surface(crown)
+    shield_geo = slab(shield, t=.008, step=.00165, bevel=.0025, slot='trim')
+    t = np.clip(shield_geo.V[:, 2:3]/.005, 0, 1)
+    shield_geo.V[:, 2] += .0028
+    shield_geo.V = (1-t)*palm.map(shield_geo.V) + t*face.map(shield_geo.V)
+    parts += [shield_geo, plate_rim(face, shield, .005, .0014, .0013, .0102, 'gold')]
+    # Set each digit on the metacarpal arc. Let the little finger tuck first.
+    for z, y, lengths, curl, r in [
+            (32, -97, (39, 25, 19), (11, 31, 51), 9.8),
+            (11, -101, (42, 28, 21), (12, 35, 58), 10.2),
+            (-10, -98, (40, 26, 20), (14, 40, 63), 9.8),
+            (-30, -91, (34, 22, 17), (17, 46, 69), 8.9)]:
+        x = 42 + .226*(y+25) - 34*(1-math.sqrt(1-(z/54)**2))
+        joints = [np.array([x-9.2, y-2, z])*.001]
+        for length, angle in zip(lengths, np.radians(curl)):
+            joints.append(joints[-1] - length*.001*np.array([math.sin(angle), math.cos(angle), 0]))
+        parts += _finger_lames(joints, r*.001, (1, 0, z/105))
+    thumb = np.array([(15, -42, 34), (8, -72, 54), (-11, -99, 60), (-30, -115, 55)])*.001
+    parts += _finger_lames(thumb, .012, (.63, 0, .78))
+    return parts
+
+
 def gauntlet():
     """Hand: origin at the wrist, fingers toward -y, back of the hand on +x, thumb toward +z."""
+    if kit.PREMIUM and variant.classic():
+        return _statue_glove()
     fine = kit.PREMIUM
     geos = []
     geos.append(lathe([(0.044, -0.034), (0.048, -0.03), (0.049, -0.004), (0.046, 0.0), (0.04, 0.0), (0.04, -0.034)], seg=32, closed_profile=True, slot='trim'))
