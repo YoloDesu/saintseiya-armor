@@ -1,4 +1,4 @@
-"""Peitoral (chest with the hexagonal medallion + abdominal plate), Dorsal (back plate with wing
+"""Peitoral (chest with shield and abdominal plate), Dorsal (back plate with wing
 sockets) and Saiote/Cinturão. Motifs follow the Sagittarius figure: no stars anywhere."""
 import math
 
@@ -368,7 +368,7 @@ def belt():
                 rs.wrap(slab(outline(band, 2), t=0.007, bevel=0.0025, step=0.006, slot='gold', inner='inner')))
     for y in (-0.024, 0.024):
         # Run around the back and taper towards the buckle shoulders.
-        ends = (0.041, 2 * math.pi * 0.16 - 0.041) if fine else (-0.49, 0.49)
+        ends = (0.044, 2 * math.pi * 0.16 - 0.044) if fine else (-0.49, 0.49)
         geos.append(rs.wrap(ribbon(np.array([[u, y] for u in ends]), 0.0035, 0.003, z0=0.0065,
                                    taper=0.009 if fine else 0.02, slot='trim')))
     # the figure's buckle: a plain hexagon, flat at top and bottom, with a raised face
@@ -378,11 +378,24 @@ def belt():
     if fine:
         _underside(buckle).xform(M((0, 0, seat)))
     geos.append(rs.wrap(buckle))
-    inner = [(x * 0.66, y * 0.66) + tuple(r) for (x, y, *r) in hexa]
-    geos.append(rs.wrap(slab(outline(inner, 2), t=0.004, bevel=0.0018, step=0.003, slot='trim').xform(M((0, 0, 0.0155)))))
+    if fine:
+        # The buckle has a flat central table inside a bright bevel and a recessed step.
+        geos.append(_border(hexa, rs, inset=.0058, w=.0016, h=.0016, z=.016, slot='pale'))
+        inner = np.array(hexa)[:, :2] * .779
+        face = slab(inner, t=.007, bevel=.0031, step=.002, slot='gold')
+        geos.append(rs.wrap(face.xform(M((0, 0, .0145)))))
+    else:
+        inner = [(x * 0.66, y * 0.66) + tuple(r) for (x, y, *r) in hexa]
+        geos.append(rs.wrap(slab(outline(inner, 2), t=0.004, bevel=0.0018, step=0.003, slot='trim').xform(M((0, 0, 0.0155)))))
     # square studs along the band
     for x in (0.105, 0.201 if fine else 0.23, 0.355, 0.47):
         for sx in (1, -1):
+            if fine:
+                square = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
+                for width, base, depth, slot in [(.018, .005, .006, 'trim'), (.0145, .009, .007, 'gold')]:
+                    stud = slab(square*width + [sx*x, 0], t=depth, bevel=.002, step=.0026, slot=slot)
+                    geos.append(rs.wrap(stud.xform(M((0, 0, base)))))
+                continue
             sq = [(sx * x - 0.012, -0.012, 1), (sx * x + 0.012, -0.012, 1), (sx * x + 0.012, 0.012, 1), (sx * x - 0.012, 0.012, 1)]
             geos.append(rs.wrap(slab(outline(sq, 2), t=0.0045, bevel=0.0016, step=0.003, slot='trim').xform(M((0, 0, 0.0062)))))
     for s in (1, -1):
