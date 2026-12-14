@@ -131,7 +131,13 @@ def _finger(base, lengths, r, curl):
         geos.append(arch.wrap(slab(outline(cover), t=rr * 0.24, bevel=rr * 0.10, step=0.0016, slot='gold', inner='inner')).xform(F))
         geos.append(plate_rim(arch, outline(cover), rr * 0.22, rr * 0.07, rr * 0.07, rr * 0.22, 'trim').xform(F))
         # knuckle cap: a domed boss over the joint
-        cap = lathe([(0, rr * 0.38), (rr * 0.42, rr * 0.36), (rr * 0.5, rr * 0.18), (rr * 0.46, 0.0)], seg=20, slot='trim')
+        if kit.PREMIUM:
+            # Close only the button, leaving the arch below it hollow.
+            profile = [(0, 0.40), (0.15, 0.395), (0.30, 0.37), (0.40, 0.32),
+                       (0.47, 0.24), (0.50, 0.14), (0.49, 0.05), (0.45, 0), (0, 0)]
+            cap = lathe(np.array(profile) * rr, seg=kit.dense(36, 16), slot='trim')
+        else:
+            cap = lathe([(0, rr * 0.38), (rr * 0.42, rr * 0.36), (rr * 0.5, rr * 0.18), (rr * 0.46, 0.0)], seg=20, slot='trim')
         geos.append(cap.xform(F @ M((0, 0, rr * 0.82), (90, 0, 0))))
         p = q
     return geos
@@ -139,25 +145,30 @@ def _finger(base, lengths, r, curl):
 
 def gauntlet():
     """Hand: origin at the wrist, fingers toward -y, back of the hand on +x, thumb toward +z."""
+    fine = kit.PREMIUM
     geos = []
     geos.append(lathe([(0.044, -0.034), (0.048, -0.03), (0.049, -0.004), (0.046, 0.0), (0.04, 0.0), (0.04, -0.034)], seg=32, closed_profile=True, slot='trim'))
     for y in (-0.008, -0.026):
         geos.append(lathe([(0.049, y - 0.003), (0.053, y), (0.049, y + 0.003), (0.047, y)], seg=32, closed_profile=True, slot='pale'))
     R = 0.042
-    surf = cylinder(lambda y: interp(y, [-0.11, -0.07, -0.03, 0.0], [0.042, 0.047, 0.046, 0.04]), rz=1.2, R=R, theta0=0.0)
+    radius = interp_c1 if fine else interp
+    surf = cylinder(lambda y: radius(y, [-0.12 if fine else -0.11, -0.07, -0.03, 0.0], [0.042, 0.047, 0.046, 0.04]), rz=1.2, R=R, theta0=0.0)
     d = lambda deg: math.radians(deg) * R
     T = 0.006
     ctrl = [(d(28), -0.032, 1), (d(152), -0.032, 1), (d(150), -0.1), (d(120), -0.112), (d(90), -0.108), (d(60), -0.114), (d(30), -0.1)]
-    geos += [chased_plate(surf, outline(ctrl), T, [], bevel=0.0022, step=0.003, inner='inner', panel=0.011), _deco(surf, ctrl, T, inset=0.005)]
-    geos.append(plate_rivets(surf, outline(ctrl), 0.012, 0.03, T - 0.001, r=0.0022))
+    geos += [chased_plate(surf, outline(ctrl), T, [], bevel=0.0022, step=0.003, inner='inner',
+                          panel=None if fine else 0.011), _deco(surf, ctrl, T, inset=0.005)]
+    if not fine:
+        geos.append(plate_rivets(surf, outline(ctrl), 0.012, 0.03, T - 0.001, r=0.0022))
     crest = outline([(d(90), -0.039, 1), (d(115), -0.057), (d(113), -0.082), (d(90), -0.108, 1),
                      (d(68), -0.081), (d(64), -0.058)])
     scroll = spiral(d(90), -0.071, 0.011, 0.0022, 1.28, start=math.pi / 2)
     geos.append(chased_plate(surf, crest, 0.009, [(scroll, 0.0015, 0.0032)], bevel=0.0032,
                              step=0.0015, lift=T - 0.002, slot='trim'))
-    for k, z in enumerate([0.027, 0.009, -0.009, -0.027]):
+    spacing = 0.0096 if fine else 0.009
+    for k, z in enumerate([3 * spacing, spacing, -spacing, -3 * spacing]):
         L = [0.042, 0.03, 0.024] if k in (1, 2) else [0.036, 0.026, 0.02]
-        geos += _finger((0.014, -0.114, z), L, 0.0105 - 0.0008 * abs(k - 1.5), [6, 14, 18])
+        geos += _finger((0.014, -0.114, z), L, (0.009 if fine else 0.0105) - 0.0008 * abs(k - 1.5), [6, 14, 18])
     thumb = _finger((0.006, 0.0, 0.0), [0.034, 0.028], 0.0115, [0, 18])
     for g in thumb:
         geos.append(g.xform(M((0.004, -0.045, 0.036), (-28, 0, 8))))
