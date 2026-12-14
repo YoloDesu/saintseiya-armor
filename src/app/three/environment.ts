@@ -1,38 +1,16 @@
-// The Sanctuary stage: night-sky backdrop, starfield, a Greek marble plinth with gold inlays,
+// The Sanctuary stage: the cosmos behind it (sky.ts), a Greek marble plinth with gold inlays,
 // studio reflections for the metal and the lights.
 import * as THREE from 'three';
+import { createSky, type Sky } from './sky';
 
 export interface Stage {
   pedestal: THREE.Group;
   glow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   stars: THREE.Points;
+  sky: Sky;
   grid: THREE.GridHelper;
   key: THREE.DirectionalLight;
   update(t: number, cosmo: number, blueprint: boolean): void;
-}
-
-function gradientTexture(stops: Array<[number, string]>, w = 1024, h = 600, cx = 0.5, cy = 0.42): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d')!;
-  const rg = g.createRadialGradient(w * cx, h * cy, 0, w * cx, h * cy, Math.hypot(w, h) * 0.62);
-  for (const [o, col] of stops) rg.addColorStop(o, col);
-  g.fillStyle = rg;
-  g.fillRect(0, 0, w, h);
-  const neb = g.createRadialGradient(w * 0.2, h * 0.15, 0, w * 0.2, h * 0.15, w * 0.45);
-  neb.addColorStop(0, 'rgba(70, 90, 170, 0.18)');
-  neb.addColorStop(1, 'rgba(70, 90, 170, 0)');
-  g.fillStyle = neb;
-  g.fillRect(0, 0, w, h);
-  const neb2 = g.createRadialGradient(w * 0.82, h * 0.7, 0, w * 0.82, h * 0.7, w * 0.4);
-  neb2.addColorStop(0, 'rgba(160, 110, 40, 0.10)');
-  neb2.addColorStop(1, 'rgba(160, 110, 40, 0)');
-  g.fillStyle = neb2;
-  g.fillRect(0, 0, w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }
 
 function radialAlpha(): THREE.CanvasTexture {
@@ -89,8 +67,8 @@ function studioScene(): THREE.Scene {
   return env;
 }
 
-export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene): Stage {
-  scene.background = gradientTexture([[0, '#1a2a45'], [0.45, '#0d1729'], [1, '#05080f']]);
+export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, rich: boolean): Stage {
+  scene.background = new THREE.Color('#03050b');
   const pmrem = new THREE.PMREMGenerator(renderer);
   const studio = studioScene();
   // The viewer clips everything below the plinth; that must not cut the lower half of the
@@ -122,28 +100,10 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene): 
   const hemi = new THREE.HemisphereLight('#a8bfff', '#20140a', 0.22);
   scene.add(key, key.target, rim, rim2, hemi);
 
-  // starfield
-  const N = 1600;
-  const pos = new Float32Array(N * 3);
-  const col = new Float32Array(N * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < N; i++) {
-    const u = Math.random() * 2 - 1;
-    const th = Math.random() * Math.PI * 2;
-    const r = 26 + Math.random() * 10;
-    const s = Math.sqrt(1 - u * u);
-    pos.set([r * s * Math.cos(th), Math.abs(u) * r * 0.9 + 1, r * s * Math.sin(th)], i * 3);
-    c.setHSL(0.58 + Math.random() * 0.1, 0.5, 0.55 + Math.random() * 0.4);
-    if (Math.random() < 0.12) c.set('#ffe3a3');
-    const k = 0.35 + Math.random() * 0.65;
-    col.set([c.r * k, c.g * k, c.b * k], i * 3);
-  }
-  const sg = new THREE.BufferGeometry();
-  sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  sg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false }));
-  stars.raycast = () => undefined;
-  scene.add(stars);
+  // the cosmos: procedural sky dome and twinkling star field (see sky.ts)
+  const sky = createSky(rich);
+  scene.add(sky.dome, sky.stars);
+  const stars = sky.stars;
 
   // plinth
   const pedestal = new THREE.Group();
@@ -189,9 +149,10 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene): 
   scene.add(grid);
 
   return {
-    pedestal, glow, stars, grid, key,
+    pedestal, glow, stars, sky, grid, key,
     update(t, cosmo, blueprint) {
-      stars.rotation.y = t * 0.004;
+      sky.update(t, cosmo, renderer.getPixelRatio());
+      sky.dome.visible = !blueprint;
       glow.material.opacity = blueprint ? 0 : 0.05 + cosmo * 0.5 + Math.sin(t * 1.3) * 0.015;
       pedestal.visible = !blueprint;
       grid.visible = blueprint;

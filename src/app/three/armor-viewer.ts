@@ -125,7 +125,7 @@ export class ArmorViewer {
     // nothing exists below the plinth: the box sinks through it like a lift
     this.renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.23)];
 
-    this.stage = createStage(this.renderer, this.scene);
+    this.stage = createStage(this.renderer, this.scene, richDevice());
     this.savedBackground = this.scene.background;
     this.scene.add(this.cosmo.points);
 
@@ -697,7 +697,7 @@ export class ArmorViewer {
     const saved = this.pieces.map((r) => ({ p: r.built.root.position.clone(), q: r.built.root.quaternion.clone(), s: r.built.root.scale.clone(), v: r.built.root.visible }));
     const savedBox = { presence: this.box.presence, open: this.box.open, explode: this.box.explode };
     const savedBg = this.scene.background;
-    const hidden = [this.stage.pedestal, this.stage.glow, this.stage.stars, this.stage.grid, this.cosmo.points];
+    const hidden = [this.stage.pedestal, this.stage.glow, this.stage.stars, this.stage.sky.dome, this.stage.grid, this.cosmo.points];
     const vis = hidden.map((o) => o.visible);
     hidden.forEach((o) => (o.visible = false));
     this.scene.background = new THREE.Color('#03050a');

@@ -90,7 +90,7 @@ export class InkPass extends Pass {
   override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
     // normals and depth of the meshes only: stars, particles and the grid would draw ink too
     this.scene.traverseVisible((o) => {
-      if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) this.hidden.push(o);
+      if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || o.userData['sky']) this.hidden.push(o);
     });
     for (const o of this.hidden) o.visible = false;
     const background = this.scene.background;

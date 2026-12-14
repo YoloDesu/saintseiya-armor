@@ -19,11 +19,6 @@
 #gl:active { cursor: grabbing; }
 #stage[data-ready] #gl { opacity: 1; }
 
-/* the only deco left is the cloth's constellation, drawn faintly behind the stage */
-.deco { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; fill: none; pointer-events: none; }
-.deco .sky line { stroke: rgba(232, 184, 74, 0.13); stroke-width: 0.35; }
-.deco .sky circle { fill: rgba(255, 216, 115, 0.4); stroke: none; }
-#stage[data-blueprint] .deco .sky { opacity: 0; }
 
 /* ---------- header ---------- */
 .brand { position: absolute; left: 35px; top: 24px; z-index: 3; display: flex; gap: 14px; align-items: center; }

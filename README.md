@@ -17,6 +17,7 @@ Também é possível desmontar a armadura (vista explodida), trocar o acabamento
 - Angular 21 (standalone, zoneless e signals), com CSS puro.
 - three.js r187, carregado sob demanda: o bundle inicial tem cerca de 62 kB transferidos.
 - Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 9,8 milhões de triângulos, 18,4 MB) para desktop e versão leve (cerca de 850 mil, 3,4 MB) para celulares e máquinas modestas. Cada vértice leva a oclusão assada no Cycles. O modelo procedural em three.js continua como reserva.
+- Céu: cúpula procedural (`sky.ts`) com nebulosas, a faixa da Via Láctea, galáxias espirais girando devagar e uma poeira de estrelas, sob milhares de estrelas cintilantes (as mais brilhantes em forma de ✦). Tudo deriva lentamente e se acende quando o cosmo é elevado; nos aparelhos modestos o céu é mais leve.
 - Renderização: ouro PBR com a oclusão assada (lavagem escura nos entalhes, interior das cascas apagado) e uma leve variação de polimento no espaço do objeto, estúdio de reflexão com faixas de luz, sombras de contato em tela (GTAO) nos computadores capazes, bloom e tons ACES. O acabamento Anime e o desenho técnico desenham o traço em tela (`InkPass`, Sobel sobre normais e profundidade), com custo independente da contagem de triângulos.
 - Fontes self-hosted: Saira e Barlow Semi Condensed, ambas com licença OFL.
 - Áudio da interface sintetizado com WebAudio, sem arquivos de som.

@@ -1,4 +1,4 @@
-import { Component, DOCUMENT, computed, effect, inject } from '@angular/core';
+import { Component, DOCUMENT, effect, inject } from '@angular/core';
 import { I18n } from './core/i18n/i18n';
 import { ClothContext } from './core/state/cloth-context';
 import { readConfig, writeConfig } from './core/state/url-state';
@@ -26,18 +26,6 @@ const PORTRAIT = { w: 760, h: 1500 };
   host: { '(window:resize)': 'fit()' },
   template: `
     <div id="stage" [attr.data-layout]="state.layout()" [attr.data-ready]="state.ready() ? '' : null" [attr.data-blueprint]="state.blueprint() ? '' : null">
-      <svg class="deco" [attr.viewBox]="viewBox()" aria-hidden="true">
-        @if (sky(); as s) {
-          <g class="sky" [attr.transform]="skyTransform">
-            @for (l of s.lines; track $index) {
-              <line [attr.x1]="s.stars[l[0]][0] * 100" [attr.y1]="s.stars[l[0]][1] * 100" [attr.x2]="s.stars[l[1]][0] * 100" [attr.y2]="s.stars[l[1]][1] * 100" />
-            }
-            @for (st of s.stars; track $index) {
-              <circle [attr.cx]="st[0] * 100" [attr.cy]="st[1] * 100" r="1.3" />
-            }
-          </g>
-        }
-      </svg>
       <app-site-header />
       <app-hero-panel />
       <app-armor-stage />
@@ -58,23 +46,6 @@ export class App {
   protected readonly ui = inject(UiActions);
   private readonly ctx = inject(ClothContext);
   private readonly doc = inject(DOCUMENT);
-  protected readonly sky = computed(() => this.ctx.meta().constellation ?? null);
-  protected readonly viewBox = computed(() => {
-    const s = this.state.stageSize();
-    return `0 0 ${s.w} ${s.h}`;
-  });
-  /** Offsets of the stretched stage over the design size: centre (half the extra width), right edge, bottom. */
-  private readonly extra = computed(() => {
-    const s = this.state.stageSize();
-    const d = this.state.layout() === 'portrait' ? PORTRAIT : LANDSCAPE;
-    return { x: s.w - d.w, y: s.h - d.h };
-  });
-  protected get skyTransform() {
-    const e = this.extra();
-    return this.state.layout() === 'landscape'
-      ? `translate(${1090 + e.x / 2} ${380 + e.y / 3}) scale(2.7)`
-      : `translate(${430 + e.x / 2} ${300 + e.y / 3}) scale(2.6)`;
-  }
 
   constructor() {
     const win = this.doc.defaultView!;
