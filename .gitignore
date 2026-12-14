@@ -46,3 +46,12 @@ Thumbs.db
 # Python (Blender build scripts)
 __pycache__/
 *.pyc
+
+# Reference photos (copyrighted product shots and captures): kept locally; only the manifests
+# (referencias/**/README.md) and the empty folders (.gitkeep) are versioned
+/referencias/**/*.png
+/referencias/**/*.jpg
+/referencias/**/*.jpeg
+/referencias/**/*.webp
+/referencias/**/*.gif
+/referencias/**/*.avif

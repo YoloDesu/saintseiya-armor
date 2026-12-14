@@ -126,7 +126,7 @@ Regras que valem para todas as armaduras:
 
 ### 4.6 Motivos e identidade
 
-**Fidelidade antes de invenção.** Todo motivo vem da referência (figura, estátua oficial, anime), nunca de um elemento "temático" inventado. A estrela que pusemos no peitoral e no cinto de Sagitário não existe no original e foi removida. Antes de modelar uma peça, ponha a foto de referência ao lado da prévia do Blender no mesmo ângulo e compare elemento por elemento.
+**Fidelidade antes de invenção.** Todo motivo vem da referência (figura, estátua oficial, anime), nunca de um elemento "temático" inventado. A estrela que pusemos no peitoral e no cinto de Sagitário não existe no original e foi removida. Antes de modelar uma peça, ponha a foto de referência ao lado da prévia do Blender no mesmo ângulo e compare elemento por elemento. As referências ficam em `referencias/<armadura>/`, com um manifesto que diz o que cada imagem mostra e que peças ela decide (as imagens não vão para o git; veja `referencias/README.md`).
 
 Em Sagitário, pela estátua oficial, pelo modelo 3D de referência e pelas fotos de produto da Myth Cloth EX (frente, arqueiro de frente e de costas, closes do elmo e das ombreiras):
 
@@ -284,7 +284,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 
 ## 12. Checklist de uma nova armadura
 
-1. **Referências.** Reúna o anime (vestimenta e totem) e fotos da figura Myth Cloth EX. Defina o motivo gravado da constelação.
+1. **Referências.** Reúna o anime (vestimenta e totem) e fotos da figura Myth Cloth EX em `referencias/<armadura>/`, uma subpasta por versão, e registre cada imagem no manifesto. Defina o motivo gravado da constelação.
 2. **Peças e formas.** Liste as peças da vestimenta, o que cada uma vira no totem e o que precisa de estrutura própria na forma Objeto.
 3. **Poses.** Crie `src/app/cloths/<signo>/model/<signo>.model.ts` com as juntas do manequim, as poses Montada e Objeto, os canais e a câmera (Sagitário é o modelo de referência).
 4. **Peças no Blender.** Crie `tools/blender/<signo>/` com superfícies e peças, modelando só o lado esquerdo. Comece pela casca base com `inner`, depois frisos, linhas de painel, camadas, entalhes do motivo e rebites.
