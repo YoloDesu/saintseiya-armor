@@ -395,16 +395,25 @@ def belt():
     return geos
 
 
-def _apron_scrolls():
-    """Two cast S curves with a separate returning flourish below each eye."""
-    stem = spline([(58, -83), (57, -74), (65, -67), (76, -69), (81, -79),
-                   (78, -93), (61, -119), (48, -140), (49, -157),
-                   (60, -164), (71, -158), (72, -146), (66, -140)], False, 14)
-    tail = spline([(39, -197), (49, -192), (52, -182), (44, -175), (33, -179),
-                   (26, -194), (22, -218), (16, -230), (8, -229), (7, -222),
-                   (13, -220)], False, 14)
-    return [(line * [s * 0.001, 0.001], w) for s in (-1, 1)
-            for line, w in ((stem, 0.0062), (tail, 0.0052))]
+def _apron_scrolls(front):
+    """Mirrored hooks, undercut returns and the oval button on the shop statue."""
+    upper = [(46, -105, .4, .6), (37, -89, 8, 6), (57, -65, 13, 11), (72, -78, 9, 9),
+             (93, -96.2, 11, 9), (54, -119, 4, 5), (54, -143, 4.3, 5),
+             (54, -161, 6, 6), (83, -162, 10, 8), (72, -137, .4, .6)]
+    lower = [(46, -193, .4, .6), (65, -191, 9, 8), (54, -162, 11, 9), (38, -177, 8, 8),
+             (22, -192, 8, 7), (28, -230, 4, 5), (16, -232, 4.3, 5),
+             (4, -234, 4, 5), (3, -216, 6, 5), (15, -222, .45, .6)]
+    parts = [leaf(front, .013, curve, s) for curve in (upper, lower) for s in (-1, 1)]
+    shield = outline(sym([(0, -.163, 1), (.023, -.148, 1), (.023, -.109, 1),
+                          (.013, -.103, 1), (0, -.103)]), 3)
+    parts.append(front.wrap(slab(shield, t=.006, bevel=.0022, step=.002, slot='gold')
+                            .xform(M((0, 0, .012)))))
+    parts.append(plate_rim(front, shield, .0048, .0016, .0016, .0175))
+    parts.append(front.wrap(slab(ellipse(0, -.131, .013, .018), t=.005, bevel=.002, step=.0016,
+                                 slot='trim').xform(M((0, 0, .017)))))
+    parts.append(front.wrap(kit.ellipsoid((0, -.131, .0225), (.009, .013, .0065),
+                                         seg=kit.dense(56, 20), rings=kit.dense(32, 12), slot='pale')))
+    return parts
 
 
 def skirt():
@@ -419,15 +428,19 @@ def skirt():
     front = hip_surface(0.172, 0.74, 0.16)
     # hangs below the belt, so the hexagonal buckle shows whole as on the figure
     half = [(0.0, -0.32, 1), (0.05, -0.262), (0.096, -0.19), (0.118, -0.1), (0.122, -0.062), (0.112, -0.036, 1), (0.0, -0.036)]
-    ctrl = sym(half)
     fine = kit.PREMIUM
-    scrolls = _apron_scrolls() if fine else []
-    clear = [(line, w + 0.004) for line, w in scrolls]
+    if fine:
+        # Seat the central notch below the buckle. The sides flare above
+        # the cutaway at the thigh before they return to the bottom point.
+        half = [(0, -.302, 1), (.052, -.269), (.079, -.226), (.116, -.195, 1),
+                (.122, -.123), (.121, -.054, 1), (.088, -.046),
+                (.055, -.015, 1), (.035, -.052, 1), (0, -.055)]
+    ctrl = sym(half)
     geos.append(chased_plate(front, outline(ctrl), 0.013, [], bevel=0.0044, step=0.0025, inner='inner',
-                             panel=0.02, keepout=clear))
-    geos.append(_border(ctrl, front, inset=0.009, w=0.003, h=0.0026, z=0.013, slot='trim', clear=clear))
-    for line, w in scrolls:
-        geos.append(_relief(line, front, w=w, h=w * 0.94, z=0.013, taper=0.09))
+                             panel=None if fine else 0.02))
+    geos.append(_border(ctrl, front, inset=0.009, w=0.003, h=0.0026, z=0.013, slot='trim'))
+    if fine:
+        geos += _apron_scrolls(front)
     # the figure's front tasset: two mirrored S-scrolls in relief, hook curling out at the top and
     # an eye rolling in at the bottom, around a small hexagonal medallion with a round boss
     for s in (() if fine else (1, -1)):
@@ -439,9 +452,10 @@ def skirt():
         geos.append(_relief(eye, front, w=0.0062, h=0.0058, z=0.013, taper=0.1))
         tail = spline([(0.036 * s, -0.206), (0.022 * s, -0.236), (0.008 * s, -0.262)], False, 10)
         geos.append(_relief(tail, front, w=0.0045, h=0.0045, z=0.013, taper=0.3))
-    boss_plate = outline(sym([(0, -0.143, 1), (0.021, -0.129, 1), (0.021, -0.101, 1), (0, -0.087)]), 2)
-    geos.append(front.wrap(slab(boss_plate, t=0.006, bevel=0.0022, step=0.002, slot='trim').xform(M((0, 0, 0.0125)))))
-    geos.append(front.wrap(slab(ellipse(0, -0.115, 0.011, 0.011, n=48), t=0.006, bevel=0.0028, step=0.0016, slot='trim').xform(M((0, 0, 0.018)))))
+    if not fine:
+        boss_plate = outline(sym([(0, -0.143, 1), (0.021, -0.129, 1), (0.021, -0.101, 1), (0, -0.087)]), 2)
+        geos.append(front.wrap(slab(boss_plate, t=0.006, bevel=0.0022, step=0.002, slot='trim').xform(M((0, 0, 0.0125)))))
+        geos.append(front.wrap(slab(ellipse(0, -0.115, 0.011, 0.011, n=48), t=0.006, bevel=0.0028, step=0.0016, slot='trim').xform(M((0, 0, 0.018)))))
     # side tassets
     side = hip_surface(0.185, 0.78, 0.2)
     for s in (1, -1):
