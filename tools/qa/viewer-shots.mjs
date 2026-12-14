@@ -40,6 +40,14 @@ const SHOTS = [
   { name: 'classica-montada', form: 'montada', version: 'classica', keys: ZOOM },
   // the classic peitoral up close: the proof of concept of the close-up finish (kit.premium)
   { name: 'classica-perto', form: 'montada', version: 'classica', focus: 'peitoral', keys: ['ArrowUp'] },
+  ...['elmo', 'cinturao', 'saiote', 'ombreira-e', 'bracelete-e', 'manopla-e', 'coxal-e', 'perneira-e',
+      'dorsal', 'asa-e'].map((focus) => ({
+    name: 'classica-' + focus, form: 'montada', version: 'classica', focus,
+    keys: ['dorsal', 'asa-e'].includes(focus) ? Array(22).fill('ArrowLeft') : [],
+  })),
+  { name: 'classica-inteira', form: 'montada', version: 'classica', keys: ['+'] },
+  { name: 'classica-costas', form: 'montada', version: 'classica', keys: ['+', ...Array(32).fill('ArrowLeft')] },
+  { name: 'classica-objeto-costas', form: 'objeto', version: 'classica', keys: ['+', ...Array(14).fill('ArrowLeft')] },
   { name: 'classica-leve', form: 'montada', version: 'classica', lod: 'lite', keys: ZOOM },
   // starts on the EX and switches to the classic in the page: the pieces are swapped in place
   { name: 'troca-versao', form: 'montada', click: 'clássica', clickWait: 7000, keys: ZOOM },

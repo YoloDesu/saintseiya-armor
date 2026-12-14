@@ -2,16 +2,16 @@
 
 Como a armadura de Sagitário chegou ao estado atual e como repetir o processo nas outras onze. Este documento descreve o método, as convenções, os critérios de qualidade e os erros que já custaram tempo. O README cobre a instalação e os comandos; aqui fica o porquê.
 
-Estado de referência (commit `ff1b3c5`):
+Estado de referência após o acabamento das peças vestidas de Sagitário clássico
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | EX: 9,06 milhões de triângulos, 19,1 MB. Clássica: 9,62 milhões, 20,2 MB. GLB com Draco, posições em 16 bits, normais em 12. |
-| Modelo leve | EX: 1,41 milhão de triângulos, 5,1 MB. Clássica: 1,47 milhão, 5,3 MB. Reconstruído com `DETAIL` 2,8. |
+| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,37 milhões e 20,13 MB. GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,44 milhão e 5,0 MB. Reconstruído com `DETAIL` 2,8. |
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
-| Testes | QA visual com 19 cenas, 17 testes unitários, auditoria de malha no build |
+| Testes | QA visual com 32 cenas, 17 testes unitários, auditoria de malha no build |
 
 ## 1. O que se buscou
 
@@ -178,7 +178,7 @@ O totem de Sagitário segue o arqueiro do anime: cavalo de perfil, tronco girado
 
 ### 4.9 Acabamento de close-up (`kit.premium`)
 
-O objetivo é que a peça aguente close-ups extremos, como uma figura colecionável premium. A prova de conceito é o **peitoral clássico**. O acabamento é um modo do kit, ligado por peça no build (`with kit.premium(...)`, em `chest_plate()` de `build_sagittarius.py`). Ele muda a tesselação e corrige encaixes; o desenho continua o mesmo. Fica desligado por padrão, e com ele desligado a EX e as demais peças saem idênticas. Conferido assim: o peitoral sem o modo tem as mesmas coordenadas de antes, e o GLB clássico novo só difere do anterior no nó `peitoral`.
+O primeiro estudo foi o **peitoral clássico**. O modo `kit.premium` controla a tesselação e os encaixes por peça. Em `build_sagittarius.py`, `closeup(builder)` habilita o modo na versão clássica durante a construção do nó inteiro, incluindo seus filhos articulados. A EX continua no modo padrão. As medidas abaixo são do primeiro estudo, no commit `ff1b3c5`.
 
 Defeitos do peitoral clássico antes do acabamento, com a causa e a correção:
 
@@ -204,15 +204,38 @@ Custo no peitoral clássico: de 443 mil para 603 mil triângulos (+36%), +0,19 M
 - **Script sem erro não é validação.** Três "correções" deste trabalho pioraram a peça e só a zebra mostrou: a primeira amostragem fina expôs as dobras nas espirais, o limite de curvatura medido sobre a polilinha fez "contas" ao longo do tubo, e a borda macia estreita demais dobrou a tampa.
 - **Uma linha reta numa vista em perspectiva, cruzando superfícies em profundidades diferentes, pode ser uma propriedade da superfície base.** Antes de culpar a renderização, varra as normais da superfície em espaço de folha.
 
+#### Peças vestidas da clássica
+
+A referência principal é `geral_frente_estatua.png`. As vistas do modelo 3D completam as partes ocultas na foto. Mantivemos o peitoral, os eixos de articulação e as poses. Os relevos em S, a quilha da tiara e os contornos das placas foram ajustados à estátua. As áreas polidas que aparecem lisas na foto perderam rebites e linhas de painel que cruzavam as placas superiores.
+
+Resultados de `qa_closeup.py` antes do Draco, em `DETAIL=0.5`. A segunda coluna conta arestas abertas / não manifold na malha anterior. As duas contagens e os triângulos degenerados ficaram em **zero** nas dez peças revisadas. A área mede proximidade abaixo de 0,04 mm entre superfícies quase paralelas e inclui contatos internos.
+
+| Peça | Arestas antes | Área em mm², antes → depois | Ajuste principal |
+| --- | ---: | ---: | --- |
+| Cinturão | 12 / 88 | 9.680,9 → 0 | Faixa contínua de 7 mm, fivela assentada a meia espessura e frisos com folga. |
+| Saiote | 489 / 777 | 2,2 → 0 | Volutas contínuas, retorno inferior em espelho e lâminas laterais separadas. |
+| Elmo | 758 / 1.052 | 1.710,5 → 2,8 | Espinho com quilha até a testa, lira dupla, faixa traseira com assento e frisos interrompidos. |
+| Ombreira | 370 / 696 | 31,5 → 0 | Três placas na mesma superfície de referência e quatro lâminas com folga para os frisos. |
+| Bracelete | 258 / 418 | 60,0 → 2,5 | S contínuo dentro do escudo, entalhe afastado da moldura. |
+| Manopla | 462 / 38 | 0 → 0,1 | Botões fechados e arredondados, falanges ocas e espaçadas. |
+| Coxal | 345 / 497 | 67,7 → 5,1 | Domo com transição suave, pé da placa dentro da casca e voluta contínua. |
+| Perneira e sapata | 296 / 328 | 56.568,0 → 86,4 | Volutas sem cruzamento, sola encaixada, lâminas com alturas distintas e pena do calcanhar assentada. |
+| Dorsal | 112 / 252 | 89,3 → 0 | Encaixes curvos da asa, alojados na espessura da dorsal e ainda ocultáveis na sela. |
+| Asa | 742 / 657 | 480,7 → 290,9 | Colunas nas paredes dos sulcos, raiz fechada em leque e ponta dimensionada para a quantização. |
+
+Na perneira, quase toda a área residual fica entre a quilha e a casca. Na asa, a maior parte fica entre o braço, os apoios e as raízes das penas. Restam contatos pequenos junto às terminações dos relevos e às raízes das penas. O diagnóstico por peça não verifica colisões entre nós durante toda a animação. Confira também as poses no visualizador e as normais do GLB decodificado com `tools/qa/glb_geometry_audit.py`. Ao importar o GLB, o Blender separa vértices de materiais e normais diferentes. A contagem de bordas do arquivo importado não equivale à de aberturas da malha antes da exportação.
+
+Depois da compressão, nos 30 nós de malha revisados, `glb_geometry_audit.py` registrou 8 triângulos degenerados no completo (antes 26) e nenhum no leve. São quatro no braço da asa, dois no coxal e dois na perneira. Esses nós têm zero normais nulas e zero arestas com orientação invertida nos dois níveis. A contagem de normais de canto contrárias à face caiu de 2.459 para 136 no completo. No leve são 10. As quatro normais nulas do arquivo completo já existiam em `estrutura_pernas`, fora das peças vestidas.
+
 #### Roteiro para converter a próxima peça
 
 Converta uma peça por vez e faça um commit por peça. A forma e o desenho têm de continuar os mesmos; o que muda é a tesselação e os encaixes.
 
-1. **Escolha a peça e a versão.** As peças estão em `PIECES`, no `build_sagittarius.py`. Quase todas são comuns às duas versões (cinto, saiote, braços, arco, costas, estrutura, caixa): ligar o modo sem condição muda as duas. Para mexer só na clássica, use `kit.premium(variant.classic())`, como `chest_plate()`. Se ligar nas duas, reconstrua os dois GLBs.
+1. **Escolha a peça e a versão.** Confira `PIECES` em `build_sagittarius.py`. Para a clássica, use `closeup(builder)`. Se alterar uma peça compartilhada sem condicionar a mudança à versão, reconstrua os dois GLBs.
 2. **Guarde o antes:** `git show HEAD:public/models/sagittarius-classic.glb > tmp/antes.glb` (e o da EX, se ela for mudar). O `tmp/` está fora do git.
 3. **Meça.** Rode `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece <peça> --shots tmp/qa-<peça>`. O script força o modo na peça inteira, mesmo antes de você ligá-lo no build. A linha `padrao` é o estado atual; a linha `premium` mostra o que o modo resolve sozinho (buracos, arestas não-manifold, lascas, facetas, pontas pinçadas) e o que sobra para corrigir na própria peça. Exemplo medido no cinturão: o modo zerou 12 arestas abertas e 88 não-manifold, mas sobraram 9.681 mm² de sobreposição coplanar, um encaixe da peça a investigar como foi o fundo do medalhão.
 4. **Itere** no build de uma peça só (`--only <peça> --preview <pasta> --no-bake`) ou ao vivo no Blender aberto pelo MCP (seção 8.1, cerca de 10 s por reconstrução).
-5. **Ligue o modo no build:** envolva a entrada da peça no `PIECES` em `with kit.premium(...)`, como `chest_plate()`.
+5. **Ligue o modo no build** envolvendo a entrada da peça em `PIECES` com `closeup`, como em `closeup(shoulder)`.
 6. **Corrija os encaixes da peça**, sempre sob `fine = kit.PREMIUM`, para a versão sem o modo continuar idêntica. Os casos já resolvidos no peitoral servem de molde:
    - fundido com o fundo coplanar à face interna de uma casca: comece o fundido dentro da espessura e dê ao fundo exposto o slot `inner` (`_underside`, em `torso.py`);
    - friso furando uma casca por dentro: afunde mais a placa de baixo (`lift` mais negativo, como o abdome: de -9,5 para -11 mm);
@@ -276,10 +299,10 @@ Toda iteração passa por estas etapas, nesta ordem:
 2. **Auditoria de malha** no build (`blend.audit`): nenhuma parte do avesso (volume assinado negativo) e nenhuma normal nula. O build falha se houver. Nas peças com o acabamento de close-up (seção 4.9), rode também `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece <peça> --shots <pasta>`: arestas abertas e não-manifold têm de ficar em zero. A lista de interseções inclui os relevos afundados de propósito nas placas, então leia os pares: defeito é um friso atravessando uma casca, um ornamento fundido num friso. A sobreposição coplanar que restar precisa estar escondida dentro dos fundidos (no peitoral clássico, 37 mm² entre o peitoral e a couraça). As capturas da zebra lado a lado não podem mostrar dobras.
 3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas, nas duas versões. Depois, `python tools/qa/glb_diff.py tmp/antes.glb public/models/<glb> --expect <nós>` confirma que só os nós esperados mudaram (o antes sai de `git show HEAD:public/models/<glb>`).
 4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
-5. **QA visual do site**: `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 19 cenas (formas, acabamentos, desenho técnico, versão leve, versão clássica e o peitoral clássico de perto). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
+5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 32 cenas, incluindo a clássica inteira, as costas nas duas formas e os closes das peças. O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
    - `SHOT_ONLY=classica-perto,montada node tools/qa/viewer-shots.mjs <pasta>` roda só essas cenas.
    - Uma cena com `focus: '<peça>'` abre o site com `?debug=1` e enquadra a peça pelo "focar componente…" do painel, que some da captura com o resto da interface. As setas e o zoom só giram em volta do alvo fixo na cintura, então não servem para enquadrar o peito.
-   - **Antes e depois no próprio site, sem rebuild:** depois do `npm run build`, copie o GLB antigo para `dist/saintseiya-armor/browser/models/`, rode as cenas com `SHOT_ONLY` numa pasta, copie de volta o GLB novo e rode de novo noutra pasta. Confira com `cmp` que o `dist` voltou ao GLB novo.
+   - **Antes e depois no próprio site.** O servidor de QA lê os modelos de `public/models/` e a aplicação de `dist/`. Capture a referência antes de substituir o GLB em `public/models/`. Repita as mesmas cenas em outra pasta após a troca. Recompile para atualizar também os modelos distribuídos em `dist/`.
 6. **Testes unitários**: `npm test -- --watch=false`.
 7. **Comparação lado a lado** com as capturas da iteração anterior, sempre no mesmo ângulo.
 
@@ -331,6 +354,14 @@ O número do `viewer-shots.mjs` depende do que mais usa a placa de vídeo. Neste
 
 ## 9. Orçamento
 
+Na versão clássica, a contagem de triângulos por conjunto após o acabamento inclui os filhos articulados.
+
+| Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 553.276 | 603.088 | 238.882 | 127.504 | 478.114 | 317.472 | 192.044 | 96.502 | 334.848 | 569.782 | 1.993.966 |
+
+Orçamento de referência da EX
+
 | Peça | Triângulos |
 | --- | --- |
 | estrutura (forma Objeto) | 3,60 M |
@@ -381,6 +412,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Metal rasgado no olho das volutas; ponta pinçada | Seção do friso mais larga que o raio da espiral; última seção colapsada | `_ribbon_fine` (largura limitada pela curvatura, polo na ponta). |
 | Arquivo do usuário perdido durante iteração ao vivo | `blend.reset()` (ou o `main()` do build) chamado no Blender aberto pelo MCP | Usar só `tools/blender/live.py`, numa cena própria (seção 8.1). |
 | Modo premium "forçado" sem efeito numa peça nova | O builder da peça não chamava `kit.premium` | `qa_closeup.py` e `live.build` envolvem a peça inteira no modo forçado. |
+| Pontas das penas colapsam só depois da exportação | Colunas dos sulcos chegam a menos de um passo da quantização Draco | Calcular o afilamento até o polo em 1,004 L e espaçar as últimas colunas antes do lábio. Auditar novamente o arquivo decodificado. |
 | Quadros por segundo despencando em todas as cenas | Placa de vídeo ocupada (outro programa, Blender aberto) ou navegador frio | Cena de controle e execuções alternadas (seção 8.2). |
 
 ## 11. Pendências antes da próxima armadura
