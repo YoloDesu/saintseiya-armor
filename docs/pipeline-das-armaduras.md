@@ -11,7 +11,7 @@ Estado de referência (commit `58436e8`):
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
-| Testes | QA visual com 18 cenas, 17 testes unitários, auditoria de malha no build |
+| Testes | QA visual com 19 cenas, 17 testes unitários, auditoria de malha no build |
 
 ## 1. O que se buscou
 
@@ -167,6 +167,36 @@ O totem de Sagitário segue o arqueiro do anime: cavalo de perfil, tronco girado
 - Os braços são resolvidos por alcance de dois ossos (`elbowFor`, braço 0,31 m e antebraço 0,26 m): a mão do arco fecha na empunhadura e a mão da corda ancora sob o queixo, do lado do observador, com o cotovelo alto atrás da cabeça. A âncora na orelha ou no meio do queixo põe a mão sobre o rosto ou o cotovelo dentro do elmo.
 - A distância da corda (`BOW.draw`, escala 1,15 do arco) tem de caber no braço do arco: o teste `draws the bow like an archer` confere alcance, mão fora do elmo, flecha livre da cabeça e cotovelo atrás dela.
 
+### 4.9 Acabamento de close-up (`kit.premium`)
+
+O objetivo é que a peça aguente close-ups extremos, como uma figura colecionável premium. A prova de conceito é o **peitoral clássico**. O acabamento é um modo do kit, ligado por peça no build (`with kit.premium(...)`, em `chest_plate()` de `build_sagittarius.py`). Ele muda a tesselação e corrige encaixes; o desenho continua o mesmo. Fica desligado por padrão, e com ele desligado a EX e as demais peças saem idênticas. Conferido assim: o peitoral sem o modo tem as mesmas coordenadas de antes, e o GLB clássico novo só difere do anterior no nó `peitoral`.
+
+Defeitos do peitoral clássico antes do acabamento, com a causa e a correção:
+
+| Defeito (antes → depois) | Causa | Correção |
+| --- | --- | --- |
+| Buracos e arestas não-manifold (496 + 496 → 0 + 0) | A triangulação da tampa (casco convexo) fecha cada reentrância e cada trecho colinear do contorno com uma lasca cujo centroide cai sobre o contorno, e o teste de ponto no polígono a mantém. Nos cantos agudos, o laço recuado do chanfro cruza a si mesmo, e a triangulação insere um vértice que o anel do chanfro não tem. | `_outside_slivers` e `_uncross` em `kit.slab`. |
+| Z-fighting: o fundo do medalhão coincidia com a face interna da couraça (160 cm² → 0) | Duas placas com `z = 0` na mesma superfície. | O medalhão começa na metade da espessura da couraça; o fundo que aparece acima do decote fica em `inner` (`_underside`). |
+| Friso do abdome furando a couraça por dentro (854 pares de triângulos → 0) | Com `lift` de -9,5 mm, o topo do friso passava 0,1 mm da face interna. | `lift` de -11 mm. |
+| Linha serrilhada no pé da voluta do peitoral | A linha de painel corria por baixo do braço da voluta. | `chased_plate(..., keepout=)`: nenhum sulco passa sob um relevo. |
+| Ornamentos fundidos: volutas sobre os frisos do medalhão, espiral sobre o friso do peitoral, ponta da pá no V do friso interno (606 pares → 0) | Relevos cruzando frisos. | Volutas 2,5 mm mais baixas; os frisos param antes do ornamento (`plate_rim(..., clear=)`, ponta de 5 mm). |
+| Costura reta atravessando placa e voluta; brilho quebrado nos reflexos | A tampa (16,5 mm) e os relevos ficam deslocados ao longo da normal da superfície. Onde ela curva mais apertado que esse deslocamento, a superfície deslocada dobra sobre si. Havia duas dobras: `bump(..., p ≤ 1)` faz um vinco na borda da elipse (raio de 1,1 mm), e `interp` é um Catmull-Rom uniforme sobre nós desiguais, cuja inclinação salta em cada nó. | `_soft_bump` (smootherstep na metade de fora: raio mínimo de 36 mm, até 1,3 mm de diferença na forma) e `interp_c1` (Hermite com a média das inclinações laterais, até 0,7 mm). |
+| Volutas facetadas, ponta pinçada, metal "rasgado" no olho da espiral | Caminho amostrado a cada 2 mm (19 lados por volta no olho), domo com 6 segmentos e última seção colapsada. Onde a espiral fecha mais que a largura do friso, a seção dobra sobre si. | `_ribbon_fine`: reinterpolação Catmull-Rom, amostras a cada 3° de curva, domo com 14 segmentos, largura limitada a 82% do raio de curvatura (`_room`, variando no máximo 6% por mm) e polo na ponta, com o mesmo perfil `sin^0,7` do afilamento. |
+| Chanfros com degraus | 4 passos por quarto. | 6 passos. |
+
+O que **não** se usou, e por quê:
+- **Weighted Normals:** testado na zebra, sem ganho. As tampas são curvas e a triangulação é irregular, e a ponderação por área ondulou os reflexos nos frisos. Funciona em faces planas com chanfros, o que esta armadura não tem.
+- **Remesh ou subdivisão global:** a densidade sobe só onde a curva pede (relevos) e nos chanfros.
+- **Texturas no lugar de geometria:** nenhuma.
+
+Custo no peitoral clássico: de 443 mil para 603 mil triângulos (+36%), +0,19 MB no GLB completo (20,00 para 20,19 MB). O leve ficou com 65 mil triângulos e o mesmo tamanho.
+
+**Validação.** O script `tools/blender/qa_closeup.py` constrói a peça com e sem o acabamento e mede cada versão: componentes, arestas abertas e não-manifold, interseções entre componentes (BVH), sobreposição coplanar abaixo de 0,04 mm, triângulos degenerados ou finos e dobras sombreadas como lisas. Com `--shots`, ele renderiza as duas versões com as mesmas câmeras e luzes, no estúdio e na **zebra** (cromo espelhado num mundo listrado). A zebra é o que revela dobras e quebras de reflexo invisíveis no estúdio. Duas lições:
+- **Script sem erro não é validação.** Três "correções" deste trabalho pioraram a peça e só a zebra mostrou: a primeira amostragem fina expôs as dobras nas espirais, o limite de curvatura medido sobre a polilinha fez "contas" ao longo do tubo, e a borda macia estreita demais dobrou a tampa.
+- **Uma linha reta numa vista em perspectiva, cruzando superfícies em profundidades diferentes, pode ser uma propriedade da superfície base.** Antes de culpar a renderização, varra as normais da superfície em espaço de folha.
+
+Para levar o acabamento a outra peça: ligue `kit.premium` no `PIECES` dela, rode `qa_closeup.py` antes e depois e corrija os encaixes que aparecerem (como as condicionais `fine` em `torso.chest`). A forma tem de continuar a mesma.
+
 ## 5. Materiais e acabamentos
 
 - Os acabamentos ficam em `src/app/three/materials.ts` (`PBR` e `TOON`), por slot.
@@ -216,10 +246,10 @@ Toda iteração passa por estas etapas, nesta ordem:
 
 1. **Prévias por peça** no Blender, já com o bake:
    `blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral --preview <pasta> --views 20:8,150:10 --size 800`
-2. **Auditoria de malha** no build (`blend.audit`): nenhuma parte do avesso (volume assinado negativo) e nenhuma normal nula. O build falha se houver.
+2. **Auditoria de malha** no build (`blend.audit`): nenhuma parte do avesso (volume assinado negativo) e nenhuma normal nula. O build falha se houver. Nas peças com o acabamento de close-up (seção 4.9), rode também `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece <peça> --shots <pasta>`: arestas abertas e não-manifold têm de ficar em zero. A lista de interseções inclui os relevos afundados de propósito nas placas, então leia os pares: defeito é um friso atravessando uma casca, um ornamento fundido num friso. A sobreposição coplanar que restar precisa estar escondida dentro dos fundidos (no peitoral clássico, 37 mm² entre o peitoral e a couraça). As capturas da zebra lado a lado não podem mostrar dobras.
 3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas, nas duas versões.
 4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
-5. **QA visual do site**: `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 13 cenas (formas, acabamentos, desenho técnico, versão leve). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
+5. **QA visual do site**: `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 19 cenas (formas, acabamentos, desenho técnico, versão leve, versão clássica e o peitoral clássico de perto). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
 6. **Testes unitários**: `npm test -- --watch=false`.
 7. **Comparação lado a lado** com as capturas da iteração anterior, sempre no mesmo ângulo.
 
@@ -234,7 +264,7 @@ Os passos 4 e 7 ainda usam scripts fora do repositório (`tmp/poses.ts`, que exp
 | estrutura (forma Objeto) | 3,60 M |
 | asa (uma, espelhada no site) | 1,69 M |
 | caixa | 0,84 M |
-| peitoral | 0,62 M |
+| peitoral | 0,62 M (clássico com o acabamento de close-up: 0,60 M) |
 | elmo | 0,46 M |
 | perneira | 0,44 M |
 | arco | 0,40 M |
@@ -273,6 +303,10 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Prévia preta no Blender | Render de montagem sem bake (o material de prévia espera `COLOR_0`) | Assar antes de renderizar. |
 | Mancha de brilho no mármore ou reflexo derretido no ouro da versão leve | Decimate dobrando chanfros e entortando normais | Reconstruir com `DETAIL` maior em vez de decimar (pedestal e armadura). |
 | Brilho do signo aceso invisível | Traços de 6 mm ficam com um pixel na distância padrão | Aura aditiva no piso sob o signo, além do emissivo. |
+| Arestas abertas e não-manifold nos cantos das placas | Lascas da triangulação da tampa fora do contorno, e laço do chanfro cruzado em canto agudo | `_outside_slivers` e `_uncross` (modo premium, seção 4.9). |
+| Padrão pontilhado ou serrilhado visto por dentro da casca | Fundo de um fundido coplanar com a face interna da casca (z-fighting) | Começar o fundido dentro da espessura da casca; fundo exposto em `inner`. |
+| Linha reta ou serrilhada atravessando placa e relevo nos reflexos | Superfície base com vinco (`bump` com `p ≤ 1`, `interp` com nós desiguais) e tampa ou relevo deslocado ao longo da normal mais do que o raio de curvatura | `_soft_bump`, `interp_c1`; conferir varrendo as normais em espaço de folha. |
+| Metal rasgado no olho das volutas; ponta pinçada | Seção do friso mais larga que o raio da espiral; última seção colapsada | `_ribbon_fine` (largura limitada pela curvatura, polo na ponta). |
 
 ## 11. Pendências antes da próxima armadura
 
@@ -281,6 +315,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 3. Versionar a exportação de poses e o render de montagem (`tools/qa/export-poses.ts` e `tools/blender/render_assembly.py`).
 4. Estender o QA visual para escolher a armadura pela URL.
 5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (meshopt) e GTAO em meia resolução.
+6. Levar o acabamento de close-up (seção 4.9) às demais peças e à EX, uma peça por vez, validando com `qa_closeup.py`. Quando todas estiverem convertidas, ligue `kit.PREMIUM` por padrão e remova as condicionais `fine`.
 
 ## 12. Checklist de uma nova armadura
 

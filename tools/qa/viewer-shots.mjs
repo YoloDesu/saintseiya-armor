@@ -10,6 +10,7 @@
 //     shading shows up once bloom spreads it (gold, blue sky and white highlights never do);
 //   - the cloth is actually drawn (enough warm pixels in the frame).
 // SHOT_GL=swiftshader forces software rendering when no GPU is available.
+// SHOT_ONLY=name,name runs only those shots (e.g. SHOT_ONLY=classica-perto,classica-montada).
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -37,6 +38,8 @@ const SHOTS = [
   { name: 'leve-montada', form: 'montada', lod: 'lite', keys: ZOOM },
   { name: 'classica-objeto', form: 'objeto', version: 'classica', keys: ['+', '+'] },
   { name: 'classica-montada', form: 'montada', version: 'classica', keys: ZOOM },
+  // the classic peitoral up close: the proof of concept of the close-up finish (kit.premium)
+  { name: 'classica-perto', form: 'montada', version: 'classica', focus: 'peitoral', keys: ['ArrowUp'] },
   { name: 'classica-leve', form: 'montada', version: 'classica', lod: 'lite', keys: ZOOM },
   // starts on the EX and switches to the classic in the page: the pieces are swapped in place
   { name: 'troca-versao', form: 'montada', click: 'clássica', clickWait: 7000, keys: ZOOM },
@@ -114,11 +117,14 @@ try {
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
 
-  for (const shot of SHOTS) {
+  const only = process.env.SHOT_ONLY?.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const shot of only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS) {
     pageErrors.length = 0;
     const q = new URLSearchParams({ forma: shot.form, lod: shot.lod ?? 'full', intro: '0' });
     if (shot.finish) q.set('acabamento', shot.finish);
     if (shot.version) q.set('versao', shot.version);
+    // focus: frame one piece with the debug panel's "focar componente" (?debug=1)
+    if (shot.focus) q.set('debug', '1');
     const started = Date.now();
     await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?${q}` });
     let ready = false;
@@ -137,6 +143,11 @@ try {
       const clicked = await evaluate(`(() => { const b = [...document.querySelectorAll('button, a, [role=button]')].find((e) => e.textContent.toLowerCase().includes(${JSON.stringify(shot.click)})); b?.click(); return !!b; })()`);
       if (!clicked) failures.push(`${shot.name}: no control labelled "${shot.click}"`);
       await sleep(shot.clickWait ?? 1500);
+    }
+    if (shot.focus) {
+      const focused = await evaluate(`(() => { const s = [...document.querySelectorAll('#armor-debug select')].find((e) => [...e.options].some((o) => o.value === ${JSON.stringify(shot.focus)})); if (!s) return false; s.value = ${JSON.stringify(shot.focus)}; s.dispatchEvent(new Event('change')); return true; })()`);
+      if (!focused) failures.push(`${shot.name}: could not focus "${shot.focus}"`);
+      await sleep(800);
     }
     if (!shot.ui) await evaluate(`(() => { const s = document.createElement('style'); s.textContent = 'body *:not(canvas){visibility:hidden !important} canvas{visibility:visible !important}'; document.head.append(s); })()`);
     for (const key of shot.keys ?? []) {

@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from armorkit import kit
 from armorkit.kit import M, Surface, ellipse, lathe, ribbon, slab, spiral, spline
 from .common import back_surface, bump, chased_plate, chest_surface, outline, plate_rim, plate_rivets, sym
 from .limbs import _s_scroll
@@ -12,8 +13,8 @@ from . import variant
 T = 0.0065  # plate thickness
 
 
-def _border(loop_ctrl, surf, inset=0.0065, w=0.0028, h=0.0022, z=T, slot='trim'):
-    return plate_rim(surf, outline(loop_ctrl), inset, w, h, z - 0.0007, slot)
+def _border(loop_ctrl, surf, inset=0.0065, w=0.0028, h=0.0022, z=T, slot='trim', clear=None):
+    return plate_rim(surf, outline(loop_ctrl), inset, w, h, z - 0.0007, slot, clear=clear)
 
 
 def _rivets(loop_ctrl, surf, inset=0.02, z=T, every=0.032, r=0.0038):
@@ -24,18 +25,45 @@ def _double(loop_ctrl, surf, z=T, inset=0.0125):
     return _border(loop_ctrl, surf, inset=inset, w=0.0017, h=0.0016, z=z, slot='pale')
 
 
+def _underside(g, slot='inner'):
+    """Gives the bottom cap of a slab (sheet z = 0) the given slot, leaving its rounded edge alone:
+    for a casting whose underside shows from inside the armour but whose foot shows outside."""
+    flat = np.abs(g.V[:, 2]) < 1e-9
+    slots = g.face_slots()
+    g.fslot = [slot if all(flat[i] for i in f) else s for f, s in zip(g.F, slots)]
+    return g
+
+
 def _relief(path, surf, w=0.0026, h=0.0024, z=T, slot='trim', taper=0.3):
     return surf.wrap(ribbon(np.asarray(path), w, h, z0=z - 0.0006, taper=taper, slot=slot))
 
 
+def _soft_bump(x, y, cx, cy, rx, ry, amp, p, edge=0.5):
+    """bump() whose falloff reaches zero with zero slope and zero curvature. With p <= 1 the
+    plain bump meets the surface at an angle along its ellipse: a crease (1 mm radius). The
+    pectoral's cap and scrolls sit 16.5 mm out along the normals, and wherever the surface bends
+    tighter than that the offset folds over itself: the jagged line under the scroll arm and the
+    seam across the volute. smootherstep (6t^5 - 15t^4 + 10t^3) over the outer half of 1 - d
+    keeps the tightest radius at 36 mm, for at most 1.3 mm of change to the pectoral's dome
+    (0.18 left it at 7 mm, still folding)."""
+    d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+    u = np.clip(1 - d, 0, None)
+    t = np.clip(u / edge, 0, 1)
+    return amp * u ** p * t * t * t * (t * (6 * t - 15) + 10)
+
+
 def _pec_surface():
     base = chest_surface(pecs=False)
+    # close-up finish: the bumps' creases ran right under the scroll arm and along the plate's
+    # lower edge (a saw-tooth line in the reflections)
+    lump = _soft_bump if kit.PREMIUM else bump
+
     def fn(x, y):
         P = base.fn(x, y)
         ax = np.abs(x)
         ridge = 0.075 - 0.17 * (ax - 0.09)
-        P[:, 2] += bump(ax, y - ridge, 0.120, 0, 0.13, 0.095, 0.007, 0.8)
-        P[:, 2] += bump(ax, y - ridge, 0.115, 0, 0.10, 0.050, 0.003, 1.0)
+        P[:, 2] += lump(ax, y - ridge, 0.120, 0, 0.13, 0.095, 0.007, 0.8)
+        P[:, 2] += lump(ax, y - ridge, 0.115, 0, 0.10, 0.050, 0.003, 1.0)
         return P
     return Surface(fn)
 
@@ -58,6 +86,7 @@ COLLAR = [(0.024, 0.142, 1), (0.032, 0.170), (0.058, 0.196), (0.094, 0.220), (0.
 
 
 def chest():
+    fine = kit.PREMIUM  # the close-up finish also fixes the fits marked below (classic peitoral)
     surf = chest_surface(pecs=False)
     half = [
         (0.0, -0.045), (0.06, -0.032), (0.13, -0.018), (0.2, 0.0), (0.262, 0.034),
@@ -79,29 +108,53 @@ def chest():
         pec_ctrl = [(0.060 * s, 0.012, 1), (0.120 * s, 0.008), (0.176 * s, 0.026), (0.222 * s, 0.062),
                     (0.236 * s, 0.108), (0.210 * s, 0.152, 1), (0.150 * s, 0.154), (0.078 * s, 0.150, 1),
                     (0.070 * s, 0.092)]
-        geos.append(chased_plate(psurf, outline(pec_ctrl), 0.015, [], bevel=0.0042, step=0.0020, lift=0.001, panel=0.016))
-        geos.append(_border(pec_ctrl, psurf, inset=0.0075, w=0.0026, z=0.0155))
         # the figure's pectoral scroll: from the medallion's upper corner the arm runs out along the
         # top of the plate and rolls down into its eye at the outer end; a small curl sits beside it
         arm = spline([(0.090 * s, 0.120), (0.112 * s, 0.132), (0.138 * s, 0.134), (0.160 * s, 0.128)], False, 14)
         eye = spiral(0.160 * s, 0.100, 0.028, 0.006, 1.2, start=math.pi / 2, sign=-s, n=90)
-        geos.append(_relief(np.vstack([arm, eye[1:]]), psurf, w=0.0085, h=0.0075, z=0.0165, taper=0.08))
+        scroll = np.vstack([arm, eye[1:]])
         lead = spline([(0.190 * s, 0.112), (0.200 * s, 0.106), (0.208 * s, 0.100)], False, 6)
         curl = spiral(0.208 * s, 0.084, 0.016, 0.004, 1.0, start=math.pi / 2, sign=-s, n=50)
-        geos.append(_relief(np.vstack([lead, curl[1:]]), psurf, w=0.0060, h=0.0058, z=0.0165, taper=0.12))
+        flourish = np.vstack([lead, curl[1:]])
+        # close-up finish: the panel line ran under the scroll arm (a trench under the relief, seen
+        # as a saw-tooth seam along its foot) and the rim ran through the small curl
+        keepout = [(scroll, 0.0085 + 0.0012), (flourish, 0.0060 + 0.0012)] if fine else None
+        rim_clear = [(flourish, 0.0060 + 0.0026 + 0.0015)] if fine else None
+        geos.append(chased_plate(psurf, outline(pec_ctrl), 0.015, [], bevel=0.0042, step=0.0020, lift=0.001, panel=0.016,
+                                 keepout=keepout))
+        geos.append(_border(pec_ctrl, psurf, inset=0.0075, w=0.0026, z=0.0155, clear=rim_clear))
+        geos.append(_relief(scroll, psurf, w=0.0085, h=0.0075, z=0.0165, taper=0.08))
+        geos.append(_relief(flourish, psurf, w=0.0060, h=0.0058, z=0.0165, taper=0.12))
     # The chest medallion: a gem-cut hexagon (narrow flat top, steep chamfers out to its widest
     # point a third of the way down, long edges meeting in a deep point), with a double frame,
     # two volutes whose eyes sit high at the sides and a broad spade below them.
     medal = outline(sym([(0, -0.012, 1), (0.080, 0.068, 1), (0.080, 0.124, 1), (0.047, 0.152, 1), (0, 0.152)]), 2)
     MT = 0.040  # it stands proud of the pectorals, as on the figure
-    geos.append(surf.wrap(slab(medal, t=MT, bevel=0.0045, step=0.0024, slot='trim')))
-    geos.append(plate_rim(surf, medal, 0.0065, 0.0026, 0.0022, MT - 0.0007, 'gold'))
-    geos.append(plate_rim(surf, medal, 0.0150, 0.0017, 0.0015, MT - 0.0004, 'pale'))
-    for side in (1, -1):
-        lead = spline([(0.0, 0.098), (0.007 * side, 0.118), (0.018 * side, 0.133), (0.033 * side, 0.138)], False, 10)
-        vol = spiral(0.034 * side, 0.110, 0.028, 0.006, 1.15, start=math.pi / 2, sign=-side, n=90)
-        geos.append(_relief(np.vstack([lead, vol[1:]]), surf, w=0.0058, h=0.0058, z=MT + 0.0005, taper=0.08))
+    if fine:
+        # Its underside lay exactly on the shell's inner face (160 cm2 of z-fighting seen through
+        # the neck): start it inside the shell's thickness, and darken the part of the underside
+        # that shows above the neckline.
+        foot = T * 0.5
+        geos.append(surf.wrap(_underside(slab(medal, t=MT - foot, bevel=0.0045, step=0.0024, slot='trim')).xform(M((0, 0, foot)))))
+    else:
+        geos.append(surf.wrap(slab(medal, t=MT, bevel=0.0045, step=0.0024, slot='trim')))
     spade = outline(sym([(0, 0.006, 1), (0.008, 0.034), (0.016, 0.068), (0.015, 0.088), (0.006, 0.100), (0, 0.097)]))
+    # close-up finish: the volutes sat 0.6 mm into the outer frame and crossed the inner one, and
+    # the spade's point crossed the inner frame's V; lower them 2.5 mm and open the inner frame
+    drop = 0.0025 if fine else 0.0
+    volutes = []
+    for side in (1, -1):
+        # (the lead still starts on the spade's top, where the two volutes meet)
+        lead = spline([(0.0, 0.098), (0.007 * side, 0.118 - drop), (0.018 * side, 0.133 - drop),
+                       (0.033 * side, 0.138 - drop)], False, 10)
+        vol = spiral(0.034 * side, 0.110 - drop, 0.028, 0.006, 1.15, start=math.pi / 2, sign=-side, n=90)
+        volutes.append(np.vstack([lead, vol[1:]]))
+    frame_clear = ([(v, 0.0058 + 0.0017 + 0.0012) for v in volutes] +
+                   [(np.vstack([spade, spade[:1]]), 0.0017 + 0.0012)]) if fine else None
+    geos.append(plate_rim(surf, medal, 0.0065, 0.0026, 0.0022, MT - 0.0007, 'gold'))
+    geos.append(plate_rim(surf, medal, 0.0150, 0.0017, 0.0015, MT - 0.0004, 'pale', clear=frame_clear))
+    for v in volutes:
+        geos.append(_relief(v, surf, w=0.0058, h=0.0058, z=MT + 0.0005, taper=0.08))
     geos.append(surf.wrap(slab(spade, t=0.0065, bevel=0.0026, step=0.0016, slot='trim').xform(M((0, 0, MT - 0.0005)))))
     geos.append(_relief([(0.0, 0.018), (0.0, 0.090)], surf, w=0.0016, h=0.0016, z=MT + 0.0058, taper=0.25))
     if not variant.classic():
@@ -116,10 +169,14 @@ def chest():
             geos.append(chased_plate(neck, wall, 0.011, [], bevel=0.0034, step=0.0022, inner='inner', panel=0.012))
             geos.append(plate_rim(neck, wall, 0.0055, 0.0024, 0.0024, 0.0104, 'trim'))
     # the tall oval on the collar, right above the medallion, with a curl like a "6"
-    collar_oval = ellipse(0, 0.174, 0.015, 0.023, n=64)
-    geos.append(surf.wrap(slab(collar_oval, t=0.026, bevel=0.0040, step=0.0016, slot='trim')))
-    six = spiral(0.0, 0.167, 0.0085, 0.0015, 1.1, start=math.pi / 2, sign=1, n=50)
-    stem = spline([(0.005, 0.189), (0.004, 0.182), (0.0, 0.1755)], False, 6)
+    # (close-up finish: it touched the medallion along a 1 mm sliver; seat it 3 mm lower, with the
+    # underside that shows through the neck in the inner finish)
+    seat = 0.003 if fine else 0.0
+    collar_oval = ellipse(0, 0.174 - seat, 0.015, 0.023, n=64)
+    oval = slab(collar_oval, t=0.026, bevel=0.0040, step=0.0016, slot='trim')
+    geos.append(surf.wrap(_underside(oval) if fine else oval))
+    six = spiral(0.0, 0.167 - seat, 0.0085, 0.0015, 1.1, start=math.pi / 2, sign=1, n=50)
+    stem = spline([(0.005, 0.189 - seat), (0.004, 0.182 - seat), (0.0, 0.1755 - seat)], False, 6)
     geos.append(_relief(np.vstack([stem, six[1:]]), surf, w=0.0024, h=0.0024, z=0.0262, taper=0.15))
     # One smooth, domed abdominal plate tucked under the chest's lower edge, with the faint
     # crease down the middle that the figure has (no lames).
@@ -133,14 +190,16 @@ def chest():
     abd = sym([(0.0, -0.214, 1), (0.114, -0.205, 1), (0.127, -0.150), (0.141, -0.075),
                (0.149, 0.004, 1), (0.085, -0.008), (0.0, -0.018)])
     crease = [(spline([(0.0, -0.052), (0.0, -0.125), (0.0, -0.196)], False, 10), 0.0034, 0.0016)]
+    # (close-up finish: tucked 1.5 mm deeper, its rim no longer pokes through the shell's inner face)
+    tuck = -0.0110 if fine else -0.0095
     geos.append(chased_plate(belly, outline(abd), 0.0085, crease, bevel=0.003, step=0.0026,
-                             lift=-0.0095, inner='inner', panel=0.012))
-    geos.append(_border(abd, belly, inset=0.0055, w=0.0018, h=0.0018, z=0.0085 - 0.0095))
+                             lift=tuck, inner='inner', panel=0.012))
+    geos.append(_border(abd, belly, inset=0.0055, w=0.0018, h=0.0018, z=0.0085 + tuck))
     # the EX abdomen is segmented: two curved ridges across the plate
     for y0, half in (() if variant.classic() else ((-0.072, 0.128), (-0.142, 0.112))):
         ridge = spline([(-half, y0 + 0.012), (-half * 0.5, y0 - 0.006), (0.0, y0 - 0.012),
                         (half * 0.5, y0 - 0.006), (half, y0 + 0.012)], False, 16)
-        geos.append(_relief(ridge, belly, w=0.0042, h=0.0036, z=0.0085 - 0.0095, taper=0.1))
+        geos.append(_relief(ridge, belly, w=0.0042, h=0.0036, z=0.0085 + tuck, taper=0.1))
     return geos
 
 

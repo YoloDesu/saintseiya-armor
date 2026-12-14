@@ -17,6 +17,33 @@ from mathutils import geometry, kdtree, Vector
 # plates, where the engraving lives, get the full density; the hidden insides stay coarse.
 DETAIL = float(os.environ.get('ARMOR_DETAIL', '0.5'))
 
+# Close-up finish, switched on per piece with `with premium():` while it is built (the classic
+# peitoral is the proof of concept, see docs/pipeline-das-armaduras.md, 4.9). It changes the
+# tessellation only, never the design: caps drop the slivers that closed reflex and collinear
+# outline vertices and bevel insets stop crossing themselves at acute corners (holes and
+# non-manifold edges), bevels get six steps per quarter instead of four, and raised lines are
+# re-interpolated smoothly and sampled by curvature, with a 14-segment dome, a width kept inside
+# the curve's radius and their taper closed by a pole instead of a collapsed section (_ribbon_fine).
+# Off by default, so every other piece builds byte for byte as before.
+PREMIUM = False
+
+
+class premium:
+    """Context manager: builds the geometry inside it with the close-up finish."""
+
+    def __init__(self, on=True):
+        self.on = on
+
+    def __enter__(self):
+        global PREMIUM
+        self.saved, PREMIUM = PREMIUM, bool(self.on) or PREMIUM
+        return self
+
+    def __exit__(self, *exc):
+        global PREMIUM
+        PREMIUM = self.saved
+        return False
+
 # ---------------------------------------------------------------- 2D curves
 
 
@@ -318,7 +345,50 @@ def _cap(bnd, loops, pts, clearance):
     tris[~ccw] = tris[~ccw][:, [0, 2, 1]]
     nb = len(bnd)
     index = np.array([(o[0] if len(o) and o[0] < nb else -1) for o in orig], np.int64)
+    if PREMIUM:
+        tris = tris[~_outside_slivers(tris, index, loops)]
     return xy, tris, index
+
+
+def _outside_slivers(tris, index, loops):
+    """Hull triangles left outside the plate along its own outline. The convex-hull
+    triangulation fills every dent of the outline (three consecutive vertices around a reflex
+    one) and every run of collinear outline vertices (a zero-area triangle) with a sliver whose
+    centroid lies on the outline itself, so the point-in-polygon test above keeps it about half
+    the time. Kept, it leaves one edge with three faces and one with a single face (a hole)
+    where the cap meets the bevel. Loops are oriented with the material on their left (outer
+    CCW, holes CW), so a triangle prev-cur-next is inside the material only where the outline
+    turns left at cur."""
+    if not len(tris):
+        return np.zeros(0, bool)
+    sizes = np.array([len(L) for L in loops])
+    starts = np.concatenate([[0], np.cumsum(sizes)[:-1]])
+    pts = np.vstack(loops)
+    b = index[tris]
+    drop = np.zeros(len(tris), bool)
+    on = (b >= 0).all(axis=1)
+    for r in np.flatnonzero(on):
+        ids = b[r]
+        loop = np.searchsorted(starts, ids, side='right') - 1
+        if loop[0] != loop[1] or loop[0] != loop[2]:
+            continue
+        p, q, t = pts[ids[0]], pts[ids[1]], pts[ids[2]]
+        twice_area = abs((q[0] - p[0]) * (t[1] - p[1]) - (q[1] - p[1]) * (t[0] - p[0]))
+        longest = max(np.sum((q - p) ** 2), np.sum((t - q) ** 2), np.sum((p - t) ** 2))
+        if twice_area <= 1e-4 * longest:  # collinear outline vertices: no interior to cover
+            drop[r] = True
+            continue
+        n, s = sizes[loop[0]], starts[loop[0]]
+        local = sorted(int(i - s) for i in ids)
+        # the three positions must be consecutive on the loop (allowing for the wrap)
+        for k in range(3):
+            prev, cur, nxt = local[k], local[(k + 1) % 3], local[(k + 2) % 3]
+            if (cur - prev) % n == 1 and (nxt - cur) % n == 1:
+                p, q, t = pts[s + prev], pts[s + cur], pts[s + nxt]
+                turn = (q[0] - p[0]) * (t[1] - q[1]) - (q[1] - p[1]) * (t[0] - q[0])
+                drop[r] = turn <= 0
+                break
+    return drop
 
 
 def _local_width(loop, n):
@@ -367,11 +437,44 @@ def _safe_inset(loop, n, m, b):
     return k
 
 
-def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gold', grid=None, guides=None, inner=None):
+def _local_crossings(q, window=16):
+    """Segments of a closed loop that properly cross another segment at most `window` places
+    further along (the bow-tie an inset loop makes at an acute corner)."""
+    n = len(q)
+    A, B = q, np.roll(q, -1, axis=0)
+    bad = np.zeros(n, bool)
+
+    def side(p, a, b):
+        return (b[:, 0] - a[:, 0]) * (p[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (p[:, 0] - a[:, 0])
+    for d in range(2, min(window, n - 2) + 1):
+        C, D = np.roll(A, -d, axis=0), np.roll(B, -d, axis=0)
+        hit = (side(C, A, B) * side(D, A, B) < 0) & (side(A, C, D) * side(B, C, D) < 0)
+        bad |= hit
+        bad |= np.roll(hit, d)
+    return bad
+
+
+def _uncross(loop, n, m, b):
+    """Shrinks the bevel inset around acute corners until the inset loop no longer crosses
+    itself. A crossing makes the cap triangulation insert a vertex the bevel ring does not have,
+    which leaves a hole at each sharp corner of the plate (both caps)."""
+    k = np.ones(len(loop))
+    for _ in range(24):
+        bad = _local_crossings(loop + n * (b * m * k)[:, None])
+        if not bad.any():
+            break
+        k[bad | np.roll(bad, 1) | np.roll(bad, -1)] *= 0.6
+    return m * k
+
+
+def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='gold', grid=None, guides=None, inner=None):
     """A plate in sheet space: outline (and holes) extruded to thickness t with rounded edges.
     Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell).
     The top cap is meshed at DETAIL density (plus `guides` along engravings); the bottom cap,
-    which is never engraved, stays coarse."""
+    which is never engraved, stays coarse. prof: steps per quarter of the rounded edge (4, or 6
+    with the close-up finish)."""
+    if prof is None:
+        prof = max(4, dense(6, 4)) if PREMIUM else 4
     outer = orient(adaptive(outline, step), True)
     hs = [orient(adaptive(h, step), False) for h in holes]
     step = step * DETAIL
@@ -401,6 +504,8 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gol
         n_prev /= np.maximum(np.linalg.norm(n_prev, axis=1, keepdims=True), 1e-12)
         m_ = 1.0 / np.maximum(0.12, np.sum(n_ * n_prev, axis=1))
         m_ = m_ * _safe_inset(loop, n_, m_, b)
+        if PREMIUM:
+            m_ = _uncross(loop, n_, m_, b)
         base = len(V)
         for (ins, z) in prof_pts:
             q = loop + n_ * (ins * m_)[:, None]
@@ -445,8 +550,153 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gol
     return Geo(V, F, slot, FS if inner else None)
 
 
+def _smooth_line(path, closed, fine):
+    """The line re-interpolated as a Catmull-Rom curve through its points and resampled every
+    `fine` metres. Volutes arrive as polylines (90 points over 1.2 turns: a 4.8-degree kink at
+    every point); resampled as they are, the kinks stay in the ribbon and the curvature measured
+    on them swings between the vertices and the straight chords."""
+    P = np.asarray(path, float)
+    if len(P) > 1:
+        P = P[np.concatenate([[True], np.linalg.norm(np.diff(P, axis=0), axis=1) > 1e-9])]
+    if closed and len(P) > 3 and np.linalg.norm(P[0] - P[-1]) < 1e-9:
+        P = P[:-1]
+    if len(P) >= 3:
+        seg = np.linalg.norm(np.diff(np.vstack([P, P[:1]]) if closed else P, axis=0), axis=1)
+        P = spline([tuple(p) for p in P], closed, max(1, int(np.ceil(seg.max() / fine))))
+    return resample(P, fine, closed)
+
+
+def _keep_samples(P, k, closed, turn_deg=3.0, far=0.0012, dk=0.03):
+    """Indices of the fine samples a raised line keeps for the close-up finish: one every
+    `turn_deg` of turning (a 6 mm volute eye gets about 120 per turn instead of 19), every `far`
+    metres on straight runs, and wherever its section has changed by `dk` (the tapered tips).
+    The spacings widen with coarser builds, so the lite model stays light."""
+    n = len(P)
+    if n < 4:
+        return np.arange(n)
+    d = np.diff(np.vstack([P, P[:1]]) if closed else P, axis=0)
+    heading = np.arctan2(d[:, 1], d[:, 0])
+    length = np.linalg.norm(d, axis=1)
+    scale = max(1.0, DETAIL / 0.5)
+    limit, reach, change = math.radians(turn_deg) * scale, coarse(far), dk * scale
+    keep, run, turn, last = [0], 0.0, 0.0, k[0]
+    for i in range(1, n):
+        run += length[i - 1]
+        if i >= 2:
+            turn += abs((heading[i - 1] - heading[i - 2] + math.pi) % (2 * math.pi) - math.pi)
+        if run >= reach * 0.999 or turn >= limit or abs(k[i] - last) >= change:
+            keep.append(i)
+            run, turn, last = 0.0, 0.0, k[i]
+    if not closed and keep[-1] != n - 1:
+        keep.append(n - 1)
+    return np.array(keep)
+
+
+def _room(P, closed, width, stencil=0.0012, window=0.002, slope=60.0):
+    """Fraction of the half-width the line's curvature allows at each fine sample: 82% of the
+    radius of the circle through the points `stencil` metres before and after, then the
+    tightest value within `window` metres, changing by at most `slope` per metre (6% of the
+    section per millimetre: a faster narrowing tilts the dome's flanks past the 38-degree
+    sharp-edge angle and shows as a crease across the volute), eased."""
+    n = len(P)
+    if n < 3:
+        return np.ones(n)
+    step = max(float(np.linalg.norm(P[1] - P[0])), 1e-9)
+    m = max(1, int(round(stencil / step)))
+    idx = np.arange(n)
+    if closed:
+        a, c = P[(idx - m) % n], P[(idx + m) % n]
+    else:
+        a, c = P[np.clip(idx - m, 0, n - 1)], P[np.clip(idx + m, 0, n - 1)]
+    ab, bc, ca = (np.linalg.norm(u, axis=1) for u in (P - a, c - P, c - a))
+    twice = np.abs((P - a)[:, 0] * (c - P)[:, 1] - (P - a)[:, 1] * (c - P)[:, 0])
+    radius = np.where(twice > 1e-15, ab * bc * ca / np.maximum(2 * twice, 1e-18), np.inf)
+    room = np.minimum(1.0, 0.82 * radius / max(width, 1e-9))
+    w = max(1, int(round(window / step)))
+    pad = (lambda r: np.concatenate([r[-w:], r, r[:w]])) if closed else (lambda r: np.pad(r, w, mode='edge'))
+    r = pad(room)
+    room = np.min([r[k:k + n] for k in range(2 * w + 1)], axis=0)
+    rise = slope * step
+    for _ in range(2 if closed else 1):
+        for i in range(1, n):
+            room[i] = min(room[i], room[i - 1] + rise)
+        for i in range(n - 2, -1, -1):
+            room[i] = min(room[i], room[i + 1] + rise)
+        if closed:
+            room[0] = min(room[0], room[-1] + rise)
+    r = pad(room)
+    return np.mean([r[k:k + n] for k in range(2 * w + 1)], axis=0)
+
+
+def _ribbon_fine(path, width, height, z0, closed, taper, slot):
+    """ribbon() with the close-up finish. Same design (section, taper profile and length), built
+    for close-ups:
+    - the line is re-interpolated as a smooth curve and sampled by curvature instead of every
+      2 mm (the volute eyes came out as 19-sided polygons);
+    - a 14-segment dome (12.9 degrees a step instead of 30, which read as flutes);
+    - where the line curls tighter than the ribbon is wide (the inner end of every volute: a
+      6 mm radius under an 8.5 mm half-width) the section folded over itself and showed as torn
+      metal at the eye; its width is kept within 82% of the local radius of curvature (_room),
+      blended in by product so the narrowing has no kink;
+    - the taper keeps its sin^0.7 profile but is sampled densely where the section changes and
+      ends in a single pole vertex; the old last section collapsed onto itself and left a
+      pinched, notched tip."""
+    fine = _smooth_line(np.asarray(path, float), closed, coarse(0.0004))
+    room = _room(fine, closed, width)
+    if closed or taper <= 0 or len(fine) < 3:
+        k_fine = room.copy()
+    else:
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(fine, axis=0), axis=1))])
+        reach = max(taper * s[-1], 1e-9)
+        ease = np.clip(np.minimum(s, s[-1] - s) / reach, 0, 1)
+        k_fine = np.sin(ease * math.pi / 2) ** 0.7 * room
+        k_fine[0] = k_fine[-1] = 0.0
+    keep = _keep_samples(fine, k_fine, closed)
+    P, k = fine[keep], k_fine[keep]
+    T = np.roll(fine, -1, axis=0) - np.roll(fine, 1, axis=0)
+    if not closed and len(fine) > 1:
+        T[0] = fine[1] - fine[0]
+        T[-1] = fine[-1] - fine[-2]
+    T = T[keep]
+    T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-12)
+    seg = dense(14, 6)
+    sec = [(math.cos(math.pi * j / seg), math.sin(math.pi * j / seg)) for j in range(seg + 1)]
+    sec += [(-0.55, -0.35), (0.55, -0.35)]
+    m = len(sec)
+    V, F, ring = [], [], []
+    for p, t, kk in zip(P, T, k):
+        if kk <= 1e-6:
+            ring.append([len(V)] * m)
+            V.append((p[0], p[1], z0))
+            continue
+        nn = np.array([-t[1], t[0]])
+        idx = []
+        for (cx, cz) in sec:
+            idx.append(len(V))
+            V.append((p[0] + nn[0] * cx * width * kk, p[1] + nn[1] * cx * width * kk, z0 + cz * height * kk))
+        ring.append(idx)
+    count = len(ring) if closed else len(ring) - 1
+    for i in range(count):
+        a, b = ring[i], ring[(i + 1) % len(ring)]
+        for j in range(m):
+            j2 = (j + 1) % m
+            q = [a[j], b[j], b[j2], a[j2]]
+            q = [v for x, v in enumerate(q) if v not in q[:x]]
+            if len(q) >= 3:
+                F.append(tuple(q))
+    if not closed:
+        # an end left open by a section that did not reach zero (taper <= 0) gets a flat cap
+        if k[0] > 1e-6:
+            F.append(tuple(reversed(ring[0])))
+        if k[-1] > 1e-6:
+            F.append(tuple(ring[-1]))
+    return Geo(V, F, slot)
+
+
 def ribbon(path, width=0.003, height=0.002, z0=0.0, step=0.004, closed=False, taper=0.25, seg=6, slot='trim'):
     """Raised rounded line in sheet space (ornament, border). path: (n,2). Sits on z0."""
+    if PREMIUM:
+        return _ribbon_fine(path, width, height, z0, closed, taper, slot)
     P = adaptive(path, step, closed)
     n = len(P)
     T = np.roll(P, -1, axis=0) - np.roll(P, 1, axis=0)

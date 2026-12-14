@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from armorkit import kit
 from armorkit.kit import Surface, coarse, inside, merge, min_dist, offset, orient, resample, ribbon, slab, spline, stud_geo
 
 
@@ -19,6 +20,29 @@ def interp(x, xs, ys):
     p2 = ys[i + 1]
     p3 = ys[np.minimum(i + 2, len(ys) - 1)]
     return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3)
+
+
+def interp_c1(x, xs, ys):
+    """interp() made tangent-continuous. interp() is a uniform Catmull-Rom over knots that are
+    not evenly spaced, so its slope jumps at every knot (by 0.19 at y = 0.20 on the torso
+    width): the surface it shapes folds along those lines, polished plates show a break in the
+    reflection, and reliefs wrapped out along the normals show a seam across them. This is a
+    cubic Hermite through the same knots whose tangent at each knot is the mean of interp()'s
+    two one-sided slopes, the closest C1 curve to the original (0.7 mm at most on the torso)."""
+    xs = np.asarray(xs, float)
+    ys = np.asarray(ys, float)
+    h = np.diff(xs)
+    p = np.concatenate([[ys[0]], ys, [ys[-1]]])  # clamped neighbours, as in interp()
+    N = (p[2:] - p[:-2]) / 2  # Catmull-Rom tangent per unit of segment parameter
+    left = np.concatenate([[N[0] / h[0]], N[1:] / h])
+    right = np.concatenate([N[:-1] / h, [N[-1] / h[-1]]])
+    m = 0.5 * (left + right)
+    x = np.clip(np.asarray(x, float), xs[0], xs[-1])
+    i = np.clip(np.searchsorted(xs, x) - 1, 0, len(xs) - 2)
+    hh = xs[i + 1] - xs[i]
+    t = (x - xs[i]) / hh
+    return ((2 * t ** 3 - 3 * t ** 2 + 1) * ys[i] + (t ** 3 - 2 * t ** 2 + t) * hh * m[i] +
+            (-2 * t ** 3 + 3 * t ** 2) * ys[i + 1] + (t ** 3 - t ** 2) * hh * m[i + 1])
 
 
 def sym(half):
@@ -39,7 +63,8 @@ R0 = 0.18
 
 
 def torso_w(y):
-    return interp(y, TORSO_Y, TORSO_W)
+    # the close-up finish (classic peitoral) uses the tangent-continuous curve, see interp_c1
+    return (interp_c1 if kit.PREMIUM else interp)(y, TORSO_Y, TORSO_W)
 
 
 def chest_surface(lift=0.0, pecs=True):
@@ -83,22 +108,44 @@ def outline(ctrl, samples=10):
     return spline(ctrl, True, samples)
 
 
-def plate_rim(surf, contour, inset, width, height, z, slot='trim'):
-    """Break a rim where the plate narrows too far to support its full width."""
+def clear_of(points, keepout):
+    """True where a sheet-space point stays clear of every keep-out zone. keepout: a list of
+    (path, clearance): a relief's centre line and how far from it nothing else may run (its
+    half-width plus the other line's half-width plus a margin)."""
+    ok = np.ones(len(points), bool)
+    for path, clearance in keepout or ():
+        ok &= min_dist(points, resample(np.asarray(path, float), 0.0006, closed=False)) > clearance
+    return ok
+
+
+def plate_rim(surf, contour, inset, width, height, z, slot='trim', clear=None):
+    """Break a rim where the plate narrows too far to support its full width.
+    clear: keep-out zones (see clear_of) where an ornament crosses the rim: the rim stops short
+    of it with a short rounded taper instead of running into it (two tubes fused into a lump)."""
     loop = orient(resample(contour, 0.0018), True)
     # the inset path folds at tips narrower than the inset; a rim run along the fold turns
     # inside out there (dark specks at star points and crest tips)
     path = resample(_relax(_unfold(offset(loop, inset))), 0.0018, closed=True)
     keep = inside(path, loop) & (min_dist(path, loop) > max(width + 0.0025, 0.76 * inset))
+    cleared = ~clear_of(path, clear) if clear else np.zeros(len(path), bool)
+    keep &= ~cleared
     if keep.all():
         return surf.wrap(ribbon(path, width, height, z0=z, closed=True, slot=slot))
     start = np.flatnonzero(~keep)[0]
     order = np.roll(np.arange(len(path)), -start)
-    spans = np.split(order, np.flatnonzero(np.diff(keep[order])) + 1)
-    return merge([
-        surf.wrap(ribbon(path[span], width, height, z0=z, taper=0.24, slot=slot))
-        for span in spans if len(span) > 7 and keep[span[0]]
-    ], slot)
+    out = []
+    for pos in np.split(np.arange(len(order)), np.flatnonzero(np.diff(keep[order])) + 1):
+        span = order[pos]
+        if len(span) <= 7 or not keep[span[0]]:
+            continue
+        taper = 0.24
+        ends = [order[(pos[0] - 1) % len(order)], order[(pos[-1] + 1) % len(order)]]
+        if cleared[ends].any():
+            # stopping at an ornament: a 5 mm taper, not a quarter of the span
+            length = float(np.sum(np.linalg.norm(np.diff(path[span], axis=0), axis=1)))
+            taper = min(0.24, 0.005 / max(length, 1e-6))
+        out.append(surf.wrap(ribbon(path[span], width, height, z0=z, taper=taper, slot=slot)))
+    return merge(out, slot)
 
 
 def plate_rivets(surf, contour, inset, every, z, r=0.0038, h=None, slot='pale'):
@@ -209,14 +256,41 @@ def groove_guides(marks):
     return np.vstack(guides) if guides else np.zeros((0, 2))
 
 
-def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold', inner=None, panel=None):
+def _keep_clear(marks, keepout):
+    """Drops the stretches of engraved lines that would run under a relief (keep-out zones as in
+    clear_of). A groove under a raised line leaves the line bridging a trench, and its walls
+    show as a saw-tooth seam along the relief's foot."""
+    out = []
+    for mark in marks:
+        path, width, depth, closed = _mark(mark)
+        P = resample(path, 0.0012, closed=closed)
+        ok = clear_of(P, [(p, c + width) for p, c in keepout])
+        if ok.all():
+            out.append((P, width, depth, closed))
+            continue
+        if closed:
+            start = np.flatnonzero(~ok)[0]
+            order = np.roll(np.arange(len(P)), -start)
+        else:
+            order = np.arange(len(P))
+        for span in np.split(order, np.flatnonzero(np.diff(ok[order])) + 1):
+            if len(span) > 6 and ok[span[0]]:
+                out.append((P[span], width, depth))
+    return out
+
+
+def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold', inner=None, panel=None,
+                 keepout=None, prof=None):
     """Cut grooves into the top cap of a wrapped casting, leaving the inside intact.
-    panel: inset of an engraved line that follows the outline."""
+    panel: inset of an engraved line that follows the outline.
+    keepout: reliefs that will sit on this plate (see clear_of); no groove runs under them."""
     marks = list(marks)
     if panel:
         marks += panel_line(contour, panel)
+    if keepout:
+        marks = _keep_clear(marks, keepout)
     guides = groove_guides(marks)
-    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=guides if len(guides) else None, inner=inner)
+    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=guides if len(guides) else None, inner=inner, prof=prof)
     cap = g.V[:, 2] >= thickness - 1e-7
     xy = g.V[cap, :2]
     depth = chase_depth(xy, marks)

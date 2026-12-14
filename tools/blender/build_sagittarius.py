@@ -68,9 +68,16 @@ def greave():
     return root
 
 
+def chest_plate():
+    # The classic peitoral is the proof of concept of the close-up finish (kit.premium; see
+    # docs/pipeline-das-armaduras.md, 4.9). The EX keeps the standard build for now.
+    with kit.premium(variant.classic()):
+        return blend.make_object('peitoral', torso.chest())
+
+
 PIECES = {
     'elmo': lambda: blend.make_object('elmo', (classic if variant.classic() else head).helmet()),
-    'peitoral': lambda: blend.make_object('peitoral', torso.chest()),
+    'peitoral': chest_plate,
     'dorsal': lambda: back_plate(),
     'cinturao': lambda: blend.make_object('cinturao', torso.belt()),
     'saiote': lambda: blend.make_object('saiote', torso.skirt()),

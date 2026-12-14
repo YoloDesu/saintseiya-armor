@@ -42,7 +42,7 @@ npm run build
 node tools/qa/viewer-shots.mjs tmp/qa
 ```
 
-Abre o build no Edge ou Chrome headless e captura as três formas, os acabamentos, o desenho técnico, o modelo leve, a versão clássica, a troca de versão na página e a interface (18 cenas), com o tempo até o palco ficar pronto e a taxa de quadros girando a câmera. O script falha se a página der erro, se a armadura não aparecer ou se algum quadro tiver "fireflies" (pixels verdes ou vermelhos saturados, a assinatura de NaN no sombreamento espalhado pelo bloom). Sem GPU, use `SHOT_GL=swiftshader`. No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
+Abre o build no Edge ou Chrome headless e captura as três formas, os acabamentos, o desenho técnico, o modelo leve, a versão clássica, o peitoral clássico de perto, a troca de versão na página e a interface (19 cenas), com o tempo até o palco ficar pronto e a taxa de quadros girando a câmera. O script falha se a página der erro, se a armadura não aparecer ou se algum quadro tiver "fireflies" (pixels verdes ou vermelhos saturados, a assinatura de NaN no sombreamento espalhado pelo bloom). Sem GPU, use `SHOT_GL=swiftshader`. No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
 
 ## Modelo detalhado (Blender)
 
