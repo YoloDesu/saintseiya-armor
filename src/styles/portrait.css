@@ -57,8 +57,10 @@
 #stage[data-layout='portrait'] .ctab .thumb img { width: 70px; height: 40px; }
 #stage[data-layout='portrait'] .ctab b { font-size: 12px; }
 #stage[data-layout='portrait'] .ctab small { font-size: 11px; }
+/* under the tool row, over the night sky: the marble plinth below is too bright to read it on */
 #stage[data-layout='portrait'] .touch-hint {
-  display: block; left: 0; top: calc(960px + var(--by)); width: var(--stage-w); text-align: center;
+  display: block; left: 24px; top: 386px; text-align: left;
   font-size: 11px; letter-spacing: 0.2em; color: var(--grey-2); pointer-events: none;
+  text-shadow: 0 1px 8px rgba(5, 8, 15, 0.95);
 }
 #stage[data-layout='portrait'] .hotspot-card { width: 300px; }

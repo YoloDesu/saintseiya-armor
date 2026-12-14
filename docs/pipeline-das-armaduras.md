@@ -43,6 +43,7 @@ tools/blender/
     bake.py          oclusão por vértice no Cycles (COLOR_0)
   sagittarius/       específico de Sagitário (peças, superfícies, motivos)
   build_sagittarius.py   monta as peças, assa, exporta completo e leve, verifica o GLB
+  build_pedestal.py      o pedestal do Santuário, comum a todas as armaduras (seção 7.1)
 tools/qa/viewer-shots.mjs   QA visual do site
 src/app/three/       visualizador (cena, materiais, passes, poses)
 src/app/cloths/<signo>/model/  poses, ordem de montagem, adaptador do GLB
@@ -56,7 +57,7 @@ O fluxo é sempre o mesmo: **código Python gera a malha no Blender → bake →
 - Cada peça é um nó raiz com o id da peça (`elmo`, `peitoral`, `asa`…). O site procura os nós pelo nome.
 - Só o lado esquerdo é modelado; o site espelha para o direito (`sided()` em `detailed.ts`).
 - Partes articuladas são filhos com nome próprio e origem na articulação: `asa_pena0..9`, `asa_sec0..6`, `asa_braco`, `ombreira_lames`, `perneira_sapata`, `caixa_tampa`, `caixa_frente`, `dorsal_encaixes`. O site os anima pelos canais `wings` e `draw`.
-- O nome do material escolhe o acabamento no site: `gold`, `trim`, `pale`, `dark`, `gem` e `inner`. O site descarta os materiais do GLB e usa os seus.
+- O nome do material escolhe o acabamento no site: `gold`, `trim`, `pale`, `dark`, `gem` e `inner`. O site descarta os materiais do GLB e usa os seus. Os slots `marble` e `stone` (não metálicos, `blend.DIELECTRIC`) são do pedestal; um GLB de armadura que os traga falha na verificação.
 - `COLOR_0` carrega a oclusão assada (seção 6).
 - A estrutura da forma Objeto (`estrutura`) é modelada já nas coordenadas do mundo dessa forma; as demais peças são modeladas no próprio referencial e posicionadas pelas poses em TypeScript.
 - `REQUIRED` e `verify_glb()` em `build_sagittarius.py` listam os nós que o site espera. Toda peça ou nó novo entra nessa lista.
@@ -159,6 +160,20 @@ No totem, peças da vestimenta assumem outros papéis: a `dorsal` vira a sela e 
 | Sombras PCF 2048, raio 2,2 | `environment.ts` | Mapa redesenhado só enquanto algo se move. |
 | Nível de detalhe | `detailed.ts` | Completo em desktop, leve em celular ou máquina modesta; `?lod=full|lite` força. |
 
+### 7.1 Pedestal do Santuário
+
+O pedestal é comum a todas as armaduras e segue o mesmo pipeline: `tools/blender/build_pedestal.py` gera, assa e exporta `public/models/pedestal.glb` (1,15 M triângulos, 2 MB) e `pedestal-lite.glb` (0,33 M, 0,7 MB):
+
+```
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_pedestal.py -- --out public/models/pedestal.glb --lite public/models/pedestal-lite.glb [--preview <pasta>]
+```
+
+- Forma: crepidoma grego redondo (sapata com toro, degrau com óvolo, tambor com o friso), perfil feito num único `lathe`. Topo em y = 0, base em y = -0,22, logo acima do recorte do visualizador (-0,23).
+- Friso de grega (meandro) em ouro sobre uma faixa de mármore negro no tambor. O ouro sobre o mármore branco sumia; a faixa escura é o que faz o desenho ler.
+- No piso, o círculo do zodíaco em mármore negro com os 12 signos em ouro. Cada signo é um nó (`pedestal_signo0` = Áries … `pedestal_signo11` = Peixes). Sagitário fica de frente para a câmera padrão (`FRONT`, `FRONT_DEG`); os outros seguem na ordem do zodíaco.
+- `pedestal.ts` no site: mármore com veios em ruído 3D no espaço do objeto (sem textura), oclusão assada, reflexo do estúdio reduzido (`env`), e o signo da armadura aberta aceso com uma aura sob ele (os traços têm um pixel na distância padrão). Um pedestal simples fica no lugar até o GLB carregar ou se ele falhar.
+- A versão leve é **reconstruída** com `DETAIL` maior (`--lite-detail 1.6`), não decimada: o Decimate dobra os chanfros de meio milímetro das incrustações e o mármore polido mostra as normais tortas como manchas de brilho.
+
 ## 8. Qualidade e testes
 
 Toda iteração passa por estas etapas, nesta ordem:
@@ -210,6 +225,8 @@ O teto combinado é de 30 MB para o modelo completo. Ficamos em 18,4 MB de prop�
 | GLB enorme depois do bake | Cores em 16 bits sem quantização | Quantizar em 64 níveis; aplicar o Decimate e requantizar no modelo leve. |
 | Peça reaproveitada sumida ou estranha na forma Objeto | Pose do totem atravessando a estrutura nova | Renderizar a forma Objeto após cada mudança; nós filhos por forma. |
 | Prévia preta no Blender | Render de montagem sem bake (o material de prévia espera `COLOR_0`) | Assar antes de renderizar. |
+| Mancha de brilho no mármore da versão leve | Decimate dobrando chanfros finos | Reconstruir com `DETAIL` maior em vez de decimar (feito no pedestal). |
+| Brilho do signo aceso invisível | Traços de 6 mm ficam com um pixel na distância padrão | Aura aditiva no piso sob o signo, além do emissivo. |
 
 ## 11. Pendências antes da próxima armadura
 
@@ -217,7 +234,7 @@ O teto combinado é de 30 MB para o modelo completo. Ficamos em 18,4 MB de prop�
 2. Generalizar `build_sagittarius.py` num build comum (peças, `TOGETHER`, `REQUIRED`, verificação e exportação como parâmetros da armadura).
 3. Versionar a exportação de poses e o render de montagem (`tools/qa/export-poses.ts` e `tools/blender/render_assembly.py`).
 4. Estender o QA visual para escolher a armadura pela URL.
-5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (meshopt), GTAO em meia resolução e o pedestal esculpido.
+5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (meshopt) e GTAO em meia resolução.
 
 ## 12. Checklist de uma nova armadura
 

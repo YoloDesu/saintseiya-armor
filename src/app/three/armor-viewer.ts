@@ -168,6 +168,7 @@ export class ArmorViewer {
 
   load(model: ClothModel, init: { form: FormId; finish: FinishId; exploded: boolean; intro: boolean }) {
     this.model = model;
+    this.stage.setSign(model.id);
     this.box = new PandoraBox(this.bank, model.emblem(), model.boxParts?.() ?? null);
     this.scene.add(this.box.root);
     this.box.root.traverse((o) => {

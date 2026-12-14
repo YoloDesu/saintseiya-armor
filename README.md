@@ -18,6 +18,7 @@ Também é possível desmontar a armadura (vista explodida), trocar o acabamento
 - three.js r187, carregado sob demanda: o bundle inicial tem cerca de 62 kB transferidos.
 - Modelo detalhado de Sagitário e da Caixa de Pandora esculpido no **Blender** via Python (`tools/blender`) e exportado como GLB com Draco: versão completa (cerca de 9,8 milhões de triângulos, 18,4 MB) para desktop e versão leve (cerca de 850 mil, 3,4 MB) para celulares e máquinas modestas. Cada vértice leva a oclusão assada no Cycles. O modelo procedural em three.js continua como reserva.
 - Céu: cúpula procedural (`sky.ts`) com nebulosas, a faixa da Via Láctea, galáxias espirais girando devagar e uma poeira de estrelas, sob milhares de estrelas cintilantes (as mais brilhantes em forma de ✦). Tudo deriva lentamente e se acende quando o cosmo é elevado; nos aparelhos modestos o céu é mais leve.
+- Pedestal do Santuário: crepidoma grego de mármore branco esculpido no Blender (`tools/blender/build_pedestal.py`), com friso de grega em ouro e o círculo do zodíaco em mármore negro com os 12 signos incrustados. O signo da armadura aberta se acende e pulsa com o cosmo. Os veios do mármore são desenhados no shader; há uma versão leve para celulares.
 - Renderização: ouro PBR com a oclusão assada (lavagem escura nos entalhes, interior das cascas apagado) e uma leve variação de polimento no espaço do objeto, estúdio de reflexão com faixas de luz, sombras de contato em tela (GTAO) nos computadores capazes, bloom e tons ACES. O acabamento Anime e o desenho técnico desenham o traço em tela (`InkPass`, Sobel sobre normais e profundidade), com custo independente da contagem de triângulos.
 - Fontes self-hosted: Saira e Barlow Semi Condensed, ambas com licença OFL.
 - Áudio da interface sintetizado com WebAudio, sem arquivos de som.
@@ -55,6 +56,8 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagitta
 blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral,asa --preview <pasta>
 # rascunho rápido sem o bake do Cycles:
 blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only asa --preview <pasta> --no-bake
+# o pedestal do Santuário (comum a todas as armaduras):
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_pedestal.py -- --out public/models/pedestal.glb --lite public/models/pedestal-lite.glb
 ```
 
 - `tools/blender/armorkit/kit.py` modela no "espaço de folha": cada placa é um contorno 2D com espessura e bordas arredondadas (`slab`). Frisos, espirais e bordas em relevo (`ribbon`) ficam no mesmo espaço. Tudo é então embrulhado sobre uma superfície curva (peito, cilindro do braço, cabeça…). Nas cascas, a face de baixo usa o material `inner` (ouro escuro e fosco), para que a armadura leia como metal oco.
@@ -89,7 +92,9 @@ src/app/
     materials.ts               acabamentos e slots de material (gold/trim/pale/dark)
     pose.ts                    poses, espelhamento e voo em arco entre poses
     pandora-box.ts             a Caixa de Pandora
-    environment.ts             céu, estrelas, pedestal e luzes
+    environment.ts             palco: estúdio de reflexão, luzes, brilho do piso
+    sky.ts                     céu com nebulosas, Via Láctea, galáxias girando e estrelas
+    pedestal.ts                pedestal grego de mármore com o zodíaco (GLB de build_pedestal.py)
 src/styles/      tokens do tema e layout do palco (desenhado em 1728×995 na paisagem e 760×1500 no retrato, escalado e esticado para preencher a janela: colunas presas às bordas, centro ao centro e a faixa inferior ao rodapé)
 ```
 

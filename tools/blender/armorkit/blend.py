@@ -9,7 +9,9 @@ from mathutils import Matrix, Vector
 
 from .kit import Geo, merge
 
-SLOTS = ['gold', 'trim', 'pale', 'dark', 'gem', 'inner']
+SLOTS = ['gold', 'trim', 'pale', 'dark', 'gem', 'inner', 'marble', 'stone']
+# slots that are not metal (stones and stone-like gems)
+DIELECTRIC = {'gem', 'marble', 'stone'}
 PREVIEW_COLORS = {
     'gold': ((0.74, 0.37, 0.070, 1), 0.29),
     'trim': ((0.95, 0.58, 0.150, 1), 0.20),
@@ -17,6 +19,8 @@ PREVIEW_COLORS = {
     'dark': ((0.13, 0.062, 0.018, 1), 0.48),
     'gem': ((0.1, 0.35, 0.95, 1), 0.05),
     'inner': ((0.13, 0.075, 0.025, 1), 0.48),
+    'marble': ((0.78, 0.74, 0.68, 1), 0.3),
+    'stone': ((0.03, 0.035, 0.05, 1), 0.25),
 }
 
 
@@ -33,7 +37,7 @@ def material(slot):
     bsdf = m.node_tree.nodes.get('Principled BSDF')
     col, rough = PREVIEW_COLORS[slot]
     bsdf.inputs['Base Color'].default_value = col
-    bsdf.inputs['Metallic'].default_value = 0.0 if slot == 'gem' else 1.0
+    bsdf.inputs['Metallic'].default_value = 0.0 if slot in DIELECTRIC else 1.0
     bsdf.inputs['Roughness'].default_value = rough
     return m
 
@@ -323,7 +327,7 @@ def preview_shading():
             nt.nodes.remove(n)
         out = nt.nodes.new('ShaderNodeOutputMaterial')
         bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
-        bsdf.inputs['Metallic'].default_value = 0.0 if slot == 'gem' else 1.0
+        bsdf.inputs['Metallic'].default_value = 0.0 if slot in DIELECTRIC else 1.0
         bsdf.inputs['Roughness'].default_value = rough
         attr = nt.nodes.new('ShaderNodeVertexColor')
         sep = nt.nodes.new('ShaderNodeSeparateColor')

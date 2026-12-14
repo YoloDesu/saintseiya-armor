@@ -100,6 +100,9 @@ def frame_object():
     return root
 
 
+# Material slots of a cloth GLB (the marble slot belongs to the plinth).
+CLOTH_SLOTS = {'gold', 'trim', 'pale', 'dark', 'gem', 'inner'}
+
 # Rigid assemblies baked as one (their parts never move apart); everything else bakes per object.
 TOGETHER = ('estrutura', 'perneira')
 
@@ -123,7 +126,7 @@ def verify_glb(path):
     missing = [n for n in REQUIRED if n not in names]
     mats = {m.get('name') for m in doc.get('materials', [])}
     assert not missing, f'missing nodes: {missing}'
-    assert mats == set(blend.SLOTS), f'unexpected materials: {mats}'
+    assert mats == CLOTH_SLOTS, f'unexpected materials: {mats}'
     nodes = {n['name']: n for n in doc['nodes']}
     for parent, child_names in {
         'asa': [n for n in REQUIRED if n.startswith('asa_')],

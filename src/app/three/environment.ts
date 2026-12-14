@@ -1,6 +1,7 @@
 // The Sanctuary stage: the cosmos behind it (sky.ts), a Greek marble plinth with gold inlays,
 // studio reflections for the metal and the lights.
 import * as THREE from 'three';
+import { PEDESTAL_LITE_URL, PEDESTAL_URL, Pedestal } from './pedestal';
 import { createSky, type Sky } from './sky';
 
 export interface Stage {
@@ -10,6 +11,8 @@ export interface Stage {
   sky: Sky;
   grid: THREE.GridHelper;
   key: THREE.DirectionalLight;
+  /** Lights the sign of the open cloth on the plinth's zodiac ring. */
+  setSign(clothId: string): void;
   update(t: number, cosmo: number, blueprint: boolean): void;
 }
 
@@ -105,32 +108,12 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, r
   scene.add(sky.dome, sky.stars);
   const stars = sky.stars;
 
-  // plinth
-  const pedestal = new THREE.Group();
-  const marble = new THREE.MeshStandardMaterial({ color: '#0c121e', roughness: 0.6, metalness: 0.05, envMapIntensity: 0.14 });
-  const gold = new THREE.MeshStandardMaterial({ color: '#c9a24a', roughness: 0.28, metalness: 1, emissive: '#7a5a10', emissiveIntensity: 0.25 });
-  const tiers: Array<[number, number, number, number]> = [[1.22, 1.26, 0.1, -0.17], [1.1, 1.13, 0.08, -0.08], [1.0, 1.03, 0.04, -0.02]];
-  for (const [rt, rb, h, y] of tiers) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 128), marble);
-    m.position.y = y;
-    m.receiveShadow = true;
-    pedestal.add(m);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(rt + 0.004, 0.007, 8, 160), gold);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = y + h / 2;
-    pedestal.add(ring);
-  }
-  const inner = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.004, 6, 160), gold);
-  inner.rotation.x = Math.PI / 2;
-  inner.position.y = 0.002;
-  pedestal.add(inner);
-  for (let k = 0; k < 12; k++) {
-    const a = (k / 12) * Math.PI * 2;
-    const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.006, 16), gold);
-    dot.position.set(Math.cos(a) * 0.91, 0.002, Math.sin(a) * 0.91);
-    pedestal.add(dot);
-  }
-  pedestal.traverse((o) => (o.raycast = () => undefined));
+  // the Greek marble plinth (pedestal.ts): a plain stand-in until the sculpted one loads
+  const plinth = new Pedestal();
+  const pedestal = plinth.group;
+  void plinth.load(rich ? PEDESTAL_URL : PEDESTAL_LITE_URL).then((ok) => {
+    if (ok) renderer.shadowMap.needsUpdate = true;
+  });
   scene.add(pedestal);
 
   const glow = new THREE.Mesh(
@@ -150,7 +133,9 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, r
 
   return {
     pedestal, glow, stars, sky, grid, key,
+    setSign: (id) => plinth.setSign(id),
     update(t, cosmo, blueprint) {
+      plinth.update(t, cosmo);
       sky.update(t, cosmo, renderer.getPixelRatio());
       sky.dome.visible = !blueprint;
       glow.material.opacity = blueprint ? 0 : 0.05 + cosmo * 0.5 + Math.sin(t * 1.3) * 0.015;
