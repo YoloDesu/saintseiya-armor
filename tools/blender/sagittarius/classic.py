@@ -155,6 +155,7 @@ def helmet():
 # ---------------------------------------------------------------- pauldron: wide flat crescent with lames
 
 def shoulder():
+    fine = kit.PREMIUM
     surf = _pad_surface()
     ctrl = [
         (-0.118, 0.0, 1), (-0.1, 0.045), (-0.05, 0.088), (0.03, 0.118), (0.11, 0.108), (0.175, 0.072),
@@ -162,13 +163,32 @@ def shoulder():
         (-0.03, -0.1), (-0.09, -0.06),
     ]
     T = 0.0075
-    geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0026, step=0.0036, inner='inner', panel=0.032)]
-    geos += _rings(surf, ctrl, T)
-    geos.append(plate_rivets(surf, outline(ctrl), 0.022, 0.038, T - 0.0015, r=0.0032))
+    geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0026, step=0.0036, inner='inner',
+                         panel=None if fine else 0.032)]
+    if fine:
+        # The statue has a polished lip and uninterrupted crescent faces.
+        geos += _rings(surf, ctrl, T, insets=(0.007,), w=(0.003,))
+    else:
+        geos += _rings(surf, ctrl, T)
+        geos.append(plate_rivets(surf, outline(ctrl), 0.022, 0.038, T - 0.0015, r=0.0032))
     # raised top layer: a second, smaller plate following the same curve
     top = [(-0.095, 0.0, 1), (-0.044, 0.053), (0.048, 0.081), (0.134, 0.063), (0.227, 0.011, 1),
            (0.135, -0.050), (0.049, -0.084), (-0.047, -0.054)]
     up = _pad_surface(lift=T - 0.001)
+    if fine:
+        # All three layers share a normal field, even on the upturned end.
+        # A vertical translation buries the lip along the sloping sides.
+        up = surf
+        top[4] = (0.220, 0.008, 1)
+        geos.append(chased_plate(up, outline(top), 0.010, [], bevel=0.0038, step=0.0023,
+                                 lift=T - 0.001, slot='gold'))
+        geos += _rings(up, top, T + 0.009, insets=(0.008,), w=(0.0025,), slot='trim')
+        crown = [(-0.062, 0, 1), (-0.016, 0.028), (0.058, 0.047), (0.124, 0.036),
+                 (0.183, 0.006, 1), (0.118, -0.024), (0.055, -0.036), (-0.014, -0.023)]
+        geos.append(chased_plate(up, outline(crown), 0.0085, [], bevel=0.0032, step=0.0022,
+                                 lift=T + 0.0075, slot='gold'))
+        geos += _rings(up, crown, T + 0.016, insets=(0.006,), w=(0.0021,), slot='trim')
+        return geos
     # the figure's pauldrons are smooth crescents: layered plates and rims, no engraving
     geos.append(chased_plate(up, outline(top), 0.010, [], bevel=0.0038, step=0.0023, slot='gold'))
     geos += _rings(up, top, 0.010, insets=(0.009,), w=(0.0025,), slot='trim')
@@ -198,6 +218,12 @@ def shoulder_lames():
                 (-0.46 * w, top_y - 0.047), (-0.91 * w, top_y - 0.035)]
         loop = outline(lame)
         place = M((0.034, 0.0, 0.0), (0, 0, 18))
+        if kit.PREMIUM:
+            # At the narrow axis the 6.8 mm radial pitch gives only 6.12 mm
+            # of clearance. Leave room for the raised lip of the next lame.
+            geos.append(chased_plate(arm, loop, 0.0046, [], bevel=0.0019, step=0.0032, inner='inner').xform(place))
+            geos.append(plate_rim(arm, loop, 0.006, 0.0017, 0.0016, 0.0037, 'trim').xform(place))
+            continue
         geos.append(chased_plate(arm, loop, 0.007, [], bevel=0.0025, step=0.0032, inner='inner', panel=0.011).xform(place))
         geos.append(plate_rim(arm, loop, 0.006, 0.0017, 0.0019, 0.006, 'trim').xform(place))
         geos.append(plate_rivets(arm, loop, 0.016, 0.052, 0.0054, r=0.0028).xform(place))

@@ -82,7 +82,7 @@ PIECES = {
     'dorsal': closeup(lambda: back_plate()),
     'cinturao': closeup(lambda: blend.make_object('cinturao', torso.belt())),
     'saiote': closeup(lambda: blend.make_object('saiote', torso.skirt())),
-    'ombreira': shoulder,
+    'ombreira': closeup(shoulder),
     'bracelete': lambda: blend.make_object('bracelete', limbs.bracer()),
     'manopla': lambda: blend.make_object('manopla', limbs.gauntlet()),
     'coxal': lambda: blend.make_object('coxal', limbs.thigh()),
