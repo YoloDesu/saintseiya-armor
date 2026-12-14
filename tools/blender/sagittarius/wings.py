@@ -24,53 +24,69 @@ def _rings(surf, ctrl, T, insets=(0.008, 0.014), w=(0.003, 0.0018), slot='trim')
     return [plate_rim(surf, outline(ctrl), i, ww, ww * 0.85, T - 0.001, slot) for i, ww in zip(insets, w)]
 
 
+def _crescent_surface(lift=0.0):
+    """Sheet (u, v) = the pauldron as seen from the front: u outward, v up. The face leans back
+    about 40 degrees, so it looks forward and up at the viewer (laid flat, it showed only its
+    edge from the front), and both ends sweep slightly back around the shoulder."""
+    def fn(u, v):
+        z = 0.045 - 0.84 * v - 1.1 * (u - 0.07) ** 2 + 0.012 * np.exp(-((v - 0.06 - 0.4 * np.maximum(0, u - 0.08)) / 0.05) ** 2)
+        P = np.stack([u, v, z], axis=1)
+        # push along the face normal (0, sin 40, cos 40) for the layers above the base plate
+        P[:, 1] += lift * 0.643
+        P[:, 2] += lift * 0.766
+        return P
+    return Surface(fn)
+
+
+# The figure's pauldron: a thick crescent rising from the collar, dipping over the shoulder and
+# sweeping up to a horn tip at eye level, framed by a raised rim, with a spiral scroll whose tail
+# runs back along the crescent toward the neck. Front projection, left side, origin at the joint.
+CRESCENT = [(-0.088, 0.088, 1), (-0.045, 0.070), (0.020, 0.062), (0.085, 0.074), (0.140, 0.105),
+            (0.180, 0.150), (0.205, 0.215, 1), (0.222, 0.150), (0.214, 0.090), (0.180, 0.035),
+            (0.115, -0.006), (0.035, -0.024), (-0.040, -0.010), (-0.090, 0.022, 1), (-0.100, 0.056)]
+
+
+CRESCENT_SCALE = 1.2
+
+
 def shoulder():
-    surf = _pad_surface()
-    ctrl = [
-        (-0.118, 0.0, 1), (-0.1, 0.045), (-0.05, 0.088), (0.03, 0.118), (0.11, 0.108), (0.175, 0.072),
-        (0.222, 0.03), (0.252, 0.004, 1), (0.215, -0.04), (0.15, -0.092), (0.06, -0.122),
-        (-0.03, -0.1), (-0.09, -0.06),
-    ]
-    T = 0.0075
-    geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0026, step=0.0036, inner='inner', panel=0.032)]
-    geos += _rings(surf, ctrl, T)
-    geos.append(plate_rivets(surf, outline(ctrl), 0.022, 0.038, T - 0.0015, r=0.0032))
-    # raised top layer: a second, smaller plate following the same curve
-    top = [(-0.095, 0.0, 1), (-0.044, 0.053), (0.048, 0.081), (0.134, 0.063), (0.227, 0.011, 1),
-           (0.135, -0.050), (0.049, -0.084), (-0.047, -0.054)]
-    up = _pad_surface(lift=T - 0.001)
-    # the figure's pauldrons are smooth crescents: layered plates and rims, no engraving
-    geos.append(chased_plate(up, outline(top), 0.010, [], bevel=0.0038, step=0.0023, slot='gold'))
-    geos += _rings(up, top, 0.010, insets=(0.009,), w=(0.0025,), slot='trim')
-    flange = [(0.018, -0.016, 1), (0.050, -0.033), (0.128, -0.022), (0.225, 0.01, 1),
-              (0.141, 0.001), (0.073, -0.011)]
-    geos.append(chased_plate(up, outline(flange), 0.009, [], bevel=0.0035, step=0.0029, lift=0.007, slot='trim'))
-    # Third tier: a pointed ridge plate riding the crown of the pauldron, out to the upturned tip.
-    top2 = _pad_surface(lift=T + 0.0075)
-    ridge = [(-0.070, 0.0, 1), (-0.030, 0.030), (0.060, 0.044), (0.150, 0.034), (0.238, 0.006, 1),
-             (0.150, -0.022), (0.060, -0.034), (-0.030, -0.026)]
-    geos.append(chased_plate(top2, outline(ridge), 0.0085, [], bevel=0.0032, step=0.0022, slot='gold', panel=0.010))
-    geos.append(plate_rim(top2, outline(ridge), 0.0055, 0.0017, 0.0018, 0.0078, 'trim'))
-    geos.append(plate_rivets(top2, outline(ridge), 0.014, 0.045, 0.0072, r=0.0028))
+    surf = _crescent_surface()
+    T = 0.013
+    loop = outline([(x * CRESCENT_SCALE, (y + 0.02) * CRESCENT_SCALE - 0.02, *c) for x, y, *c in CRESCENT])
+    geos = [chased_plate(surf, loop, T, [], bevel=0.0042, step=0.0026, inner='inner', panel=0.017),
+            plate_rim(surf, loop, 0.0075, 0.0034, 0.0034, T - 0.0006, 'trim')]
+    # the scroll: an eye in the outer half of the crescent, its tail sweeping back to the neck and
+    # ending in a small hook, and a short comma curl tucked under the eye
+    eye = spiral(0.138, 0.062, 0.0045, 0.027, 1.2, start=math.pi * 0.35, sign=-1, n=90)
+    tail = spline([tuple(eye[-1]), (0.098, 0.040), (0.050, 0.026), (0.000, 0.024), (-0.042, 0.034),
+                   (-0.058, 0.050)], False, 24)
+    hook = spiral(-0.050, 0.052, 0.009, 0.0025, 0.9, start=math.pi, sign=-1, n=36)
+    k = CRESCENT_SCALE
+    path = np.vstack([eye, tail[1:], hook[1:]]) * k + np.array([0, 0.02 * k - 0.02])
+    geos.append(surf.wrap(ribbon(path, 0.0058, 0.0060, z0=T - 0.0006, taper=0.08, slot='gold')))
+    comma = spiral(0.178, 0.112, 0.012, 0.003, 0.85, start=-math.pi / 2, sign=1, n=40) * k + np.array([0, 0.02 * k - 0.02])
+    geos.append(surf.wrap(ribbon(comma, 0.0042, 0.0044, z0=T - 0.0006, taper=0.2, slot='gold')))
     return geos
 
 
 def shoulder_lames():
-    # Scalloped upper-arm lames descend from the underside of the pauldron.
-    geos = []
-    for k in range(4):
-        top_y = 0.023 - k * 0.046
-        r = 0.083 - k * 0.0068
-        arm = Surface(lambda x, y: np.stack([r * np.cos(x / r), y, -0.9 * r * np.sin(x / r)], axis=1))
-        w = 0.116 - k * 0.011
-        lame = [(-w, top_y + 0.006, 1), (0.0, top_y + 0.014), (w, top_y + 0.006, 1),
-                (0.91 * w, top_y - 0.035), (0.46 * w, top_y - 0.047), (0.0, top_y - 0.064, 1),
-                (-0.46 * w, top_y - 0.047), (-0.91 * w, top_y - 0.035)]
-        loop = outline(lame)
-        place = M((0.034, 0.0, 0.0), (0, 0, 18))
-        geos.append(chased_plate(arm, loop, 0.007, [], bevel=0.0025, step=0.0032, inner='inner', panel=0.011).xform(place))
-        geos.append(plate_rim(arm, loop, 0.006, 0.0017, 0.0019, 0.006, 'trim').xform(place))
-        geos.append(plate_rivets(arm, loop, 0.016, 0.052, 0.0054, r=0.0028).xform(place))
+    """The round cap over the deltoid, under the crescent (the node keeps its old name: the viewer
+    turns it with the arm in the object form, and its axis lies along that turn)."""
+    # a deep cap (past its equator), so it reads as the figure's ball over the shoulder from the front
+    R, t = 0.070, 0.005
+    angles = np.radians(np.linspace(0, 118, 15))
+    outer = [(R * math.sin(a), R * math.cos(a)) for a in angles]
+    inner = [((R - t) * math.sin(a), (R - t) * math.cos(a)) for a in angles[::-1]]
+    place = M((-0.004, -0.032, 0.0), (0, 0, -90))
+    geos = [lathe(outer + inner, seg=72, closed_profile=True, slot='gold').xform(place)]
+    edge = math.radians(118)
+    ry, rr = R * math.cos(edge), R * math.sin(edge)
+    rim = [(rr - 0.004, ry - 0.001), (rr + 0.003, ry - 0.004), (rr + 0.006, ry + 0.003), (rr + 0.002, ry + 0.008), (rr - 0.004, ry + 0.005)]
+    geos.append(lathe(rim, seg=72, closed_profile=True, slot='trim').xform(place))
+    a1 = math.radians(52)
+    band = [(R * math.sin(a1) - 0.001, R * math.cos(a1) + 0.003), (R * math.sin(a1) + 0.0035, R * math.cos(a1) + 0.0045),
+            (R * math.sin(a1) + 0.004, R * math.cos(a1) - 0.002), (R * math.sin(a1) - 0.001, R * math.cos(a1) - 0.003)]
+    geos.append(lathe(band, seg=72, closed_profile=True, slot='trim').xform(place))
     return geos
 
 
@@ -136,7 +152,8 @@ def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True):
 def primary(i):
     t = i / (FEATHERS - 1)
     L = 0.50 + 0.63 * t ** 0.79
-    w = 0.112 + 0.050 * t
+    # slim blades, as on the figure (broad ones read as a fan of paddles)
+    w = 0.074 + 0.030 * t
     return feather(L, w, curl=0.076 + 0.098 * t, slot='trim' if i in (3, 6, 9) else 'gold')
 
 

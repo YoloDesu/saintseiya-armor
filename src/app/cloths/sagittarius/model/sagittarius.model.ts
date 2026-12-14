@@ -5,7 +5,7 @@ import type { V3 } from '../../../three/kit/geometry';
 import { DEG, sagittariusGlyph } from '../../../three/kit/geometry';
 import type { ClothModel, PieceModel } from '../../../three/model';
 import { P, aimPose, basisPose, basisQuatYZ, compose, mirrorPose, type Pose } from '../../../three/pose';
-import { glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
+import { WORN_WINGS, glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
 import {
   BOW, buildArrow, buildBack, buildBelt, buildBow, buildBracer, buildChest, buildGauntlet,
   buildGreave, buildHelmet, buildShoulder, buildSkirt, buildThigh, buildWing,
@@ -65,7 +65,7 @@ const headPitch = AIM * 0.6;
 const headFwd = vec([Math.cos(headPitch), Math.sin(headPitch), 0]);
 const headUp = vec([-Math.sin(headPitch), Math.cos(headPitch), 0]);
 const headLeft = new THREE.Vector3().crossVectors(headUp, headFwd);
-const head = at(B.head);
+export const head = at(B.head);
 /**
  * The statue's draw: the string comes back under the right jaw, so the arrow runs beside the face
  * and the draw hand sits below it on the viewer's side, never behind, inside or over the helmet.
@@ -101,7 +101,17 @@ export const elbowR = elbowFor(shoulderR, wristR, vec([-1, 0.8, 0.1]));
 const bowUp = vec([0, 1, 0]).addScaledVector(aim, -aim.y).normalize();
 const bowQ = basisQuatYZ(bowUp, aim);
 const arrowQ = bowQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(vec([0, 0, 1]), THREE.MathUtils.degToRad(72)));
-export const headPose: Pose = { p: head.clone(), q: basisQuatYZ(headUp, headFwd), s: new THREE.Vector3(1, 1, 1) };
+/**
+ * The figure's tiara sits low and large on the head, its cheek guards reaching the collar: the
+ * empty helmet is worn a little lower and larger than the mannequin's head would carry it.
+ */
+const HELMET_SCALE = 1.1;
+const HELMET_DROP = 0.025;
+export const headPose: Pose = {
+  p: head.clone().addScaledVector(headUp, -HELMET_DROP),
+  q: basisQuatYZ(headUp, headFwd),
+  s: new THREE.Vector3(1, 1, 1).multiplyScalar(HELMET_SCALE),
+};
 
 const wingBase = basisPose([0.15, 1.64, -0.09], [-0.32, 0.27, -1], [0.16, 1, 0], 1.12);
 const objectWingL = twisted(wingBase);
@@ -209,7 +219,7 @@ export function makeModel(detailed: boolean): ClothModel {
       { L: { worn: [0.35, 0.1, -0.25], object: [0, 0.3, -0.35] }, R: { worn: [-0.35, 0.1, -0.25], object: [0, 0.3, 0.35] } }),
     {
       id: 'elmo', build: g('elmo', 1, buildHelmet), hotspot: [0, 0.2, 0.1], order: 8,
-      poses: { worn: P(B.head), object: headPose },
+      poses: { worn: P([B.head[0], B.head[1] - HELMET_DROP, B.head[2]], [0, 0, 0], HELMET_SCALE), object: headPose },
       explode: { worn: [0, 0.3, 0], object: [0.1, 0.35, 0] },
     },
     {
@@ -238,7 +248,7 @@ export function makeModel(detailed: boolean): ClothModel {
     channels: {
       box: { wings: 0, draw: 0 },
       object: { wings: 1, draw: 1 },
-      worn: { wings: 0.35, draw: 0 },
+      worn: { wings: WORN_WINGS, draw: 0 },
     },
     view: {
       box: { target: [0, 0.5, 0], dist: 5.4 },

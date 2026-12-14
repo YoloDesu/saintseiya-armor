@@ -1,9 +1,9 @@
-"""Open golden diadem as on the Sagittarius figure: a tall narrow spike with a lyre of scrolls,
-a scrolled brow band ending in a point over the nose, tall upswept temple wings and long cheek
-guards."""
+"""Open golden tiara as on the Sagittarius figure: a kite-shaped crest with a lyre of scrolls
+pointing down between the eyes, straight brow bars with a curl each, and at each side one long
+piece: a tall notched horn above the brow and the cheek guard below, ending in a lobe at the jaw."""
 import numpy as np
 
-from armorkit.kit import M, Surface, lathe, ribbon, slab, spiral, spline
+from armorkit.kit import FLAT, M, Surface, lathe, ribbon, slab, spiral, spline
 from .common import bump, chased_plate, outline, plate_rim, plate_rivets, sym
 
 RX, RY, RZ = 0.098, 0.124, 0.112
@@ -23,94 +23,83 @@ def _relief(surf, path, w, h, z, taper=0.12, slot='trim'):
 
 
 def _crest():
-    contour = outline(sym([(0, -0.026, 1), (0.031, -0.002), (0.034, 0.030), (0.027, 0.090),
-                           (0.017, 0.150), (0.007, 0.205), (0.0, 0.240, 1)]))
+    """The figure's crest: a kite-shaped blade with a keel down the middle, widest at the brow,
+    rising about ten centimetres above it and dropping to a point between the eyes, with a lyre
+    of mirrored scrolls in its face."""
+    contour = outline(sym([(0, -0.052, 1), (0.011, -0.026), (0.024, 0.008), (0.031, 0.034, 1),
+                           (0.025, 0.070), (0.014, 0.112), (0.0, 0.160, 1)]))
 
     def profile(x, y):
-        blade = 0.008 * np.exp(-(x / 0.020) ** 2 - ((y - 0.080) / 0.120) ** 2)
-        return np.stack([x, y, blade - 0.95 * y * y - 0.58 * x * x], axis=1)
+        keel = 0.007 * np.maximum(0, 1 - np.abs(x) / 0.030) ** 1.5
+        return np.stack([x, y, keel - 0.85 * np.maximum(y, 0) ** 2 - 0.9 * x * x], axis=1)
 
     surf = Surface(profile)
-    T = 0.014
-    geos = [chased_plate(surf, contour, T, [], bevel=0.0030, step=0.0015, slot='gold'),
-            plate_rim(surf, contour, 0.0055, 0.0021, 0.0022, T - 0.0008, 'trim')]
-    # the lyre: two S-lines rising from curls at the base and meeting in a heart near the top
+    T = 0.012
+    geos = [chased_plate(surf, contour, T, [], bevel=0.0030, step=0.0014, slot='gold'),
+            plate_rim(surf, contour, 0.0050, 0.0020, 0.0021, T - 0.0008, 'trim')]
     for side in (-1, 1):
-        curl = spiral(0.015 * side, 0.020, 0.0018, 0.0095, 1.15, start=0.0 if side > 0 else np.pi, sign=side, n=50)
-        rise = spline([tuple(curl[-1]), (0.020 * side, 0.040), (0.011 * side, 0.066), (0.015 * side, 0.094),
-                       (0.016 * side, 0.118), (0.009 * side, 0.140), (0.0025 * side, 0.130)], False, 16)
-        geos.append(_relief(surf, np.vstack([curl, rise[1:]]), 0.0046, 0.0045, T - 0.0006, taper=0.1))
-        geos.append(_relief(surf, spiral(0.011 * side, 0.165, 0.0015, 0.0060, 1.0, start=np.pi / 2, sign=-side, n=36),
-                            0.0034, 0.0034, T - 0.0006, taper=0.2))
-    position = M((0, 0.071, 0.090), (-14, 0, 0))
+        curl = spiral(0.010 * side, -0.004, 0.0015, 0.0075, 1.1, start=0.0 if side > 0 else np.pi, sign=side, n=44)
+        rise = spline([tuple(curl[-1]), (0.015 * side, 0.014), (0.008 * side, 0.034), (0.012 * side, 0.056),
+                       (0.010 * side, 0.074), (0.004 * side, 0.086), (0.0012 * side, 0.080)], False, 16)
+        geos.append(_relief(surf, np.vstack([curl, rise[1:]]), 0.0036, 0.0036, T - 0.0006, taper=0.1))
+    position = M((0, 0.050, 0.104), (-6, 0, 0))
     return [g.xform(position) for g in geos]
 
 
-def _temple():
-    # Tall upswept wing at each temple, rising past the crest with a slight outward sweep.
-    surf = Surface(lambda x, y: np.stack([x, y, 0.010 - 1.2 * x * x - 0.22 * y * y +
-                                         bump(x, y, 0.024, 0.120, 0.040, 0.150, 0.010, 1.2)], axis=1))
-    contour = outline([(-0.030, -0.012, 1), (0.030, -0.010), (0.062, 0.040), (0.082, 0.110),
-                       (0.098, 0.190), (0.112, 0.262), (0.110, 0.300, 1), (0.078, 0.236),
-                       (0.050, 0.166), (0.024, 0.098), (-0.004, 0.040), (-0.032, 0.006)])
-    marks = []
-    for i in range(2):
-        p = spline([(0.004 + i * 0.020, 0.010), (0.028 + i * 0.018, 0.080),
-                    (0.050 + i * 0.014, 0.160), (0.078 + i * 0.008, 0.250)], False, 16)
-        marks.append((p, 0.0024, 0.0030))
-    geos = [chased_plate(surf, contour, 0.012, marks, bevel=0.0024, step=0.0017, slot='gold', panel=0.011),
-            plate_rim(surf, contour, 0.0060, 0.0016, 0.0017, 0.011, 'trim')]
-    blade = outline([(0.026, -0.002, 1), (0.056, 0.050), (0.074, 0.125), (0.088, 0.205, 1),
-                     (0.062, 0.140), (0.040, 0.070), (0.010, 0.012)])
-    geos.append(chased_plate(surf, blade, 0.007, [], lift=0.007, step=0.0015, bevel=0.0026, slot='trim'))
+def _blade(ctrl, T=0.011, keel=None, lobe=None):
+    surf = Surface(lambda x, y: np.stack([x, y, 0.006 - 2.6 * x * x], axis=1))
+    loop = outline(ctrl)
+    marks = [(keel, 0.0024, 0.0020)] if keel is not None else []
+    geos = [chased_plate(surf, loop, T, marks, bevel=0.0030, step=0.0014, slot='gold', inner='inner'),
+            plate_rim(surf, loop, 0.0048, 0.0017, 0.0018, T - 0.0008, 'trim')]
+    if lobe is not None:
+        geos.append(surf.wrap(slab(outline(lobe), t=0.005, bevel=0.002, step=0.0012, slot='trim').xform(M((0, 0, T - 0.001)))))
     return geos
+
+
+def _horn():
+    """The tall horn above the brow at each side, notched on its inner edge where it meets the
+    brow bar. Local frame: x across (outward), y up, origin at the joint."""
+    ctrl = [(0.002, 0.158, 1), (0.018, 0.118), (0.021, 0.060), (0.022, 0.004, 1), (-0.012, 0.004, 1),
+            (-0.004, 0.016, 1), (-0.010, 0.034, 1), (-0.006, 0.090), (-0.002, 0.132)]
+    return _blade(ctrl, keel=spline([(0.007, 0.140), (0.008, 0.080), (0.007, 0.036)], False, 10))
+
+
+def _cheek():
+    """The cheek guard below the joint, ending in a rounded lobe at the jaw."""
+    ctrl = [(0.020, 0.004, 1), (0.019, -0.045), (0.016, -0.080), (0.015, -0.100), (0.006, -0.114),
+            (-0.009, -0.114), (-0.018, -0.100), (-0.015, -0.080), (-0.012, -0.040), (-0.012, 0.004, 1)]
+    lobe = [(0.0, -0.111, 1), (0.011, -0.103), (0.011, -0.088), (0.0, -0.080, 1), (-0.011, -0.088), (-0.011, -0.103)]
+    return _blade(ctrl, T=0.010, lobe=lobe)
 
 
 def helmet():
     surf = head_surface()
-    t = 0.009
-    half = [(0, -0.050, 1), (0.026, -0.023), (0.057, -0.004), (0.091, 0.000), (0.139, 0.011),
-            (0.184, 0.006), (0.218, 0.031, 1), (0.191, 0.060), (0.133, 0.065),
-            (0.081, 0.072), (0.043, 0.093), (0, 0.092)]
+    t = 0.010
+    # brow bars: a straight band across the forehead to the temples, rising a little outward
+    half = [(0, 0.036), (0.060, 0.038), (0.110, 0.042), (0.132, 0.046, 1), (0.134, 0.080, 1),
+            (0.110, 0.077), (0.060, 0.072), (0, 0.071)]
     contour = outline(sym(half))
-    geos = [chased_plate(surf, contour, t, [], step=0.0018, inner='inner', panel=0.024),
-            plate_rim(surf, contour, 0.0067, 0.0022, 0.002, t - 0.001),
-            plate_rivets(surf, contour, 0.016, 0.049, t - 0.0018, r=0.0026)]
-    # the figure's brow: a chain of raised scrolls running from the point over the nose to the temples
+    geos = [chased_plate(surf, contour, t, [], step=0.0016, bevel=0.0030, inner='inner', panel=0.008),
+            plate_rim(surf, contour, 0.0050, 0.0022, 0.0020, t - 0.0008)]
     for side in (-1, 1):
-        sweep = spline([(0.006 * side, -0.030), (0.020 * side, -0.006), (0.044 * side, 0.016),
-                        (0.080 * side, 0.026), (0.124 * side, 0.024), (0.168 * side, 0.034)], False, 20)
-        geos.append(_relief(surf, sweep, 0.0042, 0.0040, t - 0.0006, taper=0.12))
-        for cx, cy, r in ((0.046, 0.036, 0.016), (0.098, 0.042, 0.015), (0.146, 0.045, 0.013)):
-            geos.append(_relief(surf, spiral(cx * side, cy, 0.0020, r, 1.2, start=-np.pi / 2, sign=-side, n=50),
-                                0.0040, 0.0038, t - 0.0006, taper=0.16))
+        # a raised curl on each bar, its tail running in under the crest
+        curl = spiral(0.090 * side, 0.058, 0.0015, 0.0105, 1.15, start=-np.pi / 2, sign=-side, n=46)
+        tail = spline([tuple(curl[-1]), (0.070 * side, 0.050), (0.050 * side, 0.052), (0.036 * side, 0.056)], False, 12)
+        geos.append(_relief(surf, np.vstack([curl, tail[1:]]), 0.0040, 0.0038, t - 0.0006, taper=0.14))
     geos += _crest()
-    band = outline([(0.193, 0.011, 1), (0.264, 0.007), (0.315, -0.004), (0.373, 0.007),
-                    (0.439, 0.014, 1), (0.439, 0.050, 1), (0.315, 0.042), (0.193, 0.049, 1)])
-    geos.append(chased_plate(surf, band, 0.008, [], bevel=0.0027, step=0.0024, inner='inner', panel=0.011))
+    band = outline([(0.126, 0.042, 1), (0.264, 0.036), (0.315, 0.030), (0.373, 0.036),
+                    (0.439, 0.040, 1), (0.439, 0.072, 1), (0.315, 0.066), (0.126, 0.078, 1)])
+    geos.append(chased_plate(surf, band, 0.008, [], bevel=0.0027, step=0.0024, inner='inner', panel=0.009))
     geos.append(plate_rim(surf, band, 0.006, 0.0017, 0.0019, 0.007))
-
     for s in (-1, 1):
-        crest = _temple()
-        turn = M(r=(-8, 32, 0))
         mirror = M(s=(s, 1, 1))
-        base = M((0.075 * s, 0.021, 0.052)) @ mirror @ turn
-        geos.extend(g.xform(base) for g in crest)
-        boss = M((0.085 * s, -0.011, -0.012), (0, 0, -90 * s))
-        for profile, slot, closed in [
-            ([(0, 0), (0.033, 0), (0.036, 0.006), (0.033, 0.013), (0.023, 0.018), (0, 0.019)], 'gold', False),
-            ([(0.026, 0.014), (0.029, 0.017), (0.025, 0.020), (0.022, 0.019)], 'dark', True),
-            ([(0, 0.017), (0.016, 0.018), (0.017, 0.020), (0.012, 0.025), (0, 0.026)], 'trim', False),
-        ]:
-            geos.append(lathe(profile, seg=44, slot=slot, closed_profile=closed).xform(boss))
-        cheek_ctrl = [(0.084, -0.007), (0.128, 0.009), (0.161, -0.014), (0.154, -0.053),
-                      (0.123, -0.090), (0.090, -0.119, 1), (0.093, -0.079), (0.084, -0.040)]
-        cheek = outline([(x * s, y, *corner) for x, y, *corner in cheek_ctrl])
-        ch = head_surface(0.009)
-        scroll = spline([(0.102 * s, -0.082), (0.131 * s, -0.050), (0.136 * s, -0.026),
-                         (0.122 * s, -0.017), (0.113 * s, -0.035)], False, 16)
-        geos.append(chased_plate(ch, cheek, 0.010, [(scroll, 0.0019, 0.0032)], bevel=0.0036, step=0.0015, inner='inner'))
-        geos.append(plate_rim(ch, cheek, 0.006, 0.0015, 0.0018, 0.0091))
-        tail = spline([(0.216 * s, 0.027), (0.27 * s, 0.026), (0.299 * s, 0.018)], False, 14)
-        geos.append(surf.wrap(ribbon(tail, 0.0026, 0.0024, z0=0.0074, step=0.0024, taper=0.32)))
+        joint = M((0.084, 0.058, 0.044), (0, 56, 0))
+        # the horns flare out into a V; the cheek guards turn in toward the jaw
+        geos.extend(g.xform(mirror @ joint @ M(r=(0, 0, -19))) for g in _horn())
+        geos.extend(g.xform(mirror @ joint @ M(r=(0, 4, -13))) for g in _cheek())
+        # the block where bar, horn and cheek guard meet
+        block = outline([(-0.014, -0.017, 1), (0.014, -0.017, 1), (0.016, 0.017, 1), (-0.012, 0.017, 1)])
+        geos.append(FLAT.wrap(slab(block, t=0.017, bevel=0.003, step=0.0012, slot='trim')).xform(
+            mirror @ joint @ M((0.002, 0, -0.006))))
     return geos

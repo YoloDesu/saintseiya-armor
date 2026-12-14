@@ -6,8 +6,8 @@ Estado de referência (commit `58436e8`):
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | 9,46 milhões de triângulos, 20,0 MB (GLB com Draco, posições em 16 bits, normais em 12) |
-| Modelo leve | 1,47 milhão de triângulos, 5,3 MB (reconstruído com `DETAIL` 2,8) |
+| Modelo completo | 9,06 milhões de triângulos, 19,1 MB (GLB com Draco, posições em 16 bits, normais em 12) |
+| Modelo leve | 1,41 milhão de triângulos, 5,1 MB (reconstruído com `DETAIL` 2,8) |
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
@@ -128,14 +128,15 @@ Regras que valem para todas as armaduras:
 
 **Fidelidade antes de invenção.** Todo motivo vem da referência (figura, estátua oficial, anime), nunca de um elemento "temático" inventado. A estrela que pusemos no peitoral e no cinto de Sagitário não existe no original e foi removida. Antes de modelar uma peça, ponha a foto de referência ao lado da prévia do Blender no mesmo ângulo e compare elemento por elemento.
 
-Em Sagitário, pela estátua oficial (imagem de frente) e pelo modelo 3D de referência (frente, lado, topo e costas):
+Em Sagitário, pela estátua oficial, pelo modelo 3D de referência e pelas fotos de produto da Myth Cloth EX (frente, arqueiro de frente e de costas, closes do elmo e das ombreiras):
 
-- **Peito:** peitorais altos e quase planos (domos redondos parecem busto), com a voluta saindo do canto de cima do medalhão, correndo pelo topo da placa e enrolando o olho na ponta de fora, mais uma voluta pequena ao lado. O medalhão é um hexágono lapidado (topo estreito, chanfros íngremes, ponta funda embaixo), da largura de um peitoral, saliente, com borda dupla, duas volutas de olho alto e uma pá estreita apontando para baixo. Na gola, um oval alto com uma voluta em "6".
-- **Abdome e cintura:** abdome em placa única e lisa com vinco central; cinto com fivela hexagonal lisa e plaquinhas quadradas; saiote pendendo abaixo do cinto, com duas volutas em S espelhadas em volta de um medalhãozinho hexagonal com botão, e a mesma voluta em S nas placas laterais.
+- **Peito:** peitorais altos e quase planos (domos redondos parecem busto), com a voluta saindo do canto de cima do medalhão, correndo pelo topo da placa e enrolando o olho na ponta de fora, mais uma voluta pequena ao lado. O medalhão é um hexágono lapidado (topo estreito, chanfros íngremes, ponta funda embaixo), da largura de um peitoral, saliente, com borda dupla, duas volutas de olho alto e uma pá estreita apontando para baixo. Gola alta: uma lingueta sobe do medalhão até a garganta levando o oval com voluta em "6", e duas paredes se abrem em volta do pescoço até a mandíbula, baixas no V da frente.
+- **Abdome e cintura:** abdome em placa única com vinco central e duas nervuras curvas de segmento; cinto com fivela hexagonal lisa e plaquinhas quadradas; saiote pendendo abaixo do cinto, com duas volutas em S espelhadas em volta de um medalhãozinho hexagonal com botão, e a mesma voluta em S nas placas laterais.
 - **Costas:** placa lisa, só com a nervura da coluna, uma faixa curva na lombar e o friso sob a gola.
-- **Ombreiras:** crescentes lisos em camadas, com bordas e rebites, sem gravação.
-- **Braços e pernas:** a voluta em S (gancho em cima, haste ondulada, olho embaixo) é o motivo do bracelete e do coxal; a caneleira leva duas em espelho ao longo da quilha, a panturrilha é fechada por três painéis verticais de cabeça arredondada e a joelheira tem arco pontudo com nervura no meio.
-- **Capacete:** tiara com crista alta e estreita decorada por uma lira de volutas, faixa da testa com volutas e ponta sobre o nariz, e asas altas nas têmporas.
+- **Ombreiras:** meia-lua grossa que sobe da gola, passa por cima do ombro e termina numa ponta erguida na altura dos olhos, com a face inclinada para a frente (deitada, só se via a borda), aro saliente e uma voluta: olho na metade de fora e cauda correndo de volta até o pescoço. Embaixo, uma calota funda e redonda sobre o deltoide.
+- **Braços e pernas:** a voluta em S (gancho em cima, haste ondulada, olho embaixo) é o motivo do bracelete e do coxal. A joelheira é uma calota oval com aro concêntrico e espiral. A caneleira se abre larga sob o joelho, com duas volutas em S espelhadas e asas laterais curtas, e termina em ponta no meio da canela; a canela de baixo é lisa e fina, a panturrilha é fechada por três painéis e a sapata termina em bico.
+- **Capacete:** tiara aberta. Crista em pipa com quilha e lira de volutas, cerca de 10 cm acima da testa e com a ponta de baixo entre os olhos; barras retas na testa com uma voluta cada; de cada lado, um chifre alto com dente na borda de dentro, abrindo em V, e a guarda da face virando para dentro até um lóbulo na mandíbula. Fica 1,1× maior e 2,5 cm mais baixo que a cabeça do manequim, como na figura.
+- **Asas:** vestidas, o braço da asa sobe atrás do ombro e as penas, lâminas finas, pendem ao longo do corpo, abrindo um pouco nas pontas (canal `wings` em três poses: caixa, vestida e totem, ver `wingPose`).
 
 As penas em leque ficam só nas asas, nos tornozelos e no peitoral do cavalo.
 
@@ -236,7 +237,7 @@ Os passos 4 e 7 ainda usam scripts fora do repositório (`tmp/poses.ts`, que exp
 | manopla | 0,08 M |
 | cinturao | 0,06 M |
 
-O teto combinado é de 30 MB para o modelo completo. Ficamos em 20 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve é **reconstruído** com `--lite-detail` (padrão 2,8, cerca de 1,5 milhão de triângulos), nunca decimado: o Decimate entortava as normais 30–45° e o ouro mostrava reflexos derretidos.
+O teto combinado é de 30 MB para o modelo completo. Ficamos em 19 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve é **reconstruído** com `--lite-detail` (padrão 2,8, cerca de 1,4 milhão de triângulos), nunca decimado: o Decimate entortava as normais 30–45° e o ouro mostrava reflexos derretidos.
 
 A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: eram 10.317 degenerados e 96 normais nulas no GLB; em 16 bits são 614 e 6, por +0,95 MB.
 

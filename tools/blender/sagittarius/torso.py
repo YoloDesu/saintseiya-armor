@@ -39,6 +39,23 @@ def _pec_surface():
     return Surface(fn)
 
 
+def _collar_surface():
+    """Sheet (u, v): u runs round the neck from the throat (arc length), v is height. The collar
+    flares out and forward as it rises toward the jaw."""
+    def fn(u, v):
+        th = u / 0.085
+        rise = np.maximum(0, v - 0.13)
+        rx = 0.082 + 0.42 * rise
+        rz = 0.086 + 0.30 * rise
+        return np.stack([rx * np.sin(th), v, 0.018 + rz * np.cos(th)], axis=1)
+    return Surface(fn)
+
+
+# One collar wall (left side), in collar sheet coordinates.
+COLLAR = [(0.024, 0.142, 1), (0.032, 0.170), (0.058, 0.196), (0.094, 0.220), (0.128, 0.236, 1),
+          (0.146, 0.228), (0.146, 0.192, 1), (0.104, 0.166), (0.060, 0.146)]
+
+
 def chest():
     surf = chest_surface(pecs=False)
     half = [
@@ -86,6 +103,16 @@ def chest():
     spade = outline(sym([(0, 0.006, 1), (0.008, 0.034), (0.016, 0.068), (0.015, 0.088), (0.006, 0.100), (0, 0.097)]))
     geos.append(surf.wrap(slab(spade, t=0.0065, bevel=0.0026, step=0.0016, slot='trim').xform(M((0, 0, MT - 0.0005)))))
     geos.append(_relief([(0.0, 0.018), (0.0, 0.090)], surf, w=0.0016, h=0.0016, z=MT + 0.0058, taper=0.25))
+    # The figure's high collar: a tongue rising from the medallion to the throat, carrying the
+    # oval, and two walls flaring up around the neck to the jaw, meeting in a V over the tongue.
+    tongue = outline(sym([(0, 0.126, 1), (0.017, 0.132), (0.020, 0.196), (0.012, 0.220), (0, 0.226)]))
+    geos.append(surf.wrap(slab(tongue, t=0.016, bevel=0.0035, step=0.0018, slot='gold')))
+    geos.append(plate_rim(surf, tongue, 0.0045, 0.0018, 0.0018, 0.0155, 'trim'))
+    neck = _collar_surface()
+    for s in (1, -1):
+        wall = outline([(x * s, y, *c) for x, y, *c in COLLAR])
+        geos.append(chased_plate(neck, wall, 0.011, [], bevel=0.0034, step=0.0022, inner='inner', panel=0.012))
+        geos.append(plate_rim(neck, wall, 0.0055, 0.0024, 0.0024, 0.0104, 'trim'))
     # the tall oval on the collar, right above the medallion, with a curl like a "6"
     collar_oval = ellipse(0, 0.174, 0.015, 0.023, n=64)
     geos.append(surf.wrap(slab(collar_oval, t=0.026, bevel=0.0040, step=0.0016, slot='trim')))
@@ -107,6 +134,11 @@ def chest():
     geos.append(chased_plate(belly, outline(abd), 0.0085, crease, bevel=0.003, step=0.0026,
                              lift=-0.0095, inner='inner', panel=0.012))
     geos.append(_border(abd, belly, inset=0.0055, w=0.0018, h=0.0018, z=0.0085 - 0.0095))
+    # the figure's abdomen is segmented: two curved ridges across the plate
+    for y0, half in ((-0.072, 0.128), (-0.142, 0.112)):
+        ridge = spline([(-half, y0 + 0.012), (-half * 0.5, y0 - 0.006), (0.0, y0 - 0.012),
+                        (half * 0.5, y0 - 0.006), (half, y0 + 0.012)], False, 16)
+        geos.append(_relief(ridge, belly, w=0.0042, h=0.0036, z=0.0085 - 0.0095, taper=0.1))
     return geos
 
 

@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
+from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipse, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
 from .common import bump, chased_plate, cylinder, interp, outline, plate_rim, plate_rivets, sym
 from .wings import feather
 
@@ -172,15 +172,12 @@ def thigh():
     # knee guard
     knee = lathe([(0, 0), (0.058, 0), (0.064, 0.012), (0.063, 0.026), (0.057, 0.033), (0.037, 0.041), (0, 0.045)], seg=56, rz=0.84, slot='gold')
     geos.append(knee.xform(M((0.0, -0.432, 0.028), (90, 0, 0))))
-    flare = sym([(0, -0.051, 1), (0.031, -0.034), (0.045, -0.003), (0.037, 0.031),
-                 (0.022, 0.054), (0.033, 0.084, 1), (0.014, 0.077), (0, 0.091, 1)])
-    bend = Surface(lambda x, y: np.stack([x, y, 0.010 - 4 * x * x - 3.7 * y * y], axis=1))
-    cuts = [(spline([(-0.026, -0.030), (-0.022, 0.010), (-0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
-            (spline([(0.026, -0.030), (0.022, 0.010), (0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
-            (spline([(0.0, -0.040), (0.0, 0.050)], False, 8), 0.0020, 0.0030)]
-    loop = outline(flare)
+    # the figure's knee: a tall oval cap with a concentric rim and a scroll in its face
+    bend = Surface(lambda x, y: np.stack([x, y, 0.010 - 4.5 * x * x - 3.2 * y * y], axis=1))
+    cuts = [(spiral(0.0, 0.004, 0.0045, 0.028, 1.2, start=math.pi * 0.6, sign=1, n=80), 0.0030, 0.0042)]
+    loop = ellipse(0.0, 0.006, 0.047, 0.064, n=96)
     move = M((0, -0.432, 0.066), (-10, 0, 0))
-    geos.append(chased_plate(bend, loop, 0.013, cuts, bevel=0.004, step=0.0018, slot='trim').xform(move))
+    geos.append(chased_plate(bend, loop, 0.013, cuts, bevel=0.004, step=0.0018, slot='trim', panel=0.011).xform(move))
     geos.append(plate_rim(bend, loop, 0.0065, 0.0018, 0.002, 0.012, 'gold').xform(move))
     for s in (1, -1):
         pivot = M((0.048 * s, -0.432, 0.013), (0, 0, -90 * s))
@@ -205,19 +202,19 @@ def greave():
         (d(-150), -0.38, 1), (d(-150), -0.06, 1), (d(-120), -0.04), (d(-80), -0.02), (d(-40), -0.01), (d(-14), 0.04),
     ]
     geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0024, step=0.0036, inner='inner', panel=0.028), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
-    shin = sym([(0, -0.423, 1), (0.026, -0.375), (0.028, -0.310), (0.035, -0.245), (0.048, -0.169),
-                (0.049, -0.099), (0.039, -0.043), (0.025, 0.005), (0, 0.054, 1)])
+    # the figure's greave flares wide under the knee and runs slim and plain down to the ankle
+    shin = sym([(0, -0.268, 1), (0.020, -0.232), (0.031, -0.192), (0.044, -0.146),
+                (0.058, -0.080), (0.064, -0.030), (0.054, 0.020), (0, 0.058, 1)])
     def keeled(x, y):
         P = surf.fn(x, y)
-        P[:, 2] += bump(x, y, 0, -0.145, 0.048, 0.17, 0.016, 1.3)
-        P[:, 2] += bump(x, y, 0, -0.27, 0.031, 0.13, 0.011, 1.2)
+        P[:, 2] += bump(x, y, 0, -0.085, 0.060, 0.14, 0.016, 1.3)
         return P
     keel = Surface(keeled)
     geos.append(chased_plate(keel, outline(shin), 0.018, [], bevel=0.0048, step=0.0025, lift=-0.004, panel=0.016))
     geos.append(_deco(keel, shin, 0.014, inset=0.008, w=0.0020, h=0.0021))
     # the figure's shin: two mirrored S-scrolls down the keel
     for s in (1, -1):
-        geos += _s_scroll(keel, (0.022 * s, -0.060), (0.010 * s, -0.300), 0.012, 0.013, 0.014, side=s, w=0.0044, h=0.0044)
+        geos += _s_scroll(keel, (0.030 * s, -0.022), (0.013 * s, -0.172), 0.012, 0.012, 0.014, side=s, w=0.0046, h=0.0046)
     # the calf is armoured too: a back guard of three upright panels with rounded heads
     calf = [(d(140), -0.075, 1), (d(220), -0.075, 1), (d(222), -0.370, 1), (d(180), -0.392), (d(138), -0.370, 1)]
     panels = []
@@ -231,10 +228,11 @@ def greave():
                              slot='gold', inner='inner', panel=0.010))
     geos.append(_deco(surf, calf, T + 0.0068, inset=0.006, w=0.0018, h=0.0018))
     for s in (1, -1):
-        cheek = [(0.045 * s, -0.065, 1), (0.098 * s, -0.047), (0.124 * s, -0.081, 1), (0.111 * s, -0.191),
-                 (0.099 * s, -0.26), (0.080 * s, -0.368, 1), (0.060 * s, -0.340), (0.059 * s, -0.232), (0.066 * s, -0.16)]
-        leaf = spline([(0.078 * s, -0.335), (0.083 * s, -0.248), (0.104 * s, -0.148),
-                       (0.091 * s, -0.100), (0.074 * s, -0.104)], False, 17)
+        # side wings of the flare under the knee; the lower shin stays slim and plain
+        cheek = [(0.045 * s, -0.065, 1), (0.098 * s, -0.047), (0.124 * s, -0.081, 1), (0.111 * s, -0.170),
+                 (0.094 * s, -0.225), (0.072 * s, -0.272, 1), (0.058 * s, -0.245), (0.058 * s, -0.190), (0.064 * s, -0.14)]
+        leaf = spline([(0.072 * s, -0.240), (0.082 * s, -0.188), (0.103 * s, -0.135),
+                       (0.091 * s, -0.098), (0.074 * s, -0.102)], False, 17)
         geos.append(chased_plate(surf, outline(cheek), 0.011, [(leaf, 0.0030, 0.0046)],
                                  bevel=0.0040, step=0.0025, lift=0.004, slot='trim'))
         geos.append(_deco(surf, cheek, 0.015, inset=0.007, w=0.0015, h=0.0018, slot='gold'))
@@ -250,12 +248,14 @@ def greave():
 def boot():
     """The sabaton pivots at the ankle when the long hind greaves tilt in Object form."""
     geos = []
-    geos.append(ellipsoid((0.0, -0.468, 0.048), (0.056, 0.062, 0.128), seg=32, rings=20, top_only=True, slot='gold'))
-    foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.045, 0.13), (0.0, 0.19, 1), (-0.045, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
+    geos.append(ellipsoid((0.0, -0.468, 0.058), (0.056, 0.062, 0.140), seg=32, rings=20, top_only=True, slot='gold'))
+    # the figure's sabaton ends in a long pointed toe
+    foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.042, 0.13), (0.018, 0.19), (0.0, 0.228, 1),
+            (-0.018, 0.19), (-0.042, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
     sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(M((0.0, -0.468, 0.0), (90, 0, 0)))
     geos.append(sole)
     def instep(x, z):
-        height = 0.062 * np.sqrt(np.clip(1 - (x / 0.056) ** 2 - ((z - 0.048) / 0.128) ** 2, 0.008, 1))
+        height = 0.062 * np.sqrt(np.clip(1 - (x / 0.056) ** 2 - ((z - 0.058) / 0.140) ** 2, 0.008, 1))
         return np.stack([-x, -0.468 + height, z], axis=1)
 
     instep_surface = Surface(instep)
@@ -269,8 +269,8 @@ def boot():
         height = 0.011 - i * 0.0012
         geos.append(chased_plate(instep_surface, loop, height, [], bevel=0.0028, step=0.0028, panel=0.0085))
         geos.append(plate_rim(instep_surface, loop, 0.0055, 0.0014, 0.0015, height - 0.0008))
-    cap = [(-0.036, 0.107), (0, 0.121, 1), (0.036, 0.107), (0.027, 0.143),
-           (0.014, 0.160), (0, 0.165, 1), (-0.014, 0.160), (-0.027, 0.143)]
+    cap = [(-0.036, 0.107), (0, 0.121, 1), (0.036, 0.107), (0.028, 0.150),
+           (0.014, 0.185), (0, 0.214, 1), (-0.014, 0.185), (-0.028, 0.150)]
     geos.append(instep_surface.wrap(slab(outline(cap), t=0.006, bevel=0.0027, step=0.0034, slot='trim')))
     for g in feather(0.07, 0.04, curl=0.1, slot='trim'):
         geos.append(g.xform(M((0.0, -0.44, -0.075), (-60, 0, 0))))

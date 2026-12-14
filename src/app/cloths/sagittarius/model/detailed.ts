@@ -48,9 +48,19 @@ function sided(node: THREE.Object3D, side: 1 | -1): THREE.Object3D {
 
 const lerp = THREE.MathUtils.lerp;
 
-/** Fans the feathers along the wing's arm: 0 folded down the back, 1 spread wide. */
+/** The worn value of the wings channel (see the model's channels). */
+export const WORN_WINGS = 0.35;
+/** Piecewise-linear through the three forms: box (0), worn (WORN_WINGS) and object (1). */
+const key3 = (w: number, box: number, worn: number, object: number) =>
+  w <= WORN_WINGS ? lerp(box, worn, w / WORN_WINGS) : lerp(worn, object, (w - WORN_WINGS) / (1 - WORN_WINGS));
+
+/**
+ * Fans the feathers along the wing's arm: 0 folded down the back (in the box), WORN_WINGS as on
+ * the figure (the arm rising behind the shoulder, the long blades hanging along the body with
+ * their tips flaring out near the ankles), 1 spread wide.
+ */
 export function wingPose(arm: THREE.Object3D | undefined, feathers: THREE.Object3D[], secondaries: THREE.Object3D[], w: number) {
-  const a = lerp(-52, 36, w) * DEG;
+  const a = key3(w, -52, 60, 36) * DEG;
   if (arm) arm.rotation.set(0, 0, a);
   const ca = Math.cos(a);
   const sa = Math.sin(a);
@@ -59,14 +69,14 @@ export function wingPose(arm: THREE.Object3D | undefined, feathers: THREE.Object
     const t = i / Math.max(1, feathers.length - 1);
     along(0.05 + 0.48 * t, -0.02, f.position);
     f.position.z = -0.010 * i;
-    const phi = lerp(-98 + i * 2.2, -109 + t * 99, w);
+    const phi = key3(w, -98 + i * 2.2, -101 + t * 32, -109 + t * 99);
     f.rotation.set(0, (i - 4.5) * 1.4 * DEG, (phi - 90) * DEG);
   });
   secondaries.forEach((f, i) => {
     const t = i / Math.max(1, secondaries.length - 1);
     along(0.04 + 0.36 * t, -0.03, f.position);
     f.position.z = 0.012 + 0.004 * i;
-    const phi = lerp(-101 + i * 3, -112 + t * 85, w);
+    const phi = key3(w, -101 + i * 3, -104 + t * 22, -112 + t * 85);
     f.rotation.set(0, (i - 3) * 1.2 * DEG, (phi - 90) * DEG);
   });
 }

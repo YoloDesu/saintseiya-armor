@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MaterialBank } from '../../../three/materials';
 import { SAGITTARIUS_PIECES } from '../sagittarius.info';
 import {
-  FOREARM, SAGITTARIUS_MODEL, UPPER_ARM, elbowR, grip, headPose, makeModel, nock, shoulderL, shoulderR, wristL, wristR,
+  FOREARM, SAGITTARIUS_MODEL, UPPER_ARM, elbowR, grip, head as headCenter, makeModel, nock, shoulderL, shoulderR, wristL, wristR,
 } from './sagittarius.model';
 
 const finite = (v: THREE.Vector3) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -44,7 +44,7 @@ describe('Sagittarius model', () => {
     expect(elbowR.distanceTo(shoulderR)).toBeCloseTo(UPPER_ARM, 6);
     expect(elbowR.distanceTo(wristR)).toBeCloseTo(FOREARM, 6);
     // The draw hand comes back beside the face, clear of the helmet, not behind it...
-    const head = headPose.p;
+    const head = headCenter;
     const aim = grip.clone().sub(nock).normalize();
     const along = (v: THREE.Vector3) => v.clone().sub(head).dot(aim);
     const aside = (v: THREE.Vector3) => {
