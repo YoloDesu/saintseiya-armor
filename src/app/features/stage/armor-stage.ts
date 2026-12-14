@@ -197,6 +197,11 @@ export class ArmorStage {
         intro: new URLSearchParams(location.search).get('intro') !== '0',
       });
       if (isDevMode()) (window as unknown as { __viewer?: unknown }).__viewer = this.viewer;
+      // ?debug=1: temporary diagnostics panel for the renderer audit (loaded only on demand)
+      if (new URLSearchParams(location.search).get('debug') === '1') {
+        const handle = this.viewer.debugHandle();
+        void import('../../three/debug-panel').then((m) => m.mountDebugPanel(handle));
+      }
       this.state.ready.set(true);
       this.viewerReady.set(true);
       this.loop();

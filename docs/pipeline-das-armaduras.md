@@ -187,6 +187,8 @@ Toda iteração passa por estas etapas, nesta ordem:
 6. **Testes unitários**: `npm test -- --watch=false`.
 7. **Comparação lado a lado** com as capturas da iteração anterior, sempre no mesmo ângulo.
 
+**Diagnóstico de artefatos.** Quando algo parecer errado no site, abra `/?debug=1` antes de mexer na malha: o painel liga e desliga cada fonte de sombra, troca os materiais por cinza fosco, normais ou desvio de normais, mostra wireframe, ajusta `bias`, `normalBias`, resolução do mapa de sombra, MSAA, resolução interna e plano near, oculta cada peça e inspeciona o triângulo sob o cursor (Alt + clique). Um artefato que some no cinza fosco é de renderização; um que continua no cinza ou aparece em magenta visto de fora é de geometria. `tools/qa/render-audit.mjs` repete as mesmas variantes por script e `tools/qa/glb_geometry_audit.py` mede o GLB sem alterá-lo. O método e os achados de Sagitário estão em `docs/auditoria-renderizacao-sagitario.md`.
+
 Os passos 4 e 7 ainda usam scripts fora do repositório (`tmp/poses.ts`, que exporta as poses do TypeScript para JSON via esbuild, e um script de montagem derivado de `tmp/assembly.py`). Versioná-los está na seção 11.
 
 ## 9. Orçamento

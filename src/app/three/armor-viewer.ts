@@ -25,6 +25,27 @@ export interface ViewerEvents {
   height(h: number): void;
 }
 
+/** Internals handed to the ?debug=1 diagnostics panel (debug-panel.ts). */
+export interface ViewerDebugHandle {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  composer: EffectComposer;
+  gtao: GTAOPass | null;
+  bloom: UnrealBloomPass;
+  ink: InkPass;
+  stage: Stage;
+  bank: MaterialBank;
+  cosmo: THREE.Points;
+  pieces(): Array<{ id: string; root: THREE.Object3D }>;
+  box(): THREE.Object3D | null;
+  /** Called every frame right before the composer renders, after the viewer's own updates. */
+  setHook(fn: ((dt: number) => void) | null): void;
+  /** Cancels a scripted camera glide, so the panel can place the camera. */
+  stopGlide(): void;
+}
+
 export interface ScreenPoint {
   x: number;
   y: number;
@@ -111,6 +132,7 @@ export class ArmorViewer {
   private introHold = 0;
   private pending: FormId | null = null;
   private savedBackground: THREE.Texture | THREE.Color | null = null;
+  private debugHook: ((dt: number) => void) | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly events: ViewerEvents) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -399,6 +421,26 @@ export class ArmorViewer {
     this.goal(this.controls.target.clone(), dist, sph.theta, sph.phi, 0.45);
   }
 
+  debugHandle(): ViewerDebugHandle {
+    return {
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      controls: this.controls,
+      composer: this.composer,
+      gtao: this.gtao,
+      bloom: this.bloom,
+      ink: this.ink,
+      stage: this.stage,
+      bank: this.bank,
+      cosmo: this.cosmo.points,
+      pieces: () => this.pieces.map((r) => ({ id: r.model.id, root: r.built.root })),
+      box: () => this.box?.root ?? null,
+      setHook: (fn) => (this.debugHook = fn),
+      stopGlide: () => (this.camGoal = null),
+    };
+  }
+
   resetView() {
     if (!this.model) return;
     const f = this.framing(this.form);
@@ -543,6 +585,7 @@ export class ArmorViewer {
     }
     this.updateCamera(dt);
     this.controls.update(dt);
+    this.debugHook?.(dt);
     this.composer.render(dt);
 
     if (this.blueprint) {

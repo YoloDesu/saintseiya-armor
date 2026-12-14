@@ -51,8 +51,18 @@ const PBR: Record<Exclude<FinishId, 'anime'>, Record<Slot, PbrSpec>> = {
 
 const TOON: Record<Slot, string> = { gold: '#f7c312', trim: '#ffdf4d', pale: '#f6dfa0', dark: '#6b3f06', gem: '#3d86ff', inner: '#9a6a12' };
 
-/** How strongly the baked occlusion shows, shared by every material. */
-const OCCLUSION = { uOccNear: { value: 0.85 }, uOccFar: { value: 0.8 }, uEdge: { value: 0.35 } };
+/**
+ * Shared uniforms of every cloth material: how strongly the baked occlusion shows, the uneven
+ * polish and how dark the back faces are. The ?debug=1 panel switches them off to tell baked
+ * shading apart from lighting and geometry.
+ */
+export const OCCLUSION = {
+  uOccNear: { value: 0.85 },
+  uOccFar: { value: 0.8 },
+  uEdge: { value: 0.35 },
+  uPolish: { value: 1 },
+  uBackDim: { value: 0.3 },
+};
 
 interface ShaderSource {
   vertexShader: string;
@@ -95,7 +105,7 @@ const shadeMetal = (shader: ShaderSource) => {
     .replace('void main() {', 'varying vec3 vObjPos;\nvoid main() {')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vObjPos = position;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('void main() {', `uniform float uOccNear;\nuniform float uOccFar;\nuniform float uEdge;\n${NOISE}\nvoid main() {`)
+    .replace('void main() {', `uniform float uOccNear;\nuniform float uOccFar;\nuniform float uEdge;\nuniform float uPolish;\nuniform float uBackDim;\n${NOISE}\nvoid main() {`)
     .replace(
       '#include <color_fragment>',
       `#ifdef USE_COLOR
@@ -105,7 +115,7 @@ const shadeMetal = (shader: ShaderSource) => {
 #endif
 #ifdef STANDARD
   float polish = vnoise(vObjPos * 9.0) * 0.6 + vnoise(vObjPos * 41.0) * 0.3 + vnoise(vObjPos * 160.0) * 0.1;
-  diffuseColor.rgb *= 0.95 + 0.1 * polish;
+  diffuseColor.rgb *= mix(1.0, 0.95 + 0.1 * polish, uPolish);
 #endif`,
     )
     .replace(
@@ -115,7 +125,7 @@ const shadeMetal = (shader: ShaderSource) => {
   roughnessFactor = min(1.0, roughnessFactor + 0.12 * (1.0 - occNear) - uEdge * 0.06 * clamp(vColor.b, 0.0, 1.0));
 #endif
 #ifdef STANDARD
-  roughnessFactor = clamp(roughnessFactor * (0.8 + 0.42 * polish), 0.04, 1.0);
+  roughnessFactor = mix(roughnessFactor, clamp(roughnessFactor * (0.8 + 0.42 * polish), 0.04, 1.0), uPolish);
 #endif`,
     )
     .replace(
@@ -129,7 +139,7 @@ const shadeMetal = (shader: ShaderSource) => {
 #endif`,
     )
     .replace('#include <normal_fragment_begin>', SAFE_NORMAL)
-    .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (!gl_FrontFacing) gl_FragColor.rgb *= 0.3;');
+    .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (!gl_FrontFacing) gl_FragColor.rgb *= uBackDim;');
 };
 
 /** Geometries collected for one rigid part, merged per slot by MaterialBank.make. */
@@ -286,6 +296,11 @@ export class MaterialBank {
     e.mesh.material = this.blueprint ? this.blueprintMat : anime ? s.toon[e.slot] : s.pbr[e.slot];
     e.mesh.castShadow = !this.blueprint;
     e.outline.visible = anime && !this.blueprint;
+  }
+
+  /** Every registered mesh with its owner piece and material slot (for the ?debug=1 panel). */
+  debugEntries(): ReadonlyArray<{ mesh: THREE.Mesh; owner: string; slot: Slot }> {
+    return this.entries;
   }
 
   /** Per-frame emissive: cosmo level for everything, a pulse on the selected owner. */
