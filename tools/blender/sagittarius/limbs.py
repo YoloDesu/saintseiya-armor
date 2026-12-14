@@ -262,7 +262,11 @@ def thigh():
 def greave():
     """Greave and boot: origin at the knee, ankle at y=-0.42, sole near y=-0.49, toe toward +z."""
     R = 0.056
-    surf = cylinder(lambda y: interp(y, [-0.43, -0.4, -0.3, -0.18, -0.08, 0.0, 0.08], [0.048, 0.049, 0.054, 0.064, 0.064, 0.06, 0.058]), rz=0.96, R=R)
+    fine = kit.PREMIUM
+    radius = interp_c1 if fine else interp
+    ends = (-0.45, 0.09) if fine else (-0.43, 0.08)
+    surf = cylinder(lambda y: radius(y, [ends[0], -0.4, -0.3, -0.18, -0.08, 0.0, ends[1]],
+                                     [0.048, 0.049, 0.054, 0.064, 0.064, 0.06, 0.058]), rz=0.96, R=R)
     d = lambda deg: math.radians(deg) * R
     T = 0.0065
     ctrl = [
@@ -270,7 +274,7 @@ def greave():
         (d(150), -0.38, 1), (d(90), -0.405), (d(30), -0.41), (d(0), -0.44, 1), (d(-30), -0.41), (d(-90), -0.405),
         (d(-150), -0.38, 1), (d(-150), -0.06, 1), (d(-120), -0.04), (d(-80), -0.02), (d(-40), -0.01), (d(-14), 0.04),
     ]
-    geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0024, step=0.0036, inner='inner', panel=0.028), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T, every=0.034)
+    geos = _shell(surf, ctrl, T, 0.0036, 0.028, every=0.034)
     classic = variant.classic()
     if classic:
         # the statue's shin: a keeled plate from the knee to the ankle
@@ -283,18 +287,29 @@ def greave():
 
     def keeled(x, y):
         P = surf.fn(x, y)
-        if classic:
+        if classic and fine:
+            # A continuous crown with no crease where the two swells meet.
+            P[:, 2] += (0.015 * np.exp(-(x / 0.036)**2 - ((y + 0.139) / 0.117)**2)
+                        + 0.010 * np.exp(-(x / 0.026)**2 - ((y + 0.279) / 0.094)**2))
+        elif classic:
             P[:, 2] += bump(x, y, 0, -0.145, 0.048, 0.17, 0.016, 1.3)
             P[:, 2] += bump(x, y, 0, -0.27, 0.031, 0.13, 0.011, 1.2)
         else:
             P[:, 2] += bump(x, y, 0, -0.085, 0.060, 0.14, 0.016, 1.3)
         return P
     keel = Surface(keeled)
-    geos.append(chased_plate(keel, outline(shin), 0.018, [], bevel=0.0048, step=0.0025, lift=-0.004, panel=0.016))
+    seat = 0.002 if fine else -0.004
+    geos.append(chased_plate(keel, outline(shin), 0.014 - seat, [], bevel=0.0048, step=0.0025,
+                             lift=seat, panel=None if fine else 0.016))
     geos.append(_deco(keel, shin, 0.014, inset=0.008, w=0.0020, h=0.0021))
     # the figure's shin: two mirrored S-scrolls down the keel
     for s in (1, -1):
-        if classic:
+        if classic and fine:
+            geos.append(_casting(keel, [(17, -92), (25, -94), (29, -83), (23, -74),
+                                        (13, -77), (7, -101), (10, -142), (20, -191),
+                                        (21, -217), (16, -239), (9, -241), (6, -230),
+                                        (11, -223)], 0.014, 0.0036, side=s))
+        elif classic:
             geos += _s_scroll(keel, (0.022 * s, -0.060), (0.010 * s, -0.300), 0.012, 0.013, 0.014, side=s, w=0.0044, h=0.0044)
         else:
             geos += _s_scroll(keel, (0.030 * s, -0.022), (0.013 * s, -0.172), 0.012, 0.012, 0.014, side=s, w=0.0046, h=0.0046)
@@ -330,7 +345,10 @@ def greave():
         for g in feather(L, 0.05, curl=0.12, slot='trim' if k == 0 else 'pale'):
             g.xform(M(r=(0, 90, 0)))  # face outward (+x)
             g.xform(M(r=(-(58 + k * 12), 0, 0)))  # point backward and up
-            geos.append(g.xform(M((0.05, -0.34 + k * 0.018, -0.005))))
+            if fine:
+                # Seat the roots together, splay the blades out of each other's planes.
+                g.xform(M(r=(0, 5 - 8 * k, 0)))
+            geos.append(g.xform(M((0.054 + k * 0.005 if fine else 0.05, -0.34 + k * 0.018, -0.005))))
     return geos
 
 
@@ -340,17 +358,24 @@ def boot():
     classic = variant.classic()
     # the classic sabaton is rounded; the EX one ends in a long pointed toe
     zc, zr = (0.048, 0.128) if classic else (0.058, 0.140)
-    geos.append(ellipsoid((0.0, -0.468, zc), (0.056, 0.062, zr), seg=32, rings=20, top_only=True, slot='gold'))
+    fine = kit.PREMIUM
+    # Seat the equator inside the sole instead of laying two caps on the same plane.
+    base, rise = (-0.471, 0.065) if fine else (-0.468, 0.062)
+    geos.append(ellipsoid((0.0, base, zc), (0.056, rise, zr), seg=kit.dense(96, 36) if fine else 32,
+                          rings=kit.dense(48, 20) if fine else 20, top_only=True, slot='gold'))
     if classic:
         foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.045, 0.13), (0.0, 0.19, 1), (-0.045, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
     else:
         foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.042, 0.13), (0.018, 0.19), (0.0, 0.228, 1),
                 (-0.018, 0.19), (-0.042, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
+    if classic and fine:
+        foot = sym([(0, -0.084), (0.039, -0.057), (0.059, 0.012), (0.055, 0.106),
+                    (0.034, 0.161), (0.0, 0.19)])
     sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(M((0.0, -0.468, 0.0), (90, 0, 0)))
     geos.append(sole)
     def instep(x, z):
-        height = 0.062 * np.sqrt(np.clip(1 - (x / 0.056) ** 2 - ((z - zc) / zr) ** 2, 0.008, 1))
-        return np.stack([-x, -0.468 + height, z], axis=1)
+        height = rise * np.sqrt(np.clip(1 - (x / 0.056) ** 2 - ((z - zc) / zr) ** 2, 0.008, 1))
+        return np.stack([-x, base + height, z], axis=1)
 
     instep_surface = Surface(instep)
     # Sliding metal sabaton with overlapping steps and an independent toe cap.
@@ -361,7 +386,14 @@ def boot():
                 (0, z + 0.031, 1), (-w * 0.87, z + 0.021)]
         loop = outline(lame)
         height = 0.011 - i * 0.0012
-        geos.append(chased_plate(instep_surface, loop, height, [], bevel=0.0028, step=0.0028, panel=0.0085))
+        if fine:
+            # Stagger both sides of the sliding plates, including the hidden seats.
+            seat = -0.0008 - i * 0.0008
+            height = 0.013 - i * 0.0024
+            geos.append(chased_plate(instep_surface, loop, height - seat, [], bevel=0.0023,
+                                     step=0.0028, lift=seat))
+        else:
+            geos.append(chased_plate(instep_surface, loop, height, [], bevel=0.0028, step=0.0028, panel=0.0085))
         geos.append(plate_rim(instep_surface, loop, 0.0055, 0.0014, 0.0015, height - 0.0008))
     if classic:
         cap = [(-0.036, 0.107), (0, 0.121, 1), (0.036, 0.107), (0.027, 0.143),
@@ -369,7 +401,11 @@ def boot():
     else:
         cap = [(-0.036, 0.107), (0, 0.121, 1), (0.036, 0.107), (0.028, 0.150),
                (0.014, 0.185), (0, 0.214, 1), (-0.014, 0.185), (-0.028, 0.150)]
-    geos.append(instep_surface.wrap(slab(outline(cap), t=0.006, bevel=0.0027, step=0.0034, slot='trim')))
+    if fine:
+        geos.append(chased_plate(instep_surface, outline(cap), 0.0078, [], bevel=0.0027,
+                                 step=0.0034, lift=-0.004, slot='trim'))
+    else:
+        geos.append(instep_surface.wrap(slab(outline(cap), t=0.006, bevel=0.0027, step=0.0034, slot='trim')))
     for g in feather(0.07, 0.04, curl=0.1, slot='trim'):
-        geos.append(g.xform(M((0.0, -0.44, -0.075), (-60, 0, 0))))
+        geos.append(g.xform(M((0.0, -0.44, -0.055 if fine else -0.075), (-60, 0, 0))))
     return [g.xform(M(tuple(-v for v in ANKLE))) for g in geos]
