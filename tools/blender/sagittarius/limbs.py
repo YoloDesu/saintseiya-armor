@@ -4,8 +4,9 @@ import math
 
 import numpy as np
 
+from armorkit import kit
 from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipse, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
-from .common import bump, chased_plate, cylinder, interp, outline, plate_rim, plate_rivets, sym
+from .common import bump, chased_plate, cylinder, interp, interp_c1, outline, plate_rim, plate_rivets, sym
 from .wings import feather
 from . import variant
 
@@ -44,39 +45,69 @@ def _s_scroll(surf, top, bottom, r_top, r_bot, T, side=1, w=0.0052, h=0.0050, sl
             _line(surf, eye, T, w=w, h=h, slot=slot, taper=0.1)]
 
 
+def _shell(surf, ctrl, thickness, step, panel, every=0.03):
+    """Keep the cast lip. The statue has plain fields under the raised shields."""
+    fine = kit.PREMIUM
+    parts = [chased_plate(surf, outline(ctrl), thickness, [], bevel=0.0024, step=step,
+                          inner='inner', panel=None if fine else panel),
+             _deco(surf, ctrl, thickness)]
+    if not fine:
+        parts += _extras(surf, ctrl, thickness, every=every)
+    return parts
+
+
+def _casting(surf, points, z, width, slot='trim', side=1):
+    """Control points in mm for a single continuous hook, stem and eye."""
+    path = spline(points, False, 18) * [side * 0.001, 0.001]
+    return _line(surf, path, z, w=width, h=width * 0.96, slot=slot, taper=0.08)
+
+
 def bracer():
     """Forearm guard: origin at the elbow, wrist at y=-0.26, outer side +x, high flared fin."""
     R = 0.052
-    surf = cylinder(lambda y: interp(y, [-0.27, -0.2, -0.1, 0.0, 0.1], [0.045, 0.048, 0.056, 0.058, 0.062]), rz=0.92, R=R)
+    fine = kit.PREMIUM
+    radius = interp_c1 if fine else interp
+    surf = cylinder(lambda y: radius(y, [-0.27, -0.2, -0.1, 0.0, 0.11 if fine else 0.1], [0.045, 0.048, 0.056, 0.058, 0.062]), rz=0.92, R=R)
     d = lambda deg: math.radians(deg) * R
     T = 0.0065
     ctrl = [
         (d(-28), -0.258, 1), (d(212), -0.258, 1), (d(212), -0.005), (d(180), 0.0), (d(140), 0.025),
         (d(108), 0.075), (d(92), 0.105, 1), (d(70), 0.06), (d(40), 0.022), (d(0), 0.0), (d(-28), -0.004),
     ]
-    geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0024, step=0.0034, inner='inner', panel=0.027), _deco(surf, ctrl, T)] + _extras(surf, ctrl, T)
+    geos = _shell(surf, ctrl, T, 0.0034, 0.027)
     ridge = [(d(92), 0.085, 1), (d(125), 0.015), (d(124), -0.08), (d(110), -0.16), (d(94), -0.223, 1),
              (d(65), -0.183), (d(56), -0.09), (d(65), -0.023)]
     curl = spiral(d(92), -0.043, 0.022, 0.004, 1.26, start=math.pi / 2, sign=-1)
     fulcrum = spline([(d(87), -0.192), (d(79), -0.15), (d(93), -0.103), (d(112), -0.053),
                       (d(102), 0.015), (d(93), 0.047)], False, 18)
-    geos.append(chased_plate(surf, outline(ridge), 0.013, [(curl, 0.0023, 0.0045), (fulcrum, 0.0027, 0.005)],
+    cuts = [(curl, 0.0023, 0.0045), (fulcrum, 0.0027, 0.005)]
+    if fine:
+        cuts = [(spline([(d(89), -0.179), (d(77), -0.138), (d(91), -0.092),
+                         (d(103), -0.045), (d(99), -0.026), (d(87), -0.024),
+                         (d(80), -0.036), (d(88), -0.049)], False, 20), 0.0024, 0.004)]
+    geos.append(chased_plate(surf, outline(ridge), 0.013, cuts,
                              bevel=0.0045, step=0.0022, lift=T - 0.0045, slot='gold'))
     geos.append(_deco(surf, ridge, T + 0.0085, inset=0.0072, w=0.0017))
-    for y in (-0.222, -0.238):
-        geos.append(_line(surf, [(d(-20), y), (d(204), y)], T, w=0.0026, taper=0.05, slot='pale'))
+    for y in ((-0.228, -0.24) if fine else (-0.222, -0.238)):
+        ends = (-15, 199) if fine else (-20, 204)
+        geos.append(_line(surf, [(d(a), y) for a in ends], T, w=0.0026, taper=0.05, slot='pale'))
     # Front shield: a second, pointed layer over the forearm with a double engraved line.
     shield = [(d(12), -0.030, 1), (d(38), -0.060), (d(44), -0.130), (d(34), -0.190), (d(12), -0.214, 1),
               (d(-10), -0.188), (d(-16), -0.128), (d(-10), -0.062)]
     geos.append(chased_plate(surf, outline(shield), 0.008, [], bevel=0.003, step=0.0022, lift=T - 0.0015,
                              slot='trim'))
     geos.append(_deco(surf, shield, T + 0.0065, inset=0.005, w=0.0015, h=0.0016, slot='gold'))
-    geos += _s_scroll(surf, (d(18), -0.068), (d(8), -0.172), 0.012, 0.014, T + 0.0065, side=1, w=0.0040, h=0.0040, slot='gold')
+    if fine:
+        geos.append(_casting(surf, [(15, -77), (22, -75), (22, -65), (15, -60), (6, -64),
+                                    (-1, -89), (9, -114), (23, -142), (22, -162), (13, -176),
+                                    (4, -174), (2, -165), (8, -160), (13, -164)], T + 0.0065, 0.0039, 'gold'))
+    else:
+        geos += _s_scroll(surf, (d(18), -0.068), (d(8), -0.172), 0.012, 0.014, T + 0.0065, side=1, w=0.0040, h=0.0040, slot='gold')
     # Flared cuff at the wrist and a slim band at the elbow.
     cuff = lathe([(0.044, -0.004), (0.049, -0.006), (0.056, -0.002), (0.057, 0.006), (0.050, 0.010), (0.044, 0.008)],
                  seg=64, closed_profile=True, rz=0.92, slot='gold')
     geos.append(cuff.xform(M((0.0, -0.262, 0.0))))
-    cop = lathe([(0.0, 0.0), (0.04, 0.0), (0.041, 0.008), (0.034, 0.024), (0.018, 0.036), (0.0, 0.04)], seg=28, slot='trim')
+    cop = lathe([(0.0, 0.0), (0.04, 0.0), (0.041, 0.008), (0.034, 0.024), (0.018, 0.036), (0.0, 0.04)], seg=kit.dense(72, 28) if fine else 28, slot='trim')
     geos.append(cop.xform(M((0.0, -0.012, -0.048), (-90, 0, 0))))
     geos.append(lathe([(0.0, 0.0), (0.012, 0.0), (0.01, 0.012), (0.0, 0.016)], seg=16, slot='pale').xform(M((0.0, -0.012, -0.088), (-90, 0, 0))))
     return geos
