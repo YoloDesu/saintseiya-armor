@@ -8,6 +8,7 @@ from armorkit import kit
 from armorkit.kit import M, Surface, lathe, ribbon, slab, spiral, spline
 from .common import bump, chased_plate, outline, plate_rim, plate_rivets, sym
 from .head import _relief, head_surface
+from .chasing import leaf
 from .wings import _pad_surface, _rings
 
 
@@ -26,18 +27,23 @@ def _diadem():
         return np.stack([x, y, z], axis=1)
 
     surf = Surface(profile)
-    lines = []
+    # Two inward-facing hooks at the crown, each returning as a smaller bell.
+    # The widths vary with the turn, leaving a clear throat at the centre.
+    crown = [(9, 111, .45, .6), (2, 132, 6, 5), (18, 138, 6, 7), (18, 116, 4.8, 6),
+             (18, 95, 5, 6), (7, 88, 3, 4), (7, 73, 3.3, 4),
+             (7, 57, 4, 6), (25, 53, 7, 6), (23, 69, 4.7, 5),
+             (22, 77, 3, 3), (17, 76, 2, 2), (16, 71, .45, .6)]
+    bell = [(14, 48, .4, .6), (4, 50, 6, 6), (6, 33, 5, 6), (14, 34, 3.5, 4),
+            (22, 35, 3, 4), (22, 45, 4, 4), (32, 43, 4.4, 5),
+            (40, 41.4, 4, 5), (35, 29, 5, 5), (28, 32, .5, .8)]
+    foot = [(6, 6, .4, .6), (6, 24, 4, 4), (17, 28, 5, 5), (22, 22, 3.5, 4),
+            (27, 16, 4, 4), (19, 10, 4, 4), (15, 16, .4, .6)]
+    parts = [chased_plate(surf, contour, .012, [], bevel=.003, step=.0016, inner='inner'),
+             leaf(surf, .012, [(0, -30, .6, .5), (0, 15, 4, 5), (0, 67, 2, 4), (0, 84, 2, 3),
+                              (0, 121, 2, 3), (0, 174, 3, 4), (0, 246, .48, .6)], slot='pale')]
     for s in (-1, 1):
-        lyre = spline([(20, 70), (23, 61), (18, 55), (10, 58), (7, 74),
-                       (17, 103), (17, 121), (12, 129), (7, 125), (8, 113)], False, 16)
-        foot = spline([(14, 32), (8, 30), (8, 20), (15, 19), (25, 29),
-                       (31, 29), (32, 22), (25, 20)], False, 16)
-        lines.extend([(lyre * [0.001 * s, 0.001], 0.0041), (foot * [0.001 * s, 0.001], 0.0031)])
-    lines.append((spline([(0, -0.031), (0, 0.049), (0, 0.158), (0, 0.234)], False, 16), 0.0022))
-    return [chased_plate(surf, contour, 0.012, [], bevel=0.003, step=0.0016, inner='inner'),
-            plate_rim(surf, contour, 0.005, 0.0017, 0.0018, 0.0113, 'trim',
-                      clear=[(line, w + 0.003) for line, w in lines]),
-            *[_relief(surf, line, w, w, 0.0114, taper=0.12) for line, w in lines]]
+        parts += [leaf(surf, .012, pattern, s) for pattern in (crown, bell, foot)]
+    return parts
 
 
 def _crest():
@@ -97,6 +103,8 @@ def helmet():
     half = [(0, -0.050, 1), (0.026, -0.023), (0.057, -0.004), (0.091, 0.000), (0.139, 0.011),
             (0.184, 0.006), (0.218, 0.031, 1), (0.191, 0.060), (0.133, 0.065),
             (0.081, 0.072), (0.043, 0.093), (0, 0.092)]
+    if fine:
+        half[8:11] = [(.133, .065), (.093, .063), (.067, .085, 1), (.039, .065)]
     contour = outline(sym(half))
     geos = [chased_plate(surf, contour, t, [], step=0.0018, inner='inner', panel=None if fine else 0.024),
             plate_rim(surf, contour, 0.0067, 0.0022, 0.002, t - 0.001)]
@@ -105,10 +113,12 @@ def helmet():
     # the figure's brow: a chain of raised scrolls running from the point over the nose to the temples
     for side in (-1, 1):
         if fine:
-            for path in ([(42, 15), (57, 24), (70, 23), (76, 16), (70, 12), (63, 16)],
-                         [(47, 43), (54, 53), (63, 51), (68, 41), (78, 36), (90, 39)]):
-                line = spline(path, False, 18) * [side * 0.001, 0.001]
-                geos.append(_relief(surf, line, 0.0036, 0.0036, t - 0.0006, taper=0.14))
+            for path in ([(45, 21, .5, .6), (60, 35, 7, 6), (76, 26, 7, 7), (73, 18, 4, 4),
+                          (70, 10, 5, 5), (60, 14, 4, 4), (61, 19, .4, .6)],
+                         [(43, 46, .5, .6), (56, 33, 5, 5), (75, 53, 6, 6), (83, 40, 4, 4),
+                          (91, 27, 7, 6), (77, 28, 3, 3), (78, 35, .5, .6)],
+                         [(56, 51, .5, .6), (55, 65, 6, 6), (71, 66, 6, 6), (72, 55, .5, .6)]):
+                geos.append(leaf(surf, t, path, side))
             continue
         sweep = spline([(0.006 * side, -0.030), (0.020 * side, -0.006), (0.044 * side, 0.016),
                         (0.080 * side, 0.026), (0.124 * side, 0.024), (0.168 * side, 0.034)], False, 20)
@@ -123,7 +133,7 @@ def helmet():
     geos.append(chased_plate(surf, band, 0.008 - seat, [], lift=seat, bevel=0.0023 if fine else 0.0027,
                              step=0.0024, inner='inner', panel=None if fine else 0.011))
     # Stop the rear bead short of the brow's overlapping ends.
-    clear = [(np.array([[x, 0], [x, 0.06]]), 0.008) for x in (0.214, 0.414)] if fine else None
+    clear = [(np.array([[x, 0], [x, 0.06]]), 0.019) for x in (0.209, 0.419)] if fine else None
     geos.append(plate_rim(surf, band, 0.006, 0.0017, 0.0019, 0.007, clear=clear))
 
     for s in (-1, 1):
