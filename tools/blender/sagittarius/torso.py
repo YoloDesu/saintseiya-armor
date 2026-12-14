@@ -4,8 +4,9 @@ import math
 
 import numpy as np
 
-from armorkit.kit import M, Surface, ellipse, lathe, ribbon, slab, spiral, spline, stroke
+from armorkit.kit import M, Surface, ellipse, lathe, ribbon, slab, spiral, spline
 from .common import back_surface, bump, chased_plate, chest_surface, outline, plate_rim, plate_rivets, sym
+from .limbs import _s_scroll
 
 T = 0.0065  # plate thickness
 
@@ -32,8 +33,8 @@ def _pec_surface():
         P = base.fn(x, y)
         ax = np.abs(x)
         ridge = 0.075 - 0.17 * (ax - 0.09)
-        P[:, 2] += bump(ax, y - ridge, 0.108, 0, 0.11, 0.086, 0.014, 1.3)
-        P[:, 2] += bump(ax, y - ridge, 0.105, 0, 0.088, 0.041, 0.009, 1.65)
+        P[:, 2] += bump(ax, y - ridge, 0.120, 0, 0.13, 0.095, 0.007, 0.8)
+        P[:, 2] += bump(ax, y - ridge, 0.115, 0, 0.10, 0.050, 0.003, 1.0)
         return P
     return Surface(fn)
 
@@ -53,41 +54,44 @@ def chest():
     geos = [chased_plate(surf, outline(ctrl), T, side_marks, bevel=0.0022, step=0.0034, inner='inner', panel=0.021)]
     geos.append(_border(ctrl, surf))
     geos.append(_double(ctrl, surf))
-    # Separate cast lobes with chased flame patterns and a narrow cut at the breastbone.
+    # Pectorals: tall, fairly flat plates whose top runs level from the medallion's upper corners
+    # out to the shoulder, with a crisp rim and the lower edge sweeping up toward the armpit.
     psurf = _pec_surface()
     for s in (1, -1):
-        pec_ctrl = [(0.013 * s, 0.041, 1), (0.058 * s, 0.012), (0.116 * s, 0.017), (0.180 * s, 0.037),
-                    (0.219 * s, 0.071), (0.222 * s, 0.12), (0.168 * s, 0.170, 1),
-                    (0.114 * s, 0.121), (0.051 * s, 0.087), (0.017 * s, 0.071)]
-        # The figure's pectoral scroll: a raised arm sweeping in from the shoulder that rolls into
-        # an eye beside the medallion, and a smaller wave curling up along the lower edge.
-        marks = []
-        geos.append(chased_plate(psurf, outline(pec_ctrl), 0.015, marks, bevel=0.0042, step=0.0020, lift=0.001, panel=0.016))
-        geos.append(_border(pec_ctrl, psurf, inset=0.0075, w=0.0024, z=0.0155))
-        hook = spiral(0.196 * s, 0.084, 0.004, 0.016, 0.85, start=math.pi if s > 0 else 0.0, sign=-s, n=40)
-        arm = spline([tuple(hook[-1]), (0.190 * s, 0.112), (0.158 * s, 0.128), (0.118 * s, 0.124), (0.090 * s, 0.116)], False, 16)
-        eye = spiral(0.090 * s, 0.090, 0.026, 0.005, 1.2, start=math.pi / 2, sign=s, n=80)
-        geos.append(_relief(np.vstack([hook, arm[1:], eye[1:]]), psurf, w=0.0060, h=0.0058, z=0.0165, taper=0.08))
-        flame = spline([(0.201 * s, 0.031), (0.252 * s, 0.056), (0.266 * s, 0.099), (0.231 * s, 0.124)], False, 13)
-        geos.append(_relief(flame, surf, w=0.0044, h=0.0052))
-    # The chest medallion of the figure: a hexagon with a wide chamfered top and a point below,
-    # a double frame, two volutes rolling outward from a central stem and a leaf pointing down.
-    medal = outline(sym([(0, 0.000, 1), (0.056, 0.062, 1), (0.056, 0.118, 1), (0.041, 0.138, 1), (0, 0.138)]), 2)
+        pec_ctrl = [(0.060 * s, 0.012, 1), (0.120 * s, 0.008), (0.176 * s, 0.026), (0.222 * s, 0.062),
+                    (0.236 * s, 0.108), (0.210 * s, 0.152, 1), (0.150 * s, 0.154), (0.078 * s, 0.150, 1),
+                    (0.070 * s, 0.092)]
+        geos.append(chased_plate(psurf, outline(pec_ctrl), 0.015, [], bevel=0.0042, step=0.0020, lift=0.001, panel=0.016))
+        geos.append(_border(pec_ctrl, psurf, inset=0.0075, w=0.0026, z=0.0155))
+        # the figure's pectoral scroll: from the medallion's upper corner the arm runs out along the
+        # top of the plate and rolls down into its eye at the outer end; a small curl sits beside it
+        arm = spline([(0.090 * s, 0.120), (0.112 * s, 0.132), (0.138 * s, 0.134), (0.160 * s, 0.128)], False, 14)
+        eye = spiral(0.160 * s, 0.100, 0.028, 0.006, 1.2, start=math.pi / 2, sign=-s, n=90)
+        geos.append(_relief(np.vstack([arm, eye[1:]]), psurf, w=0.0085, h=0.0075, z=0.0165, taper=0.08))
+        lead = spline([(0.190 * s, 0.112), (0.200 * s, 0.106), (0.208 * s, 0.100)], False, 6)
+        curl = spiral(0.208 * s, 0.084, 0.016, 0.004, 1.0, start=math.pi / 2, sign=-s, n=50)
+        geos.append(_relief(np.vstack([lead, curl[1:]]), psurf, w=0.0060, h=0.0058, z=0.0165, taper=0.12))
+    # The chest medallion: a gem-cut hexagon (narrow flat top, steep chamfers out to its widest
+    # point a third of the way down, long edges meeting in a deep point), with a double frame,
+    # two volutes whose eyes sit high at the sides and a broad spade below them.
+    medal = outline(sym([(0, -0.012, 1), (0.080, 0.068, 1), (0.080, 0.124, 1), (0.047, 0.152, 1), (0, 0.152)]), 2)
     MT = 0.040  # it stands proud of the pectorals, as on the figure
     geos.append(surf.wrap(slab(medal, t=MT, bevel=0.0045, step=0.0024, slot='trim')))
-    geos.append(plate_rim(surf, medal, 0.0055, 0.0021, 0.0019, MT - 0.0007, 'gold'))
-    geos.append(plate_rim(surf, medal, 0.0120, 0.0014, 0.0013, MT - 0.0004, 'pale'))
+    geos.append(plate_rim(surf, medal, 0.0065, 0.0026, 0.0022, MT - 0.0007, 'gold'))
+    geos.append(plate_rim(surf, medal, 0.0150, 0.0017, 0.0015, MT - 0.0004, 'pale'))
     for side in (1, -1):
-        lead = spline([(0.0, 0.092), (0.004 * side, 0.108), (0.013 * side, 0.122), (0.026 * side, 0.128)], False, 10)
-        vol = spiral(0.027 * side, 0.104, 0.024, 0.005, 1.15, start=math.pi / 2, sign=-side, n=80)
-        geos.append(_relief(np.vstack([lead, vol[1:]]), surf, w=0.0040, h=0.0042, z=MT + 0.0005, taper=0.08))
-    leaf = outline(sym([(0, 0.020, 1), (0.007, 0.044), (0.013, 0.070), (0.011, 0.084), (0, 0.091)]))
-    geos.append(surf.wrap(slab(leaf, t=0.0055, bevel=0.0020, step=0.0016, slot='trim').xform(M((0, 0, MT - 0.0005)))))
-    geos.append(_relief([(0.0, 0.028), (0.0, 0.084)], surf, w=0.0012, h=0.0013, z=MT + 0.0048, taper=0.25))
-    # small oval on the collar, right above the medallion, with a curl
-    collar_oval = ellipse(0, 0.153, 0.019, 0.016, n=64)
-    geos.append(surf.wrap(slab(collar_oval, t=0.030, bevel=0.0045, step=0.0018, slot='trim')))
-    geos.append(_relief(spiral(0.0, 0.153, 0.009, 0.002, 1.2, start=math.pi * 0.9, sign=-1, n=50), surf, w=0.0022, h=0.0022, z=0.0302, taper=0.2))
+        lead = spline([(0.0, 0.098), (0.007 * side, 0.118), (0.018 * side, 0.133), (0.033 * side, 0.138)], False, 10)
+        vol = spiral(0.034 * side, 0.110, 0.028, 0.006, 1.15, start=math.pi / 2, sign=-side, n=90)
+        geos.append(_relief(np.vstack([lead, vol[1:]]), surf, w=0.0058, h=0.0058, z=MT + 0.0005, taper=0.08))
+    spade = outline(sym([(0, 0.006, 1), (0.008, 0.034), (0.016, 0.068), (0.015, 0.088), (0.006, 0.100), (0, 0.097)]))
+    geos.append(surf.wrap(slab(spade, t=0.0065, bevel=0.0026, step=0.0016, slot='trim').xform(M((0, 0, MT - 0.0005)))))
+    geos.append(_relief([(0.0, 0.018), (0.0, 0.090)], surf, w=0.0016, h=0.0016, z=MT + 0.0058, taper=0.25))
+    # the tall oval on the collar, right above the medallion, with a curl like a "6"
+    collar_oval = ellipse(0, 0.174, 0.015, 0.023, n=64)
+    geos.append(surf.wrap(slab(collar_oval, t=0.026, bevel=0.0040, step=0.0016, slot='trim')))
+    six = spiral(0.0, 0.167, 0.0085, 0.0015, 1.1, start=math.pi / 2, sign=1, n=50)
+    stem = spline([(0.005, 0.189), (0.004, 0.182), (0.0, 0.1755)], False, 6)
+    geos.append(_relief(np.vstack([stem, six[1:]]), surf, w=0.0024, h=0.0024, z=0.0262, taper=0.15))
     # One smooth, domed abdominal plate tucked under the chest's lower edge, with the faint
     # crease down the middle that the figure has (no lames).
     base = chest_surface(pecs=False)
@@ -119,12 +123,13 @@ def back():
         low.append((spline([(0.21 * s, 0.13), (0.17 * s, 0.168), (0.11 * s, 0.176)], False, 10), 0.0020, 0.0024))
     geos = [chased_plate(surf, outline(ctrl), T, low, bevel=0.0022, step=0.0034, inner='inner', panel=0.032),
             _border(ctrl, surf), _double(ctrl, surf), _rivets(ctrl, surf, inset=0.022)]
+    # the figure's back plate is smooth, divided by a spine ridge and a curved band across the
+    # lower back
     geos.append(_relief([(0.0, -0.11), (0.0, 0.15)], surf, w=0.005, h=0.004, taper=0.12))
+    band = spline([(-0.24, -0.020), (-0.12, -0.046), (0.0, -0.056), (0.12, -0.046), (0.24, -0.020)], False, 18)
+    geos.append(_relief(band, surf, w=0.0040, h=0.0034, taper=0.06))
     for s in (1, -1):
-        blade = spline([(0.02 * s, 0.155), (0.12 * s, 0.14), (0.2 * s, 0.08), (0.2 * s, 0.0), (0.12 * s, -0.04), (0.04 * s, -0.06)], False, 12)
-        surround = stroke(blade, [0.007, 0.031, 0.041, 0.037, 0.024, 0.003])
-        geos.append(chased_plate(surf, surround, 0.011, [(blade, 0.003, 0.0044)], bevel=0.003, step=0.0023, lift=T - 0.003, slot='gold'))
-        geos.append(_relief(spiral(0.14 * s, -0.08, 0.03, 0.008, 1.1, start=math.pi, sign=-s), surf, w=0.0024, taper=0.15))
+        geos.append(_relief(spline([(0.03 * s, 0.150), (0.12 * s, 0.140), (0.205 * s, 0.100)], False, 12), surf, w=0.0034, h=0.0030, taper=0.1))
     return geos
 
 
@@ -209,10 +214,12 @@ def skirt():
             tasset = outline([(x, y - 0.223 + i * 0.048, 1), (x + s * 0.051, y - 0.16),
                               (x + s * 0.067, y - 0.046), (x + s * 0.051, y + 0.010, 1),
                               (x - s * 0.064, y + 0.003), (x - s * 0.064, y - 0.112)])
-            cut = spiral(x, y - 0.092, 0.037, 0.004, 1.23, start=math.pi / 2, sign=s)
-            geos.append(chased_plate(side, tasset, 0.012, [(cut, 0.0026, 0.0046)], step=0.0028,
+            geos.append(chased_plate(side, tasset, 0.012, [], step=0.0028,
                                      bevel=0.004, lift=i * -0.004, slot='gold', inner='inner', panel=0.015))
             geos.append(plate_rim(side, tasset, 0.007, 0.002, 0.0022, 0.011 - i * 0.004, 'trim'))
+            # the figure's side tassets carry the same S-scroll as the front one
+            geos += _s_scroll(side, (x + s * 0.012, y - 0.040), (x - s * 0.004, y - 0.150), 0.013, 0.015,
+                              0.012 - i * 0.004, side=s, w=0.0046, h=0.0045)
     back = hip_surface(0.17, 0.7, 0.12)
     bflap = [(0.0, -0.19, 1), (0.08, -0.15), (0.1, -0.056), (0.09, -0.036, 1), (-0.09, -0.036, 1), (-0.1, -0.056), (-0.08, -0.15)]
     shifted = [(x + 0.5345, y) + tuple(r) for x, y, *r in bflap]

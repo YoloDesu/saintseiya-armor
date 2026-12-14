@@ -39,12 +39,8 @@ def shoulder():
     top = [(-0.095, 0.0, 1), (-0.044, 0.053), (0.048, 0.081), (0.134, 0.063), (0.227, 0.011, 1),
            (0.135, -0.050), (0.049, -0.084), (-0.047, -0.054)]
     up = _pad_surface(lift=T - 0.001)
-    marks = [(spiral(0.12, 0, 0.039, 0.005, 1.3, start=math.pi, n=96), 0.0028, 0.0052)]
-    for sign in (-1, 1):
-        curl = spline([(-0.068, 0), (-0.025, 0.040 * sign), (0.037, 0.044 * sign),
-                       (0.060, 0.026 * sign), (0.039, 0.013 * sign), (0.026, 0.025 * sign)], False, 16)
-        marks.append((curl, 0.0027, 0.0040))
-    geos.append(chased_plate(up, outline(top), 0.010, marks, bevel=0.0038, step=0.0023, slot='gold'))
+    # the figure's pauldrons are smooth crescents: layered plates and rims, no engraving
+    geos.append(chased_plate(up, outline(top), 0.010, [], bevel=0.0038, step=0.0023, slot='gold'))
     geos += _rings(up, top, 0.010, insets=(0.009,), w=(0.0025,), slot='trim')
     flange = [(0.018, -0.016, 1), (0.050, -0.033), (0.128, -0.022), (0.225, 0.01, 1),
               (0.141, 0.001), (0.073, -0.011)]
@@ -53,17 +49,7 @@ def shoulder():
     top2 = _pad_surface(lift=T + 0.0075)
     ridge = [(-0.070, 0.0, 1), (-0.030, 0.030), (0.060, 0.044), (0.150, 0.034), (0.238, 0.006, 1),
              (0.150, -0.022), (0.060, -0.034), (-0.030, -0.026)]
-    # three cast feathers fanning out of a volute toward the upturned tip
-    rmarks = [(spiral(-0.030, 0.0, 0.018, 0.003, 1.2, start=0.0, sign=1, n=70), 0.0020, 0.0030)]
-    for tip, bulge in (((0.205, 0.004), 0.010), ((0.150, 0.026), 0.008), ((0.150, -0.022), 0.008)):
-        base = np.array([0.0, 0.0])
-        axis = np.array(tip) - base
-        side = np.array([-axis[1], axis[0]]) / np.linalg.norm(axis)
-        leaf = spline([tuple(base), tuple(base + axis * 0.4 + side * bulge), tuple(tip),
-                       tuple(base + axis * 0.45 - side * bulge * 0.8)], True, 14)
-        rmarks.append((leaf, 0.0018, 0.0026, True))
-        rmarks.append((spline([tuple(base + axis * 0.08), tuple(base + axis * 0.85)], False, 6), 0.0011, 0.0015))
-    geos.append(chased_plate(top2, outline(ridge), 0.0085, rmarks, bevel=0.0032, step=0.0022, slot='gold'))
+    geos.append(chased_plate(top2, outline(ridge), 0.0085, [], bevel=0.0032, step=0.0022, slot='gold', panel=0.010))
     geos.append(plate_rim(top2, outline(ridge), 0.0055, 0.0017, 0.0018, 0.0078, 'trim'))
     geos.append(plate_rivets(top2, outline(ridge), 0.014, 0.045, 0.0072, r=0.0028))
     return geos

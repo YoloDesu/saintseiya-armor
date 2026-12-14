@@ -128,7 +128,16 @@ Regras que valem para todas as armaduras:
 
 **Fidelidade antes de invenção.** Todo motivo vem da referência (figura, estátua oficial, anime), nunca de um elemento "temático" inventado. A estrela que pusemos no peitoral e no cinto de Sagitário não existe no original e foi removida. Antes de modelar uma peça, ponha a foto de referência ao lado da prévia do Blender no mesmo ângulo e compare elemento por elemento.
 
-Em Sagitário, pela estátua oficial: no peito, o medalhão hexagonal (topo largo chanfrado, ponta para baixo, borda dupla) com duas volutas e uma folha apontando para baixo, o pequeno oval com voluta na gola e uma voluta larga em cada peitoral; abdome em placa única e lisa com vinco central; cinto com fivela hexagonal lisa e plaquinhas quadradas; saiote pendendo abaixo do cinto, com duas volutas em S espelhadas em volta de um medalhãozinho hexagonal com botão; capacete em tiara, com crista alta e estreita decorada por uma lira de volutas, faixa da testa com volutas e ponta sobre o nariz, e asas altas nas têmporas. Penas em leque continuam nas ombreiras e no peitoral do cavalo.
+Em Sagitário, pela estátua oficial (imagem de frente) e pelo modelo 3D de referência (frente, lado, topo e costas):
+
+- **Peito:** peitorais altos e quase planos (domos redondos parecem busto), com a voluta saindo do canto de cima do medalhão, correndo pelo topo da placa e enrolando o olho na ponta de fora, mais uma voluta pequena ao lado. O medalhão é um hexágono lapidado (topo estreito, chanfros íngremes, ponta funda embaixo), da largura de um peitoral, saliente, com borda dupla, duas volutas de olho alto e uma pá estreita apontando para baixo. Na gola, um oval alto com uma voluta em "6".
+- **Abdome e cintura:** abdome em placa única e lisa com vinco central; cinto com fivela hexagonal lisa e plaquinhas quadradas; saiote pendendo abaixo do cinto, com duas volutas em S espelhadas em volta de um medalhãozinho hexagonal com botão, e a mesma voluta em S nas placas laterais.
+- **Costas:** placa lisa, só com a nervura da coluna, uma faixa curva na lombar e o friso sob a gola.
+- **Ombreiras:** crescentes lisos em camadas, com bordas e rebites, sem gravação.
+- **Braços e pernas:** a voluta em S (gancho em cima, haste ondulada, olho embaixo) é o motivo do bracelete e do coxal; a caneleira leva duas em espelho ao longo da quilha, a panturrilha é fechada por três painéis verticais de cabeça arredondada e a joelheira tem arco pontudo com nervura no meio.
+- **Capacete:** tiara com crista alta e estreita decorada por uma lira de volutas, faixa da testa com volutas e ponta sobre o nariz, e asas altas nas têmporas.
+
+As penas em leque ficam só nas asas, nos tornozelos e no peitoral do cavalo.
 
 Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de amador. Para as próximas: chifres e espirais em Áries, chamas e juba em Leão, garras e segmentos em Escorpião, e assim por diante, sempre a partir das referências.
 

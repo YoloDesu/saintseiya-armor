@@ -25,6 +25,24 @@ def _line(surf, pts, T, w=0.0024, h=0.0022, slot='trim', taper=0.25, closed=Fals
     return surf.wrap(ribbon(np.asarray(pts), w, h, z0=T - 0.0006, taper=taper, closed=closed, slot=slot))
 
 
+def _s_scroll(surf, top, bottom, r_top, r_bot, T, side=1, w=0.0052, h=0.0050, slot='trim'):
+    """The figure's S-scroll in relief: a hook curling outward at the top, a stem, and an eye
+    rolling inward at the bottom (side flips it)."""
+    tx, ty = top
+    bx, by = bottom
+    hook = spiral(tx, ty, r_top, r_top * 0.24, 1.05, start=math.pi if side > 0 else 0.0, sign=-side, n=50)
+    # the stem swings one way under the hook and back the other way above the eye
+    drop = ty - by
+    sway = max(r_top, r_bot) * 1.1
+    stem = spline([(tx - side * r_top, ty), (tx - side * (r_top + sway * 0.8), ty - drop * 0.22),
+                   ((tx + bx) / 2, ty - drop * 0.5),
+                   (bx + side * (r_bot + sway * 0.8), by + drop * 0.24), (bx + side * r_bot * 0.95, by + r_bot * 0.45)], False, 20)
+    ang = math.atan2(r_bot * 0.45, side * r_bot * 0.95)
+    eye = spiral(bx, by, r_bot, r_bot * 0.24, 1.1, start=ang, sign=-side, n=60)
+    return [_line(surf, np.vstack([hook[::-1], stem[1:]]), T, w=w, h=h, slot=slot, taper=0.08),
+            _line(surf, eye, T, w=w, h=h, slot=slot, taper=0.1)]
+
+
 def bracer():
     """Forearm guard: origin at the elbow, wrist at y=-0.26, outer side +x, high flared fin."""
     R = 0.052
@@ -49,12 +67,10 @@ def bracer():
     # Front shield: a second, pointed layer over the forearm with a double engraved line.
     shield = [(d(12), -0.030, 1), (d(38), -0.060), (d(44), -0.130), (d(34), -0.190), (d(12), -0.214, 1),
               (d(-10), -0.188), (d(-16), -0.128), (d(-10), -0.062)]
-    lines = [(spline([(d(12), -0.046), (d(30), -0.088), (d(31), -0.150), (d(12), -0.196)], False, 14), 0.0022, 0.0034),
-             (spline([(d(12), -0.046), (d(-4), -0.090), (d(-6), -0.150), (d(12), -0.196)], False, 14), 0.0022, 0.0034),
-             (spiral(d(12), -0.120, 0.016, 0.003, 1.15, start=math.pi / 2, sign=1, n=60), 0.0019, 0.0030)]
-    geos.append(chased_plate(surf, outline(shield), 0.008, lines, bevel=0.003, step=0.0022, lift=T - 0.0015,
+    geos.append(chased_plate(surf, outline(shield), 0.008, [], bevel=0.003, step=0.0022, lift=T - 0.0015,
                              slot='trim'))
     geos.append(_deco(surf, shield, T + 0.0065, inset=0.005, w=0.0015, h=0.0016, slot='gold'))
+    geos += _s_scroll(surf, (d(18), -0.068), (d(8), -0.172), 0.012, 0.014, T + 0.0065, side=1, w=0.0040, h=0.0040, slot='gold')
     # Flared cuff at the wrist and a slim band at the elbow.
     cuff = lathe([(0.044, -0.004), (0.049, -0.006), (0.056, -0.002), (0.057, 0.006), (0.050, 0.010), (0.044, 0.008)],
                  seg=64, closed_profile=True, rz=0.92, slot='gold')
@@ -138,12 +154,10 @@ def thigh():
         p[:, 2] += np.cos(x / R) * swell
         return p
     front = Surface(muscle)
-    furrow = spline([(d(-22), -0.082), (d(13), -0.078), (d(56), -0.111), (d(58), -0.182),
-                     (d(34), -0.239), (d(9), -0.304), (d(-10), -0.316)], False, 16)
-    motif = spiral(d(8), -0.183, 0.036, 0.006, 1.28, start=math.pi / 2, sign=-1, n=95)
-    marks = [(furrow, 0.0036, 0.0062), (motif, 0.0030, 0.0046)]
-    geos.append(chased_plate(front, outline(outer), 0.016, marks, bevel=0.0047, step=0.0026, lift=-0.002, panel=0.017))
+    geos.append(chased_plate(front, outline(outer), 0.016, [], bevel=0.0047, step=0.0026, lift=-0.002, panel=0.017))
     geos.append(_deco(front, outer, 0.014, inset=0.008, w=0.0020, slot='trim'))
+    # the figure's thigh scroll: a tall S from a hook near the hip to an eye above the knee
+    geos += _s_scroll(front, (d(30), -0.075), (d(0), -0.268), 0.020, 0.024, 0.014, side=1, w=0.0062, h=0.0058)
     ridge = [(d(40), -0.03, 1), (d(78), -0.026), (d(92), -0.009, 1),
              (d(87), -0.105), (d(70), -0.200), (d(45), -0.264, 1), (d(56), -0.162), (d(67), -0.085)]
     geos.append(chased_plate(front, outline(ridge), 0.009, [], bevel=0.0032, step=0.0032, lift=0.008, slot='trim'))
@@ -161,7 +175,9 @@ def thigh():
     flare = sym([(0, -0.051, 1), (0.031, -0.034), (0.045, -0.003), (0.037, 0.031),
                  (0.022, 0.054), (0.033, 0.084, 1), (0.014, 0.077), (0, 0.091, 1)])
     bend = Surface(lambda x, y: np.stack([x, y, 0.010 - 4 * x * x - 3.7 * y * y], axis=1))
-    cuts = [(spiral(0, -0.004, 0.026, 0.005, 1.38, start=math.pi * 0.2, sign=1), 0.0026, 0.0044)]
+    cuts = [(spline([(-0.026, -0.030), (-0.022, 0.010), (-0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
+            (spline([(0.026, -0.030), (0.022, 0.010), (0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
+            (spline([(0.0, -0.040), (0.0, 0.050)], False, 8), 0.0020, 0.0030)]
     loop = outline(flare)
     move = M((0, -0.432, 0.066), (-10, 0, 0))
     geos.append(chased_plate(bend, loop, 0.013, cuts, bevel=0.004, step=0.0018, slot='trim').xform(move))
@@ -197,14 +213,23 @@ def greave():
         P[:, 2] += bump(x, y, 0, -0.27, 0.031, 0.13, 0.011, 1.2)
         return P
     keel = Surface(keeled)
-    marks = []
-    for s in (1, -1):
-        wave = spline([(0.005 * s, -0.377), (0.017 * s, -0.307), (0.015 * s, -0.230),
-                       (0.036 * s, -0.141), (0.030 * s, -0.066), (0.008 * s, -0.017)], False, 19)
-        marks.append((wave, 0.0029, 0.0049))
-    marks.append((spiral(0, -0.144, 0.024, 0.003, 1.3, start=math.pi * 0.8), 0.0023, 0.0042))
-    geos.append(chased_plate(keel, outline(shin), 0.018, marks, bevel=0.0048, step=0.0025, lift=-0.004, panel=0.016))
+    geos.append(chased_plate(keel, outline(shin), 0.018, [], bevel=0.0048, step=0.0025, lift=-0.004, panel=0.016))
     geos.append(_deco(keel, shin, 0.014, inset=0.008, w=0.0020, h=0.0021))
+    # the figure's shin: two mirrored S-scrolls down the keel
+    for s in (1, -1):
+        geos += _s_scroll(keel, (0.022 * s, -0.060), (0.010 * s, -0.300), 0.012, 0.013, 0.014, side=s, w=0.0044, h=0.0044)
+    # the calf is armoured too: a back guard of three upright panels with rounded heads
+    calf = [(d(140), -0.075, 1), (d(220), -0.075, 1), (d(222), -0.370, 1), (d(180), -0.392), (d(138), -0.370, 1)]
+    panels = []
+    for a in (166, 194):
+        panels.append((spline([(d(a), -0.355), (d(a), -0.150), (d(a), -0.100)], False, 10), 0.0024, 0.0032))
+    for a0, a1 in ((142, 166), (166, 194), (194, 218)):
+        mid = (a0 + a1) / 2
+        panels.append((spline([(d(a0 + 2), -0.105), (d(mid - 6), -0.090), (d(mid), -0.087),
+                               (d(mid + 6), -0.090), (d(a1 - 2), -0.105)], False, 12), 0.0022, 0.0030))
+    geos.append(chased_plate(surf, outline(calf), 0.010, panels, bevel=0.0032, step=0.0026, lift=T - 0.003,
+                             slot='gold', inner='inner', panel=0.010))
+    geos.append(_deco(surf, calf, T + 0.0068, inset=0.006, w=0.0018, h=0.0018))
     for s in (1, -1):
         cheek = [(0.045 * s, -0.065, 1), (0.098 * s, -0.047), (0.124 * s, -0.081, 1), (0.111 * s, -0.191),
                  (0.099 * s, -0.26), (0.080 * s, -0.368, 1), (0.060 * s, -0.340), (0.059 * s, -0.232), (0.066 * s, -0.16)]
