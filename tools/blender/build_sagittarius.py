@@ -85,7 +85,7 @@ PIECES = {
     'ombreira': closeup(shoulder),
     'bracelete': closeup(lambda: blend.make_object('bracelete', limbs.bracer())),
     'manopla': closeup(lambda: blend.make_object('manopla', limbs.gauntlet())),
-    'coxal': lambda: blend.make_object('coxal', limbs.thigh()),
+    'coxal': closeup(lambda: blend.make_object('coxal', limbs.thigh())),
     'perneira': greave,
     'asa': wing,
     'arco': lambda: blend.make_object('arco', weapons.bow()),
