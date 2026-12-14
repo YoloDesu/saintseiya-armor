@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { MaterialBank } from '../../../three/materials';
 import { SAGITTARIUS_PIECES } from '../sagittarius.info';
-import { SAGITTARIUS_MODEL, makeModel } from './sagittarius.model';
+import {
+  FOREARM, SAGITTARIUS_MODEL, UPPER_ARM, elbowR, grip, headPose, makeModel, nock, shoulderL, shoulderR, wristL, wristR,
+} from './sagittarius.model';
 
 const finite = (v: THREE.Vector3) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 
@@ -32,6 +34,30 @@ describe('Sagittarius model', () => {
         expect(pose.p.y, `${p.id} ${form} above the plinth`).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+
+  it('draws the bow like an archer in the object form', () => {
+    const reach = UPPER_ARM + FOREARM + 1e-6;
+    expect(wristL.distanceTo(shoulderL), 'bow hand within reach').toBeLessThanOrEqual(reach);
+    expect(wristL.distanceTo(grip), 'fist round the grip').toBeCloseTo(0.07, 6);
+    expect(wristR.distanceTo(shoulderR), 'draw hand within reach').toBeLessThanOrEqual(reach);
+    expect(elbowR.distanceTo(shoulderR)).toBeCloseTo(UPPER_ARM, 6);
+    expect(elbowR.distanceTo(wristR)).toBeCloseTo(FOREARM, 6);
+    // The draw hand comes back beside the face, clear of the helmet, not behind it...
+    const head = headPose.p;
+    const aim = grip.clone().sub(nock).normalize();
+    const along = (v: THREE.Vector3) => v.clone().sub(head).dot(aim);
+    const aside = (v: THREE.Vector3) => {
+      const d = v.clone().sub(head);
+      return d.addScaledVector(aim, -d.dot(aim)).length();
+    };
+    expect(along(wristR), 'draw hand not behind the head').toBeGreaterThan(-0.12);
+    expect(aside(wristR), 'draw hand outside the helmet').toBeGreaterThan(0.12);
+    // ...the arrow runs clear of the head...
+    expect(aside(nock), 'arrow clear of the head').toBeGreaterThan(0.11);
+    // ...and the draw elbow is raised high behind the head.
+    expect(along(elbowR), 'elbow behind the head').toBeLessThan(-0.12);
+    expect(elbowR.y, 'elbow raised').toBeGreaterThan(shoulderR.y + 0.1);
   });
 
   it('mirrors left and right pieces across the body', () => {

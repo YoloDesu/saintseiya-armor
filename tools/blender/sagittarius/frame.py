@@ -17,6 +17,9 @@ from .common import bump, chased_plate, cylinder, interp, outline, plate_rim, pl
 from .wings import feather
 
 BODY_Y = 1.03
+# The archer's torso turns on the waist so the chest faces the viewer and the bow shoulder the
+# target. Same angle as TWIST in src/app/cloths/sagittarius/model/sagittarius.model.ts.
+TWIST = 70
 FRONT_KNEE_L = (0.64, 0.97, -0.17)
 FRONT_HOOF_L = (0.49, 0.60, -0.19)
 FRONT_KNEE_R = (0.37, 0.59, 0.19)
@@ -93,9 +96,10 @@ def _waist():
 
 
 def _human_back():
-    """The object frame closes the archer's torso with a cast back plate under the wing roots."""
+    """The object frame closes the archer's torso with a cast back plate under the wing roots,
+    turned on the waist with the chest (the archer's stance)."""
     from .torso import back, back_sockets
-    return [g.xform(M((0.3, 1.56, 0.0), (0, 90, 0))) for g in back() + back_sockets()]
+    return [g.xform(M((0.3, 1.56, 0.0), (0, 90 - TWIST, 0))) for g in back() + back_sockets()]
 
 
 def flank_surface(lift=0.034):

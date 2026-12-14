@@ -3,8 +3,8 @@ import math
 
 import numpy as np
 
-from armorkit.kit import Geo, M, Surface, dense, lathe, spiral, spline, tube
-from .common import chase_depth, chased_plate, interp, outline, plate_rim
+from armorkit.kit import Geo, M, Surface, _cap, _hex, coarse, dense, lathe, min_dist, orient, spiral, spline, tube
+from .common import chase_depth, chased_plate, groove_guides, interp, outline, plate_rim
 
 TIP = (0.62, -0.16)
 
@@ -19,20 +19,14 @@ LIMB = [(0.055, 0.001, 0.023, 0.015), (0.095, 0.013, 0.033, 0.021),
         (0.746, -0.011, 0.006, 0.0025), (0.754, 0.019, 0.000, 0.000)]
 
 
-def _limb():
-    stations, centers, widths, depths = np.array(LIMB).T
-    y = np.linspace(stations[0], stations[-1], dense(640, 160), endpoint=False)
-    around = np.linspace(0, math.tau, dense(150, 48), endpoint=False)
-    cross, face = np.cos(around)[None, :], np.sin(around)[None, :]
-    width = interp(y, stations, widths)[:, None]
-    center = interp(y, stations, centers)[:, None]
-    depth = interp(y, stations, depths)[:, None]
-    y, cross = np.broadcast_arrays(y[:, None], cross)
-    z = center + cross * width
-    # Angular planes at the edges, a longitudinal crown and a secondary bevel.
-    edge = np.abs(cross)
-    shoulder = np.sqrt(np.maximum(0, 1 - edge ** 5))
-    crown = 1.0 - 0.20 * edge ** 0.82 + 0.075 * np.exp(-((edge - 0.80) / 0.085) ** 2)
+# Sheet unit of the limb faces: the cross coordinate (-1..1 edge to edge) is laid out in metres
+# at the limb's typical half-width, so the engravings are drawn and meshed in near-isotropic space.
+UNIT = 0.048
+
+
+def _limb_marks():
+    """The engravings of one limb face as (path, width, depth) in (cross, length) coordinates;
+    widths are fractions of the face's half-width."""
     marks = []
     for x in (-0.78, 0.78):
         marks.append((np.array([(x, 0.107), (x, 0.555), (x * 0.63, 0.613)]), 0.086, 0.0020))
@@ -46,22 +40,67 @@ def _limb():
               [(-0.6, 0.287), (-0.53, 0.342), (0.38, 0.366), (0.58, 0.407), (0.49, 0.456)],
               [(-0.56, 0.469), (-0.40, 0.52), (0.34, 0.542), (0.34, 0.575)]]:
         marks.append((spline(p, False, 18), 0.073, 0.0023))
-    # Width is expressed as a fraction of the local limb. Convert only that axis before cutting.
-    unit = np.array([0.048, 1])
-    cuts = chase_depth(np.stack([cross, y], axis=-1).reshape(-1, 2) * unit,
-                       [(p * unit, w * 0.048, d) for p, w, d in marks]).reshape(y.shape)
-    x = np.sign(face) * np.maximum(0, depth * shoulder * crown - cuts * shoulder)
-    vertices = np.stack([x, y, z], axis=-1).reshape(-1, 3).tolist()
-    vertices.append((0, stations[-1], centers[-1]))
-    ring = len(around)
-    faces = [tuple(range(ring - 1, -1, -1))]
-    for i in range(len(y) - 1):
-        for j in range(ring):
-            k = (j + 1) % ring
-            faces.append((i * ring + j, i * ring + k, (i + 1) * ring + k, (i + 1) * ring + j))
-    last = (len(y) - 1) * ring
-    faces.extend((last + j, last + (j + 1) % ring, len(vertices) - 1) for j in range(ring))
-    return Geo(vertices, faces, 'gold')
+    unit = np.array([UNIT, 1.0])
+    return [(np.asarray(p) * unit, w * UNIT, d) for p, w, d in marks]
+
+
+def _limb():
+    """One limb: two cast faces (front and back) meeting in rounded edges. Each face is meshed
+    like a chased plate (a constrained triangulation with rows of points along every engraving),
+    not as a plain grid: grooves cut into a grid came out stair-stepped."""
+    stations, centers, widths, depths = np.array(LIMB).T
+    marks = _limb_marks()
+    h = min(coarse(0.0012), 0.0045)
+    y0, y1 = stations[0], 0.750  # the last millimetres close in a fan on the point
+    ys = np.linspace(y0, y1, max(24, int(round((y1 - y0) / h))) + 1)
+    # The edge rounds over steeply: lines of points at the cosine spacing of the old 150-step ring.
+    step = math.tau / dense(150, 48)
+    edge_c = [math.cos(k * step) for k in range(1, 40) if math.cos(k * step) > 0.925]
+    lines = [np.stack([np.full(len(ys), sx * c * UNIT), ys], axis=1) for c in edge_c for sx in (-1, 1)]
+    U = UNIT
+    across = np.concatenate([[-U], -np.array(edge_c[::-1]) * U, np.array(edge_c) * U, [U]])
+    xs = np.unique(np.concatenate([np.linspace(-U, U, max(6, int(round(2 * U / h))) + 1), across]))
+    bottom = np.stack([xs, np.full(len(xs), y0)], axis=1)
+    right = np.stack([np.full(len(ys) - 2, U), ys[1:-1]], axis=1)
+    top = np.stack([xs[::-1], np.full(len(xs), y1)], axis=1)
+    left = np.stack([np.full(len(ys) - 2, -U), ys[::-1][1:-1]], axis=1)
+    bnd = orient(np.vstack([bottom, right, top, left]), True)
+    g = h * 1.15
+    grid = _hex(np.array([-U, y0]), np.array([U, y1]), g)
+    band = edge_c[-1] * U - g * 0.4
+    grid = grid[np.abs(grid[:, 0]) < band]
+    guides = groove_guides(marks)
+    if len(guides):
+        grid = grid[min_dist(grid, guides) > g * 0.7]
+        guides = guides[(np.abs(guides[:, 0]) < U * 0.999) & (guides[:, 1] > y0 + 1e-4) & (guides[:, 1] < y1 - 1e-4)]
+    interior = np.vstack([grid, guides] + [L[1:-1] for L in lines])
+    interior = interior[min_dist(interior, bnd) > 2e-5]
+    uv, tris, _ = _cap(bnd, [bnd], interior, 1e-6)
+    cross = np.clip(uv[:, 0] / U, -1, 1)
+    y = uv[:, 1]
+    width, center, depth = (interp(y, stations, v) for v in (widths, centers, depths))
+    # Angular planes at the edges, a longitudinal crown and a secondary bevel.
+    edge = np.abs(cross)
+    shoulder = np.sqrt(np.maximum(0, 1 - edge ** 5))
+    crown = 1.0 - 0.20 * edge ** 0.82 + 0.075 * np.exp(-((edge - 0.80) / 0.085) ** 2)
+    cuts = chase_depth(uv, marks)
+    lift = np.maximum(0, depth * shoulder * crown - cuts * shoulder)
+    z = center + cross * width
+    n = len(uv)
+    V = np.vstack([np.stack([lift, y, z], axis=1), np.stack([-lift, y, z], axis=1)])
+    # (cross, length) is counter-clockwise seen from -x: the front face (+x) is wound the other way
+    F = [tuple(t) for t in tris[:, ::-1].tolist()] + [tuple(t) for t in (tris + n).tolist()]
+    # Close the end inside the grip with a flat cap and the point with a fan.
+    def rim(at):
+        idx = np.flatnonzero(np.abs(y - at) < 1e-6)
+        idx = idx[np.argsort(uv[idx, 0])]
+        return list(idx) + [i + n for i in idx[::-1][1:-1]]
+    F.append(tuple(rim(y0)))
+    apex = len(V)
+    V = np.vstack([V, [(0.0, stations[-1], centers[-1])]])
+    loop = rim(y1)
+    F.extend((loop[(k + 1) % len(loop)], loop[k], apex) for k in range(len(loop)))
+    return Geo(V.tolist(), F, 'gold')
 
 
 def bow():

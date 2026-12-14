@@ -6,12 +6,12 @@ Estado de referência (commit `58436e8`):
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | 9,74 milhões de triângulos, 19,3 MB (GLB com Draco, posições em 16 bits) |
-| Modelo leve | 1,11 milhão de triângulos, 3,9 MB (reconstruído com `DETAIL` 2,8) |
+| Modelo completo | 9,46 milhões de triângulos, 20,0 MB (GLB com Draco, posições em 16 bits, normais em 12) |
+| Modelo leve | 1,47 milhão de triângulos, 5,3 MB (reconstruído com `DETAIL` 2,8) |
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
-| Testes | QA visual com 13 cenas, 15 testes unitários, auditoria de malha no build |
+| Testes | QA visual com 13 cenas, 16 testes unitários, auditoria de malha no build |
 
 ## 1. O que se buscou
 
@@ -148,6 +148,14 @@ No totem, peças da vestimenta assumem outros papéis: a `dorsal` vira a sela e 
 - Depois de qualquer mudança na estrutura, renderize a forma Objeto de vários ângulos e confira cada peça reaproveitada.
 - Detalhes que só fazem sentido numa forma ficam num nó filho e são escondidos pelo canal (`dorsal_encaixes` some quando `draw > 0,5`, ver `detailed.ts`).
 
+### 4.8 Pose do totem
+
+O totem de Sagitário segue o arqueiro do anime: cavalo de perfil, tronco girado na cintura com o peito para o observador e o ombro do arco apontando o alvo, cabeça virada para mirar ao longo da flecha. Com o tronco de frente para o alvo (pose antiga), a corda passava por dentro da cabeça e a mão direita ficava atrás do elmo.
+
+- O giro (`TWIST`, 70°) existe em dois lugares e precisa ser igual: `sagittarius.model.ts` (peito, ombreiras, asas) e `frame.py` (placa das costas da estrutura, com os encaixes das asas). Mudou um, reconstrua o GLB.
+- Os braços são resolvidos por alcance de dois ossos (`elbowFor`, braço 0,31 m e antebraço 0,26 m): a mão do arco fecha na empunhadura e a mão da corda ancora sob o queixo, do lado do observador, com o cotovelo alto atrás da cabeça. A âncora na orelha ou no meio do queixo põe a mão sobre o rosto ou o cotovelo dentro do elmo.
+- A distância da corda (`BOW.draw`, escala 1,15 do arco) tem de caber no braço do arco: o teste `draws the bow like an archer` confere alcance, mão fora do elmo, flecha livre da cabeça e cotovelo atrás dela.
+
 ## 5. Materiais e acabamentos
 
 - Os acabamentos ficam em `src/app/three/materials.ts` (`PBR` e `TOON`), por slot.
@@ -161,6 +169,7 @@ No totem, peças da vestimenta assumem outros papéis: a `dorsal` vira a sela e 
 - `COLOR_0`: R = AO próximo, G = AO distante, B = convexidade.
 - Cada grupo é assado sozinho, porque as peças são construídas sobrepostas na origem. Filhos articulados (penas, tampa, porta, lâminas) são assados isolados, porque se movem no site. `TOGETHER` lista as montagens rígidas assadas juntas (`estrutura`, `perneira`).
 - Os valores são quantizados em 64 níveis. O exportador grava as cores como inteiros de 16 bits que o Draco não quantiza; sem isso o GLB passava de 11 MB.
+- O AO por vértice só tem a resolução da malha. A faixa de contato que um relevo projeta na placa é mais estreita que o espaçamento dos vértices (cerca de 1 mm), e o GPU a desenhava como dentes que seguem a triangulação, em volta de cada voluta e na borda do medalhão. `soften_near` faz três passes de média com os vizinhos no AO próximo: a faixa vira uma lavagem suave, e os sulcos, de malha densa, continuam nítidos. A sombra de contato fina vem do GTAO. Vértices enterrados sob outra fundição (`fill_buried`) herdam o AO dos vizinhos visíveis.
 - No site, os limites contam: `occNear` nunca abaixo de 0,25 e `occFar` nunca abaixo de 0,2 (seção 10).
 
 ## 7. Renderização no site
@@ -227,7 +236,7 @@ Os passos 4 e 7 ainda usam scripts fora do repositório (`tmp/poses.ts`, que exp
 | manopla | 0,08 M |
 | cinturao | 0,06 M |
 
-O teto combinado é de 30 MB para o modelo completo. Ficamos em 19,3 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve é **reconstruído** com `--lite-detail` (padrão 2,8, cerca de 1,1 milhão de triângulos), nunca decimado: o Decimate entortava as normais 30–45° e o ouro mostrava reflexos derretidos.
+O teto combinado é de 30 MB para o modelo completo. Ficamos em 20 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve é **reconstruído** com `--lite-detail` (padrão 2,8, cerca de 1,5 milhão de triângulos), nunca decimado: o Decimate entortava as normais 30–45° e o ouro mostrava reflexos derretidos.
 
 A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: eram 10.317 degenerados e 96 normais nulas no GLB; em 16 bits são 614 e 6, por +0,95 MB.
 
@@ -244,6 +253,9 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Página congelada ao trocar para Anime | `EdgesGeometry` na CPU custa proporcional aos triângulos (15,6 s com 10 M) | `InkPass` na GPU. |
 | Manchas pretas dentro das cascas | Placa sobreposta com `lift` negativo atravessando a casca | `lift >= 0`. |
 | Sulcos serrilhados | Pontos da grade ao lado das paredes do sulco | Remover os pontos da grade a menos de 0,7 espaçamento de grade de qualquer guia (já feito em `slab`). |
+| Sulcos em degraus no arco | O entalhe era cortado numa grade regular de 640×150, com dois vértices na largura do sulco | As faces dos braços do arco são triangulações com fileiras-guia (`groove_guides`), como as placas. Nunca corte entalhe em grade. |
+| Dentes escuros em volta de volutas e medalhões | AO assado por vértice amostrando uma faixa de contato mais fina que a malha | `soften_near` no bake (seção 6). |
+| Volutas e contornos poligonais no modelo leve | Linhas em relevo e contornos amostrados com o passo grosso do `DETAIL` (11 mm a 2,8) | `adaptive`: passo cheio onde a linha curva (8° no máximo por segmento), grosso onde é reta. |
 | Haste escura no AO | Faces longas com poucos vértices interpolam o AO das pontas | Densificar (`tube(..., step=)`). |
 | GLB enorme depois do bake | Cores em 16 bits sem quantização | Quantizar em 64 níveis. |
 | Peça reaproveitada sumida ou estranha na forma Objeto | Pose do totem atravessando a estrutura nova | Renderizar a forma Objeto após cada mudança; nós filhos por forma. |

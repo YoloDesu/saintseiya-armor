@@ -79,6 +79,33 @@ def resample(poly, step, closed=True):
     return np.stack([x, y], axis=1)
 
 
+def adaptive(poly, step, closed=True, turn_deg=8.0):
+    """Resampling for outlines and raised lines: full density (DETAIL 0.5) where the line turns,
+    the build's DETAIL spacing where it runs straight. A point is kept once the line has turned by
+    turn_deg or travelled the coarse step since the last one. In the full model it is plain
+    uniform resampling; in the lite one, scrolls keep their curls (they came out as dodecagons)
+    while long straight rims stay cheap."""
+    fine = resample(poly, step * min(DETAIL, 0.5), closed)
+    far = step * DETAIL
+    if DETAIL <= 0.5 or len(fine) < 4:
+        return fine
+    d = np.diff(np.vstack([fine, fine[:1]]) if closed else fine, axis=0)
+    heading = np.arctan2(d[:, 1], d[:, 0])
+    length = np.linalg.norm(d, axis=1)
+    limit = math.radians(turn_deg)
+    keep = [0]
+    run, turn = 0.0, 0.0
+    for i in range(1, len(fine)):
+        run += length[i - 1]
+        turn += abs((heading[i - 1] - heading[i - 2] + math.pi) % (2 * math.pi) - math.pi) if i >= 2 else 0.0
+        if run >= far * 0.999 or turn >= limit:
+            keep.append(i)
+            run, turn = 0.0, 0.0
+    if not closed and keep[-1] != len(fine) - 1:
+        keep.append(len(fine) - 1)
+    return fine[keep]
+
+
 def area(loop):
     x, y = loop[:, 0], loop[:, 1]
     return 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
@@ -345,10 +372,10 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gol
     Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell).
     The top cap is meshed at DETAIL density (plus `guides` along engravings); the bottom cap,
     which is never engraved, stays coarse."""
+    outer = orient(adaptive(outline, step), True)
+    hs = [orient(adaptive(h, step), False) for h in holes]
     step = step * DETAIL
     b = min(bevel, t * 0.5)
-    outer = orient(resample(outline, step), True)
-    hs = [orient(resample(h, step), False) for h in holes]
     loops = [outer] + hs
 
     prof_pts = []
@@ -420,7 +447,7 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gol
 
 def ribbon(path, width=0.003, height=0.002, z0=0.0, step=0.004, closed=False, taper=0.25, seg=6, slot='trim'):
     """Raised rounded line in sheet space (ornament, border). path: (n,2). Sits on z0."""
-    P = resample(path, step * DETAIL, closed)
+    P = adaptive(path, step, closed)
     n = len(P)
     T = np.roll(P, -1, axis=0) - np.roll(P, 1, axis=0)
     if not closed:

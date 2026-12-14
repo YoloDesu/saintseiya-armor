@@ -268,7 +268,7 @@ def export_glb(path, draco=True):
         export_draco_mesh_compression_enable=draco,
         export_draco_mesh_compression_level=10,
         export_draco_position_quantization=16,
-        export_draco_normal_quantization=10,
+        export_draco_normal_quantization=12,  # 10 bits banded the reflections on the polished gold up close
         export_draco_color_quantization=8,
         export_extras=False,
     )

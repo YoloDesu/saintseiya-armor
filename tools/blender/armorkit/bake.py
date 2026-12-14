@@ -14,6 +14,7 @@ import numpy as np
 
 ATTR = 'Col'
 LEVELS = 63
+NEAR_PASSES = 3
 
 
 def _use_gpu():
@@ -93,6 +94,58 @@ def convexity(me, radius=0.0035):
     return 2 * k
 
 
+def fill_buried(me, near, far, floor=0.03):
+    """A vertex buried under another casting (a plate under a raised scroll, the chest under its
+    medallion, a ribbon's own sunken base) bakes black, and the GPU spreads that black across the
+    visible part of every triangle it belongs to: a saw-toothed dark fringe that follows the
+    triangulation around each relief, the "low resolution" look of the fine details. Buried
+    vertices take the occlusion of their visible neighbours instead, wave by wave; the contact
+    shadow at the seam still comes from those neighbours and from the screen-space pass."""
+    known = near > floor
+    if known.all() or not known.any():
+        return near, far
+    n = len(me.vertices)
+    e = np.empty(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get('vertices', e)
+    a, b = e.reshape(-1, 2).T
+    near, far = near.copy(), far.copy()
+    for _ in range(256):
+        todo = ~known
+        if not todo.any():
+            break
+        total_near, total_far, count = np.zeros(n), np.zeros(n), np.zeros(n)
+        for src, dst in ((b, a), (a, b)):
+            m = known[src] & todo[dst]
+            np.add.at(total_near, dst[m], near[src[m]])
+            np.add.at(total_far, dst[m], far[src[m]])
+            np.add.at(count, dst[m], 1)
+        reached = count > 0
+        if not reached.any():
+            break  # a part buried whole: leave it as baked
+        near[reached] = total_near[reached] / count[reached]
+        far[reached] = total_far[reached] / count[reached]
+        known |= reached
+    return near, far
+
+
+def soften_near(me, near, passes=3):
+    """The contact band a relief casts on the plate under it is narrower than the plate's mesh
+    (about a millimetre between vertices), and sampling it once per vertex drew it as a row of
+    teeth that follow the triangulation. A few passes of neighbour averaging widen it past two
+    vertex spacings so it reads as a soft wash; engraved grooves, meshed with dense rows, keep
+    their edge. The crisp contact shadow comes from the screen-space pass."""
+    n = len(me.vertices)
+    e = np.empty(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get('vertices', e)
+    a, b = e.reshape(-1, 2).T
+    count = np.bincount(a, minlength=n) + np.bincount(b, minlength=n)
+    out = near.astype(float).copy()
+    for _ in range(passes):
+        total = np.bincount(a, weights=out[b], minlength=n) + np.bincount(b, weights=out[a], minlength=n)
+        out = np.where(count > 0, 0.5 * out + 0.5 * total / np.maximum(count, 1), out)
+    return out
+
+
 def bake_groups(groups, near=0.010, far=0.11, samples=40):
     """groups: lists of mesh objects baked together (each list in isolation)."""
     _setup(samples)
@@ -119,8 +172,8 @@ def bake_groups(groups, near=0.010, far=0.11, samples=40):
             bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
         for o in group:
             me = o.data
-            nr = _read(me, '_near')[:, 0]
-            fr = _read(me, '_far')[:, 0]
+            nr, fr = fill_buried(me, _read(me, '_near')[:, 0], _read(me, '_far')[:, 0])
+            nr = soften_near(me, nr, NEAR_PASSES)
             k = convexity(me)
             edge = np.clip(-k / 900.0, 0, 1)
             out = np.ones((len(me.vertices), 4), np.float32)

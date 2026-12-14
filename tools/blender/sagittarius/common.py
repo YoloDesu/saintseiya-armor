@@ -192,23 +192,31 @@ def panel_line(contour, inset, width=0.0017, depth=0.0019):
     return [(path[span], width, depth) for span in spans if len(span) > 12 and keep[span[0]]]
 
 
+def groove_guides(marks):
+    """Rows of mesh points running parallel to each engraving, so the triangles of the surface it
+    is cut into follow its walls instead of crossing them (a groove cut into a plain grid comes
+    out stair-stepped). Thirteen rows across each groove in the full model, seven in coarser
+    builds (lite)."""
+    rows = (-1.5, -1.1, -0.9, -0.7, -0.45, -0.2, 0.0, 0.2, 0.45, 0.7, 0.9, 1.1, 1.5) if coarse(1.0) == 1.0 \
+        else (-1.5, -0.9, -0.45, 0.0, 0.45, 0.9, 1.5)
+    guides = []
+    for path, width, _, closed in map(_mark, marks):
+        samples = resample(path, min(coarse(width * 0.45), width * 0.9), closed=closed)
+        tangents = np.gradient(samples, axis=0)
+        normal = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
+        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
+        guides.extend(samples + normal * width * k for k in rows)
+    return np.vstack(guides) if guides else np.zeros((0, 2))
+
+
 def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold', inner=None, panel=None):
     """Cut grooves into the top cap of a wrapped casting, leaving the inside intact.
     panel: inset of an engraved line that follows the outline."""
     marks = list(marks)
     if panel:
         marks += panel_line(contour, panel)
-    guides = []
-    # thirteen rows across each groove in the full model; seven in coarser builds (lite)
-    rows = (-1.5, -1.1, -0.9, -0.7, -0.45, -0.2, 0.0, 0.2, 0.45, 0.7, 0.9, 1.1, 1.5) if coarse(1.0) == 1.0 \
-        else (-1.5, -0.9, -0.45, 0.0, 0.45, 0.9, 1.5)
-    for path, width, _, closed in map(_mark, marks):
-        samples = resample(path, coarse(width * 0.45), closed=closed)
-        tangents = np.gradient(samples, axis=0)
-        normal = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
-        normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
-        guides.extend(samples + normal * width * k for k in rows)
-    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=np.vstack(guides) if guides else None, inner=inner)
+    guides = groove_guides(marks)
+    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=guides if len(guides) else None, inner=inner)
     cap = g.V[:, 2] >= thickness - 1e-7
     xy = g.V[cap, :2]
     depth = chase_depth(xy, marks)
