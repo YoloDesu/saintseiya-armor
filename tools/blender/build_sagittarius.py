@@ -79,7 +79,7 @@ def closeup(builder):
 PIECES = {
     'elmo': lambda: blend.make_object('elmo', (classic if variant.classic() else head).helmet()),
     'peitoral': closeup(lambda: blend.make_object('peitoral', torso.chest())),
-    'dorsal': lambda: back_plate(),
+    'dorsal': closeup(lambda: back_plate()),
     'cinturao': closeup(lambda: blend.make_object('cinturao', torso.belt())),
     'saiote': closeup(lambda: blend.make_object('saiote', torso.skirt())),
     'ombreira': shoulder,

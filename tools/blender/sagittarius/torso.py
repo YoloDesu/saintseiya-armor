@@ -214,12 +214,23 @@ def back():
     for s in (1, -1):
         low.append((spline([(0.05 * s, -0.112), (0.13 * s, -0.098), (0.205 * s, -0.052), (0.236 * s, 0.02)], False, 16), 0.0024, 0.0028))
         low.append((spline([(0.21 * s, 0.13), (0.17 * s, 0.168), (0.11 * s, 0.176)], False, 10), 0.0020, 0.0024))
-    geos = [chased_plate(surf, outline(ctrl), T, low, bevel=0.0022, step=0.0034, inner='inner', panel=0.032),
-            _border(ctrl, surf), _double(ctrl, surf), _rivets(ctrl, surf, inset=0.022)]
+    if kit.PREMIUM:
+        geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0022, step=0.0034, inner='inner'),
+                _border(ctrl, surf), _double(ctrl, surf)]
+    else:
+        geos = [chased_plate(surf, outline(ctrl), T, low, bevel=0.0022, step=0.0034, inner='inner', panel=0.032),
+                _border(ctrl, surf), _double(ctrl, surf), _rivets(ctrl, surf, inset=0.022)]
     # the figure's back plate is smooth, divided by a spine ridge and a curved band across the
     # lower back
     geos.append(_relief([(0.0, -0.11), (0.0, 0.15)], surf, w=0.005, h=0.004, taper=0.12))
     band = spline([(-0.24, -0.020), (-0.12, -0.046), (0.0, -0.056), (0.12, -0.046), (0.24, -0.020)], False, 18)
+    if kit.PREMIUM:
+        for s in (-1, 1):
+            line = spline([(0.007 * s, -0.056), (0.112 * s, -0.047), (0.213 * s, -0.022)], False, 20)
+            geos.append(_relief(line, surf, w=0.0040, h=0.0034, taper=0.045))
+            collar = spline([(0.019 * s, 0.142), (0.093 * s, 0.139), (0.185 * s, 0.106)], False, 20)
+            geos.append(_relief(collar, surf, w=0.0034, h=0.0030, taper=0.10))
+        return geos
     geos.append(_relief(band, surf, w=0.0040, h=0.0034, taper=0.06))
     for s in (1, -1):
         geos.append(_relief(spline([(0.03 * s, 0.150), (0.12 * s, 0.140), (0.205 * s, 0.100)], False, 12), surf, w=0.0034, h=0.0030, taper=0.1))
@@ -231,6 +242,18 @@ def back_sockets():
     node, hidden when the back plate becomes the centaur's saddle in the object form."""
     geos = []
     for s in (1, -1):
+        if kit.PREMIUM:
+            # Form the foot on the back plate. A flat disc at a constant depth
+            # punches through the inner shell and disappears on the high side.
+            surf = back_surface()
+            for profile, slot, closed in [
+                ([(0, 3), (14, 3), (24, 3), (30, 3), (31, 7), (30, 10),
+                  (26, 14), (21, 17), (14, 19), (7, 20), (0, 20)], 'trim', False),
+                ([(29, 7), (33, 6), (36, 7), (37, 9), (36, 11), (34, 12), (31, 12), (29, 11)], 'pale', True)
+            ]:
+                g = lathe(np.array(profile) / 1000, seg=kit.dense(80, 32), slot=slot, closed_profile=closed)
+                geos.append(surf.wrap(g.xform(M((-0.089 * s, 0.080, 0), (90, 0, 0)))))
+            continue
         prof = [(0.0, 0.0), (0.032, 0.0), (0.036, 0.008), (0.03, 0.024), (0.024, 0.036), (0.0, 0.04)]
         boss = lathe(prof, seg=28, slot='trim').xform(M((0.09 * s, 0.08, -0.098), (-90, 0, 0)))
         geos.append(boss)

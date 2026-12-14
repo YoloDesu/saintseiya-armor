@@ -90,7 +90,7 @@ def back_surface(lift=0.0):
         X = w * np.sin(th)
         Z = w * 0.62 * np.cos(th)
         ax = np.abs(X)
-        Z = Z - bump(ax, y, 0.085, 0.07, 0.07, 0.08, 0.02, 1.6)
+        Z = Z - bump(ax, y, 0.085, 0.07, 0.07, 0.08, 0.02, 2.4 if kit.PREMIUM else 1.6)
         return np.stack([X, y, Z], axis=1)
     return Surface(fn)
 
