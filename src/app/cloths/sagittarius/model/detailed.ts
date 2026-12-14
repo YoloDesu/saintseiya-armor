@@ -4,35 +4,47 @@
 import * as THREE from 'three';
 import { loadScene } from '../../../three/gltf';
 import { DEG } from '../../../three/kit/geometry';
+import type { VersionId } from '../../../core/state/viewer-state';
 import type { BoxParts, BuiltPiece, Channels, PieceModel } from '../../../three/model';
 import { BOW } from './pieces';
 
-export const DETAILED_URL = 'models/sagittarius.glb';
-export const DETAILED_LITE_URL = 'models/sagittarius-lite.glb';
+/** One GLB per version of the cloth (build_sagittarius.py --variant), each with a lite copy. */
+export const modelUrl = (version: VersionId, lite: boolean) => `models/sagittarius-${version}${lite ? '-lite' : ''}.glb`;
 export const FEATHERS = 10;
 export const SECONDARIES = 7;
 
+/** The loaded GLB the pieces are cloned from: one version at a time. */
 let scene: THREE.Object3D | null = null;
+let sceneUrl: string | null = null;
 
-/** Full model on desktops; the decimated one on phones and modest hardware (?lod=full|lite forces it). */
-export function pickModelUrl(): string {
+/** Lite model on phones and modest hardware, full on desktops (?lod=full|lite forces it). */
+export function wantsLite(): boolean {
   const forced = new URLSearchParams(location.search).get('lod');
-  if (forced === 'full') return DETAILED_URL;
-  if (forced === 'lite') return DETAILED_LITE_URL;
+  if (forced === 'full') return false;
+  if (forced === 'lite') return true;
   const nav = navigator as Navigator & { deviceMemory?: number };
   const coarse = matchMedia('(pointer: coarse)').matches;
   const weak = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
-  return coarse || weak ? DETAILED_LITE_URL : DETAILED_URL;
+  return coarse || weak;
 }
 
-/** Loads the GLB once; resolves false (and keeps the procedural model) when it cannot load. */
+export function pickModelUrl(version: VersionId = 'ex'): string {
+  return modelUrl(version, wantsLite());
+}
+
+/**
+ * Loads a version's GLB (dropping the previous version's scene); resolves false, and the model
+ * falls back on the procedural pieces, when neither the chosen nor the full copy loads.
+ */
 export async function loadDetailed(url = pickModelUrl()): Promise<boolean> {
-  if (scene) return true;
+  if (scene && sceneUrl === url) return true;
   try {
     scene = await loadScene(url);
+    sceneUrl = url;
     return true;
   } catch (e) {
-    if (url !== DETAILED_URL) return loadDetailed(DETAILED_URL);
+    const full = url.replace('-lite.glb', '.glb');
+    if (url !== full) return loadDetailed(full);
     console.warn('[sagittarius] detailed model unavailable, using the procedural one', e);
     return false;
   }
@@ -55,12 +67,25 @@ const key3 = (w: number, box: number, worn: number, object: number) =>
   w <= WORN_WINGS ? lerp(box, worn, w / WORN_WINGS) : lerp(worn, object, (w - WORN_WINGS) / (1 - WORN_WINGS));
 
 /**
- * Fans the feathers along the wing's arm: 0 folded down the back (in the box), WORN_WINGS as on
- * the figure (the arm rising behind the shoulder, the long blades hanging along the body with
- * their tips flaring out near the ankles), 1 spread wide.
+ * The worn pose of each version, the middle key of the wings channel. The EX wears its wings as
+ * the figure does: the arm rising behind the shoulder and the long blades hanging along the body
+ * with their tips flaring out. The classic wears them half open, as a fan.
  */
-export function wingPose(arm: THREE.Object3D | undefined, feathers: THREE.Object3D[], secondaries: THREE.Object3D[], w: number) {
-  const a = key3(w, -52, 60, 36) * DEG;
+const WORN_KEY: Record<VersionId, { arm: number; feather: (i: number, t: number) => number; secondary: (i: number, t: number) => number }> = {
+  ex: { arm: 60, feather: (_i, t) => -101 + t * 32, secondary: (_i, t) => -104 + t * 22 },
+  classic: {
+    arm: lerp(-52, 36, WORN_WINGS),
+    feather: (i, t) => lerp(-98 + i * 2.2, -109 + t * 99, WORN_WINGS),
+    secondary: (i, t) => lerp(-101 + i * 3, -112 + t * 85, WORN_WINGS),
+  },
+};
+
+/** Fans the feathers along the wing's arm: 0 folded down the back (in the box), WORN_WINGS worn, 1 spread wide. */
+export function wingPose(
+  arm: THREE.Object3D | undefined, feathers: THREE.Object3D[], secondaries: THREE.Object3D[], w: number, version: VersionId = 'ex',
+) {
+  const worn = WORN_KEY[version];
+  const a = key3(w, -52, worn.arm, 36) * DEG;
   if (arm) arm.rotation.set(0, 0, a);
   const ca = Math.cos(a);
   const sa = Math.sin(a);
@@ -69,19 +94,19 @@ export function wingPose(arm: THREE.Object3D | undefined, feathers: THREE.Object
     const t = i / Math.max(1, feathers.length - 1);
     along(0.05 + 0.48 * t, -0.02, f.position);
     f.position.z = -0.010 * i;
-    const phi = key3(w, -98 + i * 2.2, -101 + t * 32, -109 + t * 99);
+    const phi = key3(w, -98 + i * 2.2, worn.feather(i, t), -109 + t * 99);
     f.rotation.set(0, (i - 4.5) * 1.4 * DEG, (phi - 90) * DEG);
   });
   secondaries.forEach((f, i) => {
     const t = i / Math.max(1, secondaries.length - 1);
     along(0.04 + 0.36 * t, -0.03, f.position);
     f.position.z = 0.012 + 0.004 * i;
-    const phi = key3(w, -101 + i * 3, -104 + t * 22, -112 + t * 85);
+    const phi = key3(w, -101 + i * 3, worn.secondary(i, t), -112 + t * 85);
     f.rotation.set(0, (i - 3) * 1.2 * DEG, (phi - 90) * DEG);
   });
 }
 
-function wing(node: THREE.Object3D, side: 1 | -1): BuiltPiece {
+function wing(node: THREE.Object3D, side: 1 | -1, version: VersionId): BuiltPiece {
   const arm = node.getObjectByName('asa_braco');
   const pick = (prefix: string, n: number) => {
     const out: THREE.Object3D[] = [];
@@ -93,7 +118,7 @@ function wing(node: THREE.Object3D, side: 1 | -1): BuiltPiece {
   };
   const feathers = pick('asa_pena', FEATHERS);
   const secondaries = pick('asa_sec', SECONDARIES);
-  const apply = (ch: Channels) => wingPose(arm, feathers, secondaries, ch.wings);
+  const apply = (ch: Channels) => wingPose(arm, feathers, secondaries, ch.wings, version);
   apply({ wings: 0, draw: 0 });
   return { root: sided(node, side), apply };
 }
@@ -133,12 +158,14 @@ function cloneNode(name: string): THREE.Object3D | null {
 }
 
 /** Builder that clones a node of the detailed model, or falls back to the procedural one. */
-export function glbPiece(name: string, side: 1 | -1, fallback: PieceModel['build'], ankle = 0): PieceModel['build'] {
+export function glbPiece(
+  name: string, side: 1 | -1, fallback: PieceModel['build'], ankle = 0, version: VersionId = 'ex',
+): PieceModel['build'] {
   return (bank, owner) => {
     const node = cloneNode(name);
     if (!node) return fallback(bank, owner);
     bank.adopt(node, owner);
-    if (name === 'asa') return wing(node, side);
+    if (name === 'asa') return wing(node, side, version);
     if (name === 'dorsal') {
       // The wing sockets belong to the worn back plate; on the centaur the plate is the saddle.
       const sockets = node.getObjectByName('dorsal_encaixes');

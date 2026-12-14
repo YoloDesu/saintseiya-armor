@@ -34,6 +34,7 @@ export class UiActions {
         cloth: this.state.cloth(),
         form: this.state.form(),
         finish: this.state.finish(),
+        version: this.state.version(),
         exploded: this.state.exploded(),
         lang: this.i18n.lang(),
       },

@@ -26,7 +26,7 @@ npm run build
 node tools/qa/render-audit.mjs tools/qa/render-audit.sagitario.json tmp/render-audit/completo
 python tools/qa/audit-sheet.py tmp/render-audit/completo saida.png e1-pernas padrao,sem-reflexo,cinza
 python tools/qa/audit-diff.py tmp/render-audit/completo e7-near-objeto near-0.05 near-0.5,near-0.005
-blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit.py -- public/models/sagittarius.glb tmp/render-audit/geometria.json
+blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit.py -- public/models/sagittarius-ex.glb tmp/render-audit/geometria.json
 ```
 
 `render-audit.mjs` abre o site em Edge/Chrome headless, posiciona a câmera, aplica uma variante por vez e captura. A mesma variante capturada duas vezes difere em 0 pixels, então toda diferença medida vem da variável alterada. `glb_geometry_audit.py` só lê o GLB.

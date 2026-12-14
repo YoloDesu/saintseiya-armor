@@ -61,13 +61,17 @@ export class App {
     this.state.cloth.set(cfg.cloth);
     this.state.form.set(cfg.form);
     this.state.finish.set(cfg.finish);
+    this.state.version.set(cfg.version);
     this.state.exploded.set(cfg.exploded);
     this.i18n.lang.set(cfg.lang);
     this.fit();
 
     effect(() => {
       const url = writeConfig(
-        { cloth: this.state.cloth(), form: this.state.form(), finish: this.state.finish(), exploded: this.state.exploded(), lang: this.i18n.lang() },
+        {
+          cloth: this.state.cloth(), form: this.state.form(), finish: this.state.finish(), version: this.state.version(),
+          exploded: this.state.exploded(), lang: this.i18n.lang(),
+        },
         win.location.href,
       );
       win.history.replaceState(null, '', url);

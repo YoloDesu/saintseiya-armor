@@ -44,6 +44,11 @@
 #stage[data-layout='portrait'] .form-card small { font-size: 12px; }
 
 #stage[data-layout='portrait'] .finish { left: calc(24px + var(--dx)); top: calc(1236px + var(--by)); width: 712px; height: 118px; }
+/* the version toggle rides in the top-right corner of the finish card */
+#stage[data-layout='portrait'] .version { left: calc(470px + var(--dx)); top: calc(1244px + var(--by)); width: 258px; height: 44px; z-index: 4; background: none; border: none; box-shadow: none; }
+#stage[data-layout='portrait'] .version h2 { left: 0; top: 15px; font-size: 12px; }
+#stage[data-layout='portrait'] .version .seg { right: 0; top: 6px; }
+#stage[data-layout='portrait'] .version .seg button { width: 80px; height: 32px; font-size: 11px; }
 #stage[data-layout='portrait'] .finish h2 { font-size: 12px; }
 #stage[data-layout='portrait'] .finish .swatches { gap: 12px; }
 #stage[data-layout='portrait'] .sw { width: 52px; height: 44px; }

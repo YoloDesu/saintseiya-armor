@@ -11,7 +11,7 @@ Estado de referência (commit `58436e8`):
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
-| Testes | QA visual com 13 cenas, 16 testes unitários, auditoria de malha no build |
+| Testes | QA visual com 18 cenas, 17 testes unitários, auditoria de malha no build |
 
 ## 1. O que se buscou
 
@@ -141,6 +141,16 @@ Em Sagitário, pela estátua oficial, pelo modelo 3D de referência e pelas foto
 As penas em leque ficam só nas asas, nos tornozelos e no peitoral do cavalo.
 
 Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de amador. Para as próximas: chifres e espirais em Áries, chamas e juba em Leão, garras e segmentos em Escorpião, e assim por diante, sempre a partir das referências.
+
+### 4.6.1 Versões: clássica e EX
+
+Sagitário existe em duas versões, cada uma num GLB próprio (`sagittarius-classic.glb` e `sagittarius-ex.glb`, mais as cópias leves), escolhidas no site em **Versão** (`?versao=classica|ex`, padrão EX). A troca acontece no lugar: o site carrega o outro GLB e `ArmorViewer.swapModel` substitui as peças sem mexer na forma, no acabamento, na câmera nem na caixa.
+
+- **Clássica:** o desenho original do anime, pela estátua em tamanho real e pelo modelo 3D de referência. Elmo com crista alta em espinho e asas laterais curvas, ombreiras largas e chatas em camadas com lâminas no braço, gola aberta, penas largas abertas em leque quando vestida, caneleira com quilha até o tornozelo e sapata redonda.
+- **EX:** a linha Myth Cloth EX, pelas fotos de produto (seção 4.6).
+- No Blender, `build_sagittarius.py --variant classic|ex` define `sagittarius/variant.py` antes de construir. As peças inteiras que mudam ficam em `sagittarius/classic.py` (elmo, ombreira); diferenças menores são condicionais na própria peça (`variant.classic()`): joelheira, caneleira, sapata, gola, nervuras do abdome e largura das penas. O resto (cinto, saiote, braços, arco, costas, estrutura, caixa) é comum às duas.
+- No site, o que depende da versão fica em `makeModel(detailed, version)`: a escala do elmo e a pose das asas vestidas (`WORN_KEY` em `detailed.ts`).
+- Uma armadura nova pode ter uma versão só; `VersionId` e o seletor são comuns a todas.
 
 ### 4.7 Reaproveitamento de peças na forma Objeto
 

@@ -42,16 +42,17 @@ npm run build
 node tools/qa/viewer-shots.mjs tmp/qa
 ```
 
-Abre o build no Edge ou Chrome headless e captura as três formas, os acabamentos, o desenho técnico e a versão leve (13 cenas), com o tempo até o palco ficar pronto e a taxa de quadros girando a câmera. O script falha se a página der erro, se a armadura não aparecer ou se algum quadro tiver "fireflies" (pixels verdes ou vermelhos saturados, a assinatura de NaN no sombreamento espalhado pelo bloom). Sem GPU, use `SHOT_GL=swiftshader`. No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
+Abre o build no Edge ou Chrome headless e captura as três formas, os acabamentos, o desenho técnico, o modelo leve, a versão clássica, a troca de versão na página e a interface (18 cenas), com o tempo até o palco ficar pronto e a taxa de quadros girando a câmera. O script falha se a página der erro, se a armadura não aparecer ou se algum quadro tiver "fireflies" (pixels verdes ou vermelhos saturados, a assinatura de NaN no sombreamento espalhado pelo bloom). Sem GPU, use `SHOT_GL=swiftshader`. No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
 
 ## Modelo detalhado (Blender)
 
 O processo completo (como Sagitário chegou aqui, convenções, critérios de qualidade, armadilhas e o checklist para as próximas armaduras) está em [`docs/pipeline-das-armaduras.md`](docs/pipeline-das-armaduras.md).
 
-O GLB em `public/models/sagittarius.glb` é gerado por código, sem edição manual:
+Sagitário tem duas versões, escolhidas no site em **Versão** (`?versao=classica|ex`): a **clássica**, o desenho original do anime (como na estátua em tamanho real), e a **EX**, o desenho revisto da linha Myth Cloth EX (padrão). Cada uma é um GLB gerado por código, sem edição manual, com a sua cópia leve:
 
 ```bash
-blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagittarius.py -- --out public/models/sagittarius.glb --lite public/models/sagittarius-lite.glb
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagittarius.py -- --variant ex --out public/models/sagittarius-ex.glb --lite public/models/sagittarius-ex-lite.glb
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagittarius.py -- --variant classic --out public/models/sagittarius-classic.glb --lite public/models/sagittarius-classic-lite.glb
 # prévias renderizadas de algumas peças (4 ângulos cada), já com a oclusão assada:
 blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral,asa --preview <pasta>
 # rascunho rápido sem o bake do Cycles:

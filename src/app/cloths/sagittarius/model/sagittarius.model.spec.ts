@@ -60,6 +60,21 @@ describe('Sagittarius model', () => {
     expect(elbowR.y, 'elbow raised').toBeGreaterThan(shoulderR.y + 0.1);
   });
 
+  it('builds the classic and EX versions from the same pieces', () => {
+    const classic = makeModel(true, 'classic');
+    const ex = makeModel(true, 'ex');
+    expect(classic.pieces.map((p) => p.id)).toEqual(ex.pieces.map((p) => p.id));
+    for (const m of [classic, ex]) {
+      for (const p of m.pieces) {
+        for (const form of ['object', 'worn'] as const) expect(finite(p.poses[form].p), `${p.id} ${form}`).toBe(true);
+      }
+    }
+    // only the EX tiara is worn larger than the head
+    const helmet = (m: typeof ex) => m.pieces.find((p) => p.id === 'elmo')!.poses.worn.s.x;
+    expect(helmet(classic)).toBeCloseTo(1, 6);
+    expect(helmet(ex)).toBeGreaterThan(1);
+  });
+
   it('mirrors left and right pieces across the body', () => {
     for (const left of pieces.filter((p) => p.id.endsWith('-e'))) {
       const right = pieces.find((p) => p.id === left.id.replace(/-e$/, '-d'))!;

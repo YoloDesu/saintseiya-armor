@@ -6,6 +6,7 @@ import numpy as np
 
 from armorkit.kit import FLAT, M, Geo, Surface, dense, gem_on, lathe, ribbon, slab, spiral, spline, studs
 from .common import chased_plate, outline, plate_rim, plate_rivets
+from . import variant
 
 # ---------------------------------------------------------------- pauldron
 
@@ -152,8 +153,8 @@ def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True):
 def primary(i):
     t = i / (FEATHERS - 1)
     L = 0.50 + 0.63 * t ** 0.79
-    # slim blades, as on the figure (broad ones read as a fan of paddles)
-    w = 0.074 + 0.030 * t
+    # slim blades on the EX (broad ones read as a fan of paddles); the classic keeps broad feathers
+    w = 0.112 + 0.050 * t if variant.classic() else 0.074 + 0.030 * t
     return feather(L, w, curl=0.076 + 0.098 * t, slot='trim' if i in (3, 6, 9) else 'gold')
 
 

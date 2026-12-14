@@ -35,6 +35,13 @@ const SHOTS = [
   { name: 'desenho-tecnico', form: 'montada', click: 'detalhes técnicos', keys: ['+', '+'], minCloth: 0 },
   { name: 'leve-objeto', form: 'objeto', lod: 'lite', keys: ['+', '+'] },
   { name: 'leve-montada', form: 'montada', lod: 'lite', keys: ZOOM },
+  { name: 'classica-objeto', form: 'objeto', version: 'classica', keys: ['+', '+'] },
+  { name: 'classica-montada', form: 'montada', version: 'classica', keys: ZOOM },
+  { name: 'classica-leve', form: 'montada', version: 'classica', lod: 'lite', keys: ZOOM },
+  // starts on the EX and switches to the classic in the page: the pieces are swapped in place
+  { name: 'troca-versao', form: 'montada', click: 'clássica', clickWait: 7000, keys: ZOOM },
+  // the page itself, controls included (version toggle, finish card)
+  { name: 'interface', form: 'objeto', ui: true, minCloth: 0 },
 ];
 
 const BROWSERS = [
@@ -111,6 +118,7 @@ try {
     pageErrors.length = 0;
     const q = new URLSearchParams({ forma: shot.form, lod: shot.lod ?? 'full', intro: '0' });
     if (shot.finish) q.set('acabamento', shot.finish);
+    if (shot.version) q.set('versao', shot.version);
     const started = Date.now();
     await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?${q}` });
     let ready = false;
@@ -128,9 +136,9 @@ try {
     if (shot.click) {
       const clicked = await evaluate(`(() => { const b = [...document.querySelectorAll('button, a, [role=button]')].find((e) => e.textContent.toLowerCase().includes(${JSON.stringify(shot.click)})); b?.click(); return !!b; })()`);
       if (!clicked) failures.push(`${shot.name}: no control labelled "${shot.click}"`);
-      await sleep(1500);
+      await sleep(shot.clickWait ?? 1500);
     }
-    await evaluate(`(() => { const s = document.createElement('style'); s.textContent = 'body *:not(canvas){visibility:hidden !important} canvas{visibility:visible !important}'; document.head.append(s); })()`);
+    if (!shot.ui) await evaluate(`(() => { const s = document.createElement('style'); s.textContent = 'body *:not(canvas){visibility:hidden !important} canvas{visibility:visible !important}'; document.head.append(s); })()`);
     for (const key of shot.keys ?? []) {
       await evaluate(`document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }))`);
       await sleep(key === '+' || key === '-' ? 650 : 60);

@@ -2,16 +2,17 @@ import { DEFAULT_CONFIG, readConfig, writeConfig, type UrlConfig } from './url-s
 
 describe('url state', () => {
   it('round-trips a configuration through a shared link', () => {
-    const cfg: UrlConfig = { cloth: 'sagittarius', form: 'worn', finish: 'anime', exploded: true, lang: 'en' };
+    const cfg: UrlConfig = { cloth: 'sagittarius', form: 'worn', finish: 'anime', version: 'classic', exploded: true, lang: 'en' };
     const url = writeConfig(cfg, 'https://example.test/armaduras/?utm_source=x');
     expect(url).toContain('forma=montada');
     expect(url).toContain('acabamento=anime');
+    expect(url).toContain('versao=classica');
     expect(url).toContain('utm_source=x');
     expect(readConfig(new URL(url).search)).toEqual(cfg);
   });
 
   it('falls back to the defaults on unknown or unavailable values', () => {
-    expect(readConfig('?armadura=leao&forma=voando&acabamento=prata')).toEqual(DEFAULT_CONFIG);
+    expect(readConfig('?armadura=leao&forma=voando&acabamento=prata&versao=v2')).toEqual(DEFAULT_CONFIG);
   });
 
   it('keeps the browser language when the link has none', () => {

@@ -2,12 +2,15 @@ import { Injectable, signal } from '@angular/core';
 
 export type FormId = 'box' | 'object' | 'worn';
 export type FinishId = 'classic' | 'polished' | 'antique' | 'anime';
+/** Version of the cloth's sculpt: the original anime design or the Myth Cloth EX. */
+export type VersionId = 'classic' | 'ex';
 export type ClothId =
   | 'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo'
   | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces';
 
 export const FORMS: FormId[] = ['box', 'object', 'worn'];
 export const FINISHES: FinishId[] = ['classic', 'polished', 'antique', 'anime'];
+export const VERSIONS: VersionId[] = ['classic', 'ex'];
 
 export interface BlueprintDims {
   height: number;
@@ -25,6 +28,7 @@ export class ViewerState {
   readonly form = signal<FormId>('object');
   readonly exploded = signal(false);
   readonly finish = signal<FinishId>('classic');
+  readonly version = signal<VersionId>('ex');
   readonly pins = signal(false);
   readonly autoRotate = signal(false);
   readonly sound = signal(true);
@@ -37,6 +41,8 @@ export class ViewerState {
   readonly ready = signal(false);
   readonly failed = signal(false);
   readonly transitioning = signal(false);
+  /** True while another version of the cloth is loading. */
+  readonly swapping = signal(false);
   readonly formThumbs = signal<Partial<Record<FormId, string>>>({});
   readonly clothThumb = signal<string | null>(null);
   readonly dims = signal<BlueprintDims | null>(null);

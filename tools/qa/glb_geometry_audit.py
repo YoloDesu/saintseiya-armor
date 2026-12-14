@@ -1,7 +1,7 @@
 """Read-only geometry audit of an exported cloth GLB (nothing is modified or re-exported).
 
     blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit.py -- \
-        public/models/sagittarius.glb tmp/render-audit/geometry.json
+        public/models/sagittarius-ex.glb tmp/render-audit/geometry.json
 
 Per glTF node (after Draco decoding, in glTF space) it reports:
   tris                      triangles

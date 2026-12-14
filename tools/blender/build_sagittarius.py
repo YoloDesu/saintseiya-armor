@@ -1,7 +1,10 @@
 """Builds the detailed Sagittarius Gold Cloth and exports it as a Draco-compressed GLB.
 
     blender -b --factory-startup -P tools/blender/build_sagittarius.py -- \
-        --out public/models/sagittarius.glb [--only peitoral,asa] [--preview DIR]
+        --variant ex --out public/models/sagittarius-ex.glb [--only peitoral,asa] [--preview DIR]
+
+--variant picks the version of the cloth: ex (Myth Cloth EX, the default) or classic (the original
+anime design); see sagittarius/variant.py.
 
 Each piece is exported as a root node named after the piece (left-side pieces only: the web
 viewer mirrors them for the right side). Wing feathers are separate child nodes so the viewer
@@ -18,7 +21,7 @@ sys.path.insert(0, HERE)
 
 from armorkit import bake, blend, kit  # noqa: E402
 from armorkit.kit import M  # noqa: E402
-from sagittarius import box, frame, head, limbs, torso, weapons, wings  # noqa: E402
+from sagittarius import box, classic, frame, head, limbs, torso, variant, weapons, wings  # noqa: E402
 
 
 def wing(name='asa'):
@@ -52,8 +55,9 @@ def back_plate():
 
 
 def shoulder():
-    root = blend.make_object('ombreira', wings.shoulder())
-    blend.make_object('ombreira_lames', wings.shoulder_lames(), parent=root)
+    src = classic if variant.classic() else wings
+    root = blend.make_object('ombreira', src.shoulder())
+    blend.make_object('ombreira_lames', src.shoulder_lames(), parent=root)
     return root
 
 
@@ -65,7 +69,7 @@ def greave():
 
 
 PIECES = {
-    'elmo': lambda: blend.make_object('elmo', head.helmet()),
+    'elmo': lambda: blend.make_object('elmo', (classic if variant.classic() else head).helmet()),
     'peitoral': lambda: blend.make_object('peitoral', torso.chest()),
     'dorsal': lambda: back_plate(),
     'cinturao': lambda: blend.make_object('cinturao', torso.belt()),
@@ -154,12 +158,16 @@ def main():
                     help='kit DETAIL of the lite copy. It is rebuilt at this tessellation, not decimated: '
                          'Decimate bent the normals 30-45 degrees off the faces and the gold showed it as '
                          'melted reflections (see docs/auditoria-renderizacao-sagitario.md, G2)')
+    ap.add_argument('--variant', choices=variant.NAMES, default='ex',
+                    help='version of the cloth: Myth Cloth EX (default) or the classic anime design')
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
     ap.add_argument('--size', type=int, default=520)
     ap.add_argument('--no-bake', action='store_true', help='skip the Cycles occlusion bake (fast drafts)')
     args = ap.parse_args(argv)
+    variant.NAME = args.variant
+    print(f'[variant] {variant.NAME}', flush=True)
     names = args.only.split(',') if args.only else list(PIECES)
     views = [tuple(float(v) for v in p.split(':')) for p in args.views.split(',')]
 
