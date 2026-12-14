@@ -78,6 +78,12 @@ interface CamGoal {
 
 export const BOX_PIECE = 'caixa';
 const FOV = 30;
+/** Depth range: precision grows with near; nothing comes closer than 0.1 m within the zoom limits. */
+const NEAR = 0.1;
+const FAR = 90;
+/** Upper bound of the internal resolution; the frame-rate governor lowers it on slow machines. */
+const MAX_PIXEL_RATIO_RICH = 2.5;
+const MAX_PIXEL_RATIO_LITE = 1.75;
 const DEFAULT_AZIMUTH = 0.62;
 const DEFAULT_POLAR = 1.36;
 const tmpV = new THREE.Vector3();
@@ -86,7 +92,7 @@ const tmpBox = new THREE.Box3();
 export class ArmorViewer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.05, 120);
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 16 / 9, NEAR, FAR);
   private readonly controls: OrbitControls;
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
@@ -133,6 +139,9 @@ export class ArmorViewer {
   private pending: FormId | null = null;
   private savedBackground: THREE.Texture | THREE.Color | null = null;
   private debugHook: ((dt: number) => void) | null = null;
+  private stageScale = 1;
+  private prCap = richDevice() ? MAX_PIXEL_RATIO_RICH : MAX_PIXEL_RATIO_LITE;
+  private perf = { time: 0, frames: 0, settle: 4 };
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly events: ViewerEvents) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -421,6 +430,33 @@ export class ArmorViewer {
     this.goal(this.controls.target.clone(), dist, sph.theta, sph.phi, 0.45);
   }
 
+  /**
+   * Large and high-density screens get up to 2.5 device pixels per stage pixel. If the machine
+   * cannot hold about 45 fps there, step the internal resolution down (never back up, so it does
+   * not oscillate), but not below the old fixed cap.
+   */
+  private governResolution(dt: number) {
+    const p = this.perf;
+    if (this.transitioning || document.hidden) {
+      p.time = p.frames = 0;
+      return;
+    }
+    if (p.settle > 0) {
+      p.settle -= dt;
+      return;
+    }
+    p.time += dt;
+    p.frames++;
+    if (p.time < 3) return;
+    const fps = p.frames / p.time;
+    p.time = p.frames = 0;
+    const pr = this.renderer.getPixelRatio();
+    if (fps < 45 && pr > MAX_PIXEL_RATIO_LITE) {
+      this.prCap = Math.max(MAX_PIXEL_RATIO_LITE, pr * 0.85);
+      this.resize(this.stageScale);
+    }
+  }
+
   debugHandle(): ViewerDebugHandle {
     return {
       renderer: this.renderer,
@@ -467,9 +503,10 @@ export class ArmorViewer {
   }
 
   resize(stageScale: number) {
+    this.stageScale = stageScale;
     const w = Math.max(1, this.canvas.clientWidth);
     const h = Math.max(1, this.canvas.clientHeight);
-    const pr = Math.min(1.75, Math.max(0.75, window.devicePixelRatio * stageScale));
+    const pr = Math.min(this.prCap, Math.max(0.75, window.devicePixelRatio * stageScale));
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(pr);
@@ -587,6 +624,7 @@ export class ArmorViewer {
     this.controls.update(dt);
     this.debugHook?.(dt);
     this.composer.render(dt);
+    this.governResolution(dt);
 
     if (this.blueprint) {
       this.dimsClock -= dt;

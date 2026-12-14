@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import FLAT, M, Geo, Surface, gem_on, lathe, ribbon, slab, spiral, spline, studs
+from armorkit.kit import FLAT, M, Geo, Surface, dense, gem_on, lathe, ribbon, slab, spiral, spline, studs
 from .common import chased_plate, outline, plate_rim, plate_rivets
 
 # ---------------------------------------------------------------- pauldron
@@ -98,8 +98,8 @@ def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True):
     """Polished cast blade feather, as on the collectible figure: lens-shaped section with a raised
     spine, a bevelled facet along both edges and (barbs=True) an engraved line between them.
     Thin crisp edges, a narrow root and a long pointed tip curling back by `curl`."""
-    stations = max(90, int(L / 0.0022))
-    section = 104
+    stations = dense(max(90, int(L / 0.0022)), 40)
+    section = dense(104, 48)
     s = np.linspace(0, 1, stations)[:, None]
     a = np.linspace(0, math.tau, section, endpoint=False)[None, :]
     u = np.broadcast_to(np.cos(a), (stations, section))

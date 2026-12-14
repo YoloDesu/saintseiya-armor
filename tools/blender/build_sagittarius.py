@@ -16,7 +16,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from armorkit import bake, blend  # noqa: E402
+from armorkit import bake, blend, kit  # noqa: E402
 from armorkit.kit import M  # noqa: E402
 from sagittarius import box, frame, head, limbs, torso, weapons, wings  # noqa: E402
 
@@ -149,9 +149,11 @@ def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument('--out')
-    ap.add_argument('--lite', help='also export a decimated copy for phones and modest GPUs')
-    ap.add_argument('--ratio', type=float, help='decimation ratio for --lite (default: aim at --lite-tris)')
-    ap.add_argument('--lite-tris', type=int, default=850_000, help='triangle budget of the lite model')
+    ap.add_argument('--lite', help='also export a coarser copy for phones and modest GPUs')
+    ap.add_argument('--lite-detail', type=float, default=2.8,
+                    help='kit DETAIL of the lite copy. It is rebuilt at this tessellation, not decimated: '
+                         'Decimate bent the normals 30-45 degrees off the faces and the gold showed it as '
+                         'melted reflections (see docs/auditoria-renderizacao-sagitario.md, G2)')
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
@@ -174,43 +176,36 @@ def main():
             blend.render_views(objs, os.path.join(args.preview, n), views, args.size)
 
     if args.out:
-        blend.reset()
-        total = 0
-        roots = []
-        for n in names:
-            t = time.time()
-            root = PIECES[n]()
-            roots.append(root)
-            objs = [root] + list(root.children_recursive)
-            tris = blend.count_tris(objs)
-            total += tris
-            print(f'[piece] {n}: {tris} tris in {time.time() - t:.1f}s', flush=True)
-        print(f'[total] {total} tris', flush=True)
-        import bpy
-        problems = blend.audit(list(bpy.data.objects))
-        assert not problems, 'mesh audit failed:\n' + '\n'.join(problems)
-        print('[audit] orientation and normals: OK', flush=True)
-        if not args.no_bake:
-            bake.bake_groups(bake.groups_for(roots, TOGETHER))
-        blend.export_glb(os.path.abspath(args.out))
-        print(f'[export] {args.out} {os.path.getsize(args.out) / 1e6:.2f} MB', flush=True)
-        if not args.only:
-            verify_glb(os.path.abspath(args.out))
-        if args.lite:
-            import bpy
-            ratio = args.ratio or min(1.0, args.lite_tris / max(total, 1))
-            for ob in bpy.data.objects:
-                if ob.type == 'MESH':
-                    mod = ob.modifiers.new('lod', 'DECIMATE')
-                    mod.ratio = ratio
-                    with bpy.context.temp_override(object=ob, active_object=ob):
-                        bpy.ops.object.modifier_apply(modifier=mod.name)
-            if not args.no_bake:
-                bake.requantize(bpy.data.objects)  # decimation interpolated the baked colours
-            blend.export_glb(os.path.abspath(args.lite))
-            print(f'[export] {args.lite} {os.path.getsize(args.lite) / 1e6:.2f} MB (decimated x{ratio:.3f})', flush=True)
-            if not args.only:
-                verify_glb(os.path.abspath(args.lite))
+        build_and_export(names, args.out, args)
+    if args.lite:
+        kit.DETAIL = args.lite_detail
+        build_and_export(names, args.lite, args)
+
+
+def build_and_export(names, out, args):
+    """Builds the pieces at the kit's current DETAIL, audits, bakes, exports and verifies."""
+    import bpy
+    blend.reset()
+    total = 0
+    roots = []
+    for n in names:
+        t = time.time()
+        root = PIECES[n]()
+        roots.append(root)
+        objs = [root] + list(root.children_recursive)
+        tris = blend.count_tris(objs)
+        total += tris
+        print(f'[piece] {n}: {tris} tris in {time.time() - t:.1f}s', flush=True)
+    print(f'[total] DETAIL {kit.DETAIL}: {total} tris', flush=True)
+    problems = blend.audit(list(bpy.data.objects))
+    assert not problems, 'mesh audit failed:\n' + '\n'.join(problems)
+    print('[audit] orientation and normals: OK', flush=True)
+    if not args.no_bake:
+        bake.bake_groups(bake.groups_for(roots, TOGETHER))
+    blend.export_glb(os.path.abspath(out))
+    print(f'[export] {out} {os.path.getsize(out) / 1e6:.2f} MB', flush=True)
+    if not args.only:
+        verify_glb(os.path.abspath(out))
 
 
 if __name__ == '__main__':

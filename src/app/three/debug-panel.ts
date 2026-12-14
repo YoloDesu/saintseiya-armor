@@ -265,11 +265,12 @@ export function mountDebugPanel(h: ViewerDebugHandle): () => void {
     }
     return n;
   }
-  function applyPixelRatio() {
+  function applyPixelRatio(force = false) {
     const w = Math.max(1, renderer.domElement.clientWidth);
     const hgt = Math.max(1, renderer.domElement.clientHeight);
     const pr = st.pixelRatio === 'auto' ? autoPR : Number(st.pixelRatio);
-    if (Math.abs(renderer.getPixelRatio() - pr) < 1e-6) return;
+    // the composer's targets must follow too, or later frames stay supersampled
+    if (!force && Math.abs(renderer.getPixelRatio() - pr) < 1e-6 && composer.renderTarget1.width === Math.floor(w * pr)) return;
     renderer.setPixelRatio(pr);
     renderer.setSize(w, hgt, false);
     composer.setPixelRatio(pr);
@@ -530,13 +531,9 @@ export function mountDebugPanel(h: ViewerDebugHandle): () => void {
   select(re, 'pixelRatio', 'Resolução interna', { auto: 'automática (site)', 0.5: '0,5×', 0.75: '0,75×', 1: '1×', 1.5: '1,5×', 2: '2×', 3: '3×' },
     () => st.pixelRatio, (v) => {
       st.pixelRatio = v;
-      if (v === 'auto') {
-        st.pixelRatio = 'auto';
-        renderer.setPixelRatio(autoPR);
-        applyPixelRatio();
-      }
+      applyPixelRatio(true);
     });
-  select(re, 'near', 'Plano near da câmera', { 0.001: '0,001 m', 0.005: '0,005 m', 0.01: '0,01 m', 0.05: '0,05 m (site)', 0.1: '0,1 m', 0.25: '0,25 m', 0.5: '0,5 m' },
+  select(re, 'near', 'Plano near da câmera', { 0.001: '0,001 m', 0.005: '0,005 m', 0.01: '0,01 m', 0.05: '0,05 m', 0.1: '0,1 m (site)', 0.25: '0,25 m', 0.5: '0,5 m' },
     () => String(camera.near), (v) => {
       camera.near = Number(v);
       camera.updateProjectionMatrix();
@@ -804,6 +801,8 @@ export function mountDebugPanel(h: ViewerDebugHandle): () => void {
     bounds,
     focus,
     pick,
+    /** The viewer internals, for one-off measurements from scripts. */
+    handle: h,
     components: () => comps.map((c) => c.key),
     resetAll() {
       for (const k of [...hidden]) setHidden(k, false);
@@ -824,8 +823,7 @@ export function mountDebugPanel(h: ViewerDebugHandle): () => void {
       renderer.shadowMap.type = THREE.PCFShadowMap;
       applySamples(defaults.samples);
       st.pixelRatio = 'auto';
-      renderer.setPixelRatio(autoPR);
-      applyPixelRatio();
+      applyPixelRatio(true);
       camera.near = defaults.near;
       camera.updateProjectionMatrix();
       shadowDirty = true;

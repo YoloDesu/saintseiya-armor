@@ -91,11 +91,18 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, r
   const key = new THREE.DirectionalLight('#fff1da', 2.1);
   key.position.set(2.5, 5.2, 3.6);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -2.6, right: 2.6, top: 3.2, bottom: -1.2, near: 0.5, far: 14 });
-  key.shadow.bias = -0.0004;
-  key.shadow.normalBias = 0.02;
-  key.shadow.radius = 2.2; // wider PCF kernel: soft-edged shadows between the plates
+  // The shadow volume hugs the cloth in every form (measured in light space: x -1.42..1.49 m,
+  // y -1.13..2.82 m, with room for the exploded view) so texels stay small. normalBias is in
+  // metres: about 8 texels keeps grazing plates free of acne while overlapping plates still
+  // shadow each other (the old 2 cm erased those contact shadows).
+  const size = rich ? 4096 : 2048;
+  key.shadow.mapSize.set(size, size);
+  Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 3.1, bottom: -1.2, near: 3, far: 10 });
+  // bias is a share of the near..far depth range (7 m). With the 2.2 PCF radius, -0.0016 keeps the
+  // grazing knee plates free of acne (checked with ?debug=1) and the lames still shadow each other.
+  key.shadow.bias = -0.0016;
+  key.shadow.normalBias = rich ? 0.009 : 0.018;
+  key.shadow.radius = 2.2; // wider kernels need more bias on grazing plates; 2.2 is the balance
   const rim = new THREE.DirectionalLight('#aecbff', 1.05);
   rim.position.set(-3.2, 2.6, -4);
   const rim2 = new THREE.DirectionalLight('#ffd28a', 0.7);

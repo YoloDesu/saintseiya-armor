@@ -6,8 +6,8 @@ Estado de referência (commit `58436e8`):
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | 9,82 milhões de triângulos, 18,4 MB (GLB com Draco) |
-| Modelo leve | 850 mil triângulos, 3,4 MB |
+| Modelo completo | 9,74 milhões de triângulos, 19,3 MB (GLB com Draco, posições em 16 bits) |
+| Modelo leve | 1,11 milhão de triângulos, 3,9 MB (reconstruído com `DETAIL` 2,8) |
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
@@ -90,6 +90,7 @@ Hoje `chased_plate`, `panel_line`, `chase_depth`, `plate_rim`, `plate_rivets`, `
 ### 4.3 Densidade e nitidez
 
 - `DETAIL` (variável `ARMOR_DETAIL`, padrão 0,5) multiplica todos os passos em espaço de folha. Menor é mais denso.
+- Contagens e espaçamentos fixos (estações e seção das penas, loft do arco, guias dos sulcos) passam por `kit.dense(n)` e `kit.coarse(passo)`: valem exatamente o número original em `DETAIL` 0,5 e afinam em builds mais grossos. Toda densidade nova deve passar por um deles, senão o modelo leve não diminui.
 - O topo das placas é triangulado com densidade cheia. A face interna, que nunca recebe entalhe, fica até 3× mais esparsa.
 - Os entalhes são sulcos usinados: fundo levemente arredondado e paredes íngremes (perfil em `chase_depth`). Fileiras de pontos-guia paralelas ao traço definem as paredes; os pontos da grade hexagonal perto de um sulco são removidos, senão a parede fica serrilhada.
 - Valores que funcionaram nesta escala (metros):
@@ -146,7 +147,7 @@ No totem, peças da vestimenta assumem outros papéis: a `dorsal` vira a sela e 
 - O Cycles (GPU quando houver) assa dois AO por vértice: próximo (0,010 m), para sulcos e frestas, e distante (0,11 m), para o interior das cascas. A convexidade das arestas é calculada à parte.
 - `COLOR_0`: R = AO próximo, G = AO distante, B = convexidade.
 - Cada grupo é assado sozinho, porque as peças são construídas sobrepostas na origem. Filhos articulados (penas, tampa, porta, lâminas) são assados isolados, porque se movem no site. `TOGETHER` lista as montagens rígidas assadas juntas (`estrutura`, `perneira`).
-- Os valores são quantizados em 64 níveis. O exportador grava as cores como inteiros de 16 bits que o Draco não quantiza; sem isso o GLB passava de 11 MB. O modelo leve é reduzido antes de exportar e as cores são requantizadas, porque o Decimate as interpola.
+- Os valores são quantizados em 64 níveis. O exportador grava as cores como inteiros de 16 bits que o Draco não quantiza; sem isso o GLB passava de 11 MB.
 - No site, os limites contam: `occNear` nunca abaixo de 0,25 e `occFar` nunca abaixo de 0,2 (seção 10).
 
 ## 7. Renderização no site
@@ -155,9 +156,11 @@ No totem, peças da vestimenta assumem outros papéis: a `dorsal` vira a sela e 
 | --- | --- | --- |
 | Tons ACES, exposição 0,92 | `armor-viewer.ts` | AgX lavava o ouro; Neutral o deixava laranja. |
 | Estúdio de reflexão (PMREM) | `environment.ts` | Painéis, faixas estreitas, caixas diagonais, rebatimento quente e piso marrom escuro. O recorte global do renderer é desligado durante a geração. |
-| GTAO | `armor-viewer.ts` | Só em máquinas capazes (`richDevice()`); `?ao=0` desliga. Fica fora do Anime e do desenho técnico. |
+| GTAO | `armor-viewer.ts` | Só em máquinas capazes (`richDevice()`); `?ao=0` desliga. Fica fora do Anime e do desenho técnico. Medido com cuidado, não piora o antialiasing do MSAA (a suspeita da auditoria vinha de um bug do painel). |
 | `InkPass` | `ink-pass.ts` | Traço em tela (Sobel sobre normais e profundidade) no Anime e no desenho técnico. |
-| Sombras PCF 2048, raio 2,2 | `environment.ts` | Mapa redesenhado só enquanto algo se move. |
+| Sombras PCF | `environment.ts` | 4096² nos aparelhos capazes (2048² nos demais) num volume de 4,4×4,3 m ajustado à armadura: texel de ~1,07 mm. `normalBias` 0,009 (0,018 no leve), cerca de 8 texels: sem acne nas placas rasantes e com sombra de contato entre placas sobrepostas (o antigo 0,02 a apagava). Mapa redesenhado só enquanto algo se move. |
+| Profundidade | `armor-viewer.ts` | near 0,1 e far 90: o dobro da precisão do antigo 0,05/120. |
+| Resolução interna | `armor-viewer.ts` | Até 2,5 pixels físicos por pixel de palco nos aparelhos capazes (1,75 nos demais); se o quadro cair abaixo de ~45 fps, o limite desce em passos de 15% até 1,75. |
 | Nível de detalhe | `detailed.ts` | Completo em desktop, leve em celular ou máquina modesta; `?lod=full|lite` força. |
 
 ### 7.1 Pedestal do Santuário
@@ -211,23 +214,28 @@ Os passos 4 e 7 ainda usam scripts fora do repositório (`tmp/poses.ts`, que exp
 | manopla | 0,08 M |
 | cinturao | 0,06 M |
 
-O teto combinado é de 30 MB para o modelo completo. Ficamos em 18,4 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve mira `--lite-tris` (850 mil).
+O teto combinado é de 30 MB para o modelo completo. Ficamos em 19,3 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve é **reconstruído** com `--lite-detail` (padrão 2,8, cerca de 1,1 milhão de triângulos), nunca decimado: o Decimate entortava as normais 30–45° e o ouro mostrava reflexos derretidos.
+
+A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: eram 10.317 degenerados e 96 normais nulas no GLB; em 16 bits são 614 e 6, por +0,95 MB.
 
 ## 10. Armadilhas conhecidas
 
 | Sintoma | Causa | Solução |
 | --- | --- | --- |
 | Partes escuras demais no site e pretas no AO distante | Componentes com normais invertidas (o `recalc_face_normals` do Blender erra em fundidos que se cruzam) | `_orient_outward` vira todo componente de volume negativo; `audit` impede a regressão. |
+| Casca aberta do avesso (tiras da barriga, cabeça do arqueiro na caixa) | O volume medido a partir da origem do mundo, numa superfície aberta, só diz se ela aponta para longe da origem | Volume em torno do centroide de cada componente (`_tri_volumes`), igual para peças fechadas. |
+| Sulco com parede em dente de serra | O offset da linha de painel dobra sobre si mesmo onde o contorno curva mais que o recuo | `panel_line` e `plate_rim` removem as dobras (`_unfold`) e suavizam o caminho (`_relax`). |
+| Pontinhos escuros nas pontas de estrelas, quinas de escudos e cristas | O chanfro do `slab` recuava o contorno mais do que a largura da ponta: o anel cruzava a bissetriz e as faces do chanfro saíam do avesso | `_safe_inset` limita o recuo a 45% da largura local (raio até o lado oposto), afina o chanfro de forma gradual perto da quina e desfaz inversões restantes. |
 | Pontinhos verdes ou vermelhos brilhando | NaN no sombreamento espalhado pelo bloom: normais nulas em pontas comprimidas e base muito escura com brilho muito estreito | Triangular ou remover as faces de normal nula; `SAFE_NORMAL` e `sanitizeNormals` no site; limites no shader. |
 | Placas voltadas para baixo refletindo preto | `renderer.clippingPlanes` também cortava o estúdio na geração do PMREM | Desligar o recorte durante `pmrem.fromScene`. |
 | Página congelada ao trocar para Anime | `EdgesGeometry` na CPU custa proporcional aos triângulos (15,6 s com 10 M) | `InkPass` na GPU. |
 | Manchas pretas dentro das cascas | Placa sobreposta com `lift` negativo atravessando a casca | `lift >= 0`. |
 | Sulcos serrilhados | Pontos da grade ao lado das paredes do sulco | Remover os pontos da grade a menos de 0,7 espaçamento de grade de qualquer guia (já feito em `slab`). |
 | Haste escura no AO | Faces longas com poucos vértices interpolam o AO das pontas | Densificar (`tube(..., step=)`). |
-| GLB enorme depois do bake | Cores em 16 bits sem quantização | Quantizar em 64 níveis; aplicar o Decimate e requantizar no modelo leve. |
+| GLB enorme depois do bake | Cores em 16 bits sem quantização | Quantizar em 64 níveis. |
 | Peça reaproveitada sumida ou estranha na forma Objeto | Pose do totem atravessando a estrutura nova | Renderizar a forma Objeto após cada mudança; nós filhos por forma. |
 | Prévia preta no Blender | Render de montagem sem bake (o material de prévia espera `COLOR_0`) | Assar antes de renderizar. |
-| Mancha de brilho no mármore da versão leve | Decimate dobrando chanfros finos | Reconstruir com `DETAIL` maior em vez de decimar (feito no pedestal). |
+| Mancha de brilho no mármore ou reflexo derretido no ouro da versão leve | Decimate dobrando chanfros e entortando normais | Reconstruir com `DETAIL` maior em vez de decimar (pedestal e armadura). |
 | Brilho do signo aceso invisível | Traços de 6 mm ficam com um pixel na distância padrão | Aura aditiva no piso sob o signo, além do emissivo. |
 
 ## 11. Pendências antes da próxima armadura

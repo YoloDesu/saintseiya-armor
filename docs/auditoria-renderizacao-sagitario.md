@@ -1,6 +1,6 @@
 # Auditoria de renderização e geometria — Sagitário
 
-Dezembro de 2026. Objetivo: separar os artefatos causados pelo renderizador dos problemas reais da malha, sem alterar a geometria, sem redesenhar a armadura e sem esconder defeitos limitando o zoom. Nada foi corrigido nesta etapa; a seção 5 lista o que corrigir depois.
+Dezembro de 2026. Objetivo: separar os artefatos causados pelo renderizador dos problemas reais da malha, sem redesenhar a armadura e sem esconder defeitos limitando o zoom. A primeira rodada só mediu (sem alterar a geometria); a segunda aplicou as correções. A seção 3 traz o estado de cada achado.
 
 ## 1. Ferramentas
 
@@ -37,60 +37,56 @@ blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit
 | --- | --- |
 | Resolução interna | 1600×1000 (pixelRatio 0,93 sobre o palco de 1728×1080) = 100% da nativa |
 | Antialiasing | contexto sem AA; cena em render target HalfFloat com MSAA 4× |
-| Depth da cena | 24 bits, 4 amostras; near 0,05, far 120 (razão 2.400); sem depth logarítmico nem reverso |
+| Depth da cena | 24 bits, 4 amostras; near 0,05, far 120 na auditoria (hoje 0,1 / 90); sem depth logarítmico nem reverso |
 | Passo de profundidade | 0,10 mm na distância padrão (9,2 m); 0,001 mm a 1 m |
-| Sombra | 2048² cobrindo 5,2×4,4 m → texel de 2,54 mm; PCF raio 2,2; `bias` −0,0004; `normalBias` 0,02 (= 7,9 texels, 2 cm); depth de 24 bits (passo 0,8 µm); redesenhada só quando algo se move |
+| Sombra | na auditoria: 2048² cobrindo 5,2×4,4 m → texel de 2,54 mm; `normalBias` 0,02 (= 7,9 texels, 2 cm). Hoje: 4096² cobrindo 4,4×4,3 m → ~1,07 mm; `normalBias` 0,009. Redesenhada só quando algo se move |
 | GTAO / bloom | GTAO em resolução cheia sem MSAA; bloom em meia resolução |
 | Triângulos por quadro | 9 a 24 M somando todos os passes (a cena é desenhada de novo pelo GTAO) |
 | Texturas na armadura | nenhuma: todo relevo é geometria; a única textura que afeta o ouro é o ambiente (PMREM) |
 
-## 3. Achados
+## 3. Achados e situação
 
-| # | Artefato | Causa | Classe | Gravidade |
+Primeira rodada em 13/12/2026, correções em 14/12/2026. Três diagnósticos da primeira rodada estavam errados e foram revistos com medição limpa (coluna "Situação").
+
+| # | Artefato | Causa | Classe | Situação |
 | --- | --- | --- | --- | --- |
-| R1 | Silhuetas e frisos serrilhados na distância padrão apesar do MSAA 4× | O GTAO calcula a oclusão num pré-passe sem MSAA e multiplica sobre a imagem já resolvida | Renderização | Alta (visível sempre) |
-| R2 | Placas sobrepostas sem sombra de contato (lâminas abdominais, penas, ombreira) | `normalBias` 0,02 desloca a consulta da sombra 2 cm ao longo da normal e apaga a auto-sombra abaixo dessa escala; com texel de 2,5 mm ele não pode baixar sem acne | Renderização | Média |
-| R3 | Faixas pretas nas lâminas cilíndricas das pernas | Metal puro refletindo as zonas escuras do estúdio (IBL); some no cinza fosco e não muda com AO, GTAO, sombra ou faces internas | Renderização (direção de arte) | Média |
-| R4 | Perda de nitidez em telas grandes ou de alta densidade | `pixelRatio` limitado a 1,75: 81% da nativa em 4K, 61% em 5K | Renderização (configuração) | Baixa a média |
-| G1 | Faixas pretas sob a barriga do centauro, com fio de brilho que vira "pontinhos brancos" à distância | As tiras de `estrutura_corpo` (slot `gold`, ~(−0,27; 0,83; 0,07)) têm o enrolamento invertido: de fora se vê o verso, escurecido ×0,3 | Geometria | Média |
-| G2 | Reflexos "derretidos" no peito e nas lâminas do modelo leve | O Decimate deixou normais desviando 30–45°+ das faces | Geometria (asset leve) | Alta para celulares |
-| G3 | ~300–430 pixels que trocam de ordem de profundidade (bordas de frisos) | Frisos `trim` assentados sobre as placas sem folga, com quantização Draco de 0,02–0,11 mm por primitiva | Geometria + exportação | Baixa |
-| G4 | Pontos magenta nas pontas da estrela do peitoral, das cristas do elmo e das garras | Pontas pinçadas: 10.317 triângulos degenerados e 96 normais nulas, concentrados onde a quantização Draco é mais grossa (`estrutura_pernas`, 0,107 mm) | Geometria + exportação | Baixa |
-| G5 | Brilho em dente de serra ao longo de sulcos das perneiras, de perto | Parede do sulco irregular na malha: continua no cinza sem sombras e no modo de faces planas | Geometria | Baixa |
+| R1 | Silhuetas serrilhadas na distância padrão | Suspeita: o GTAO desfazia o MSAA | — | **Falso achado.** A captura "sem GTAO" vinha logo depois da variante de resolução 2×, e o `resetAll` do painel não redimensionava os alvos do composer: ela saía supersampleada. Em ordem limpa, o efeito do GTAO tem o mesmo perfil com e sem MSAA (razão alta/baixa frequência 1,42 contra 1,43). Bug do painel corrigido; GTAO mantido como estava. |
+| R2 | Placas sobrepostas sem sombra de contato | `normalBias` 0,02 (2 cm, 7,9 texels de 2,54 mm) apagava a auto-sombra abaixo dessa escala | Renderização | **Corrigido.** Mapa 4096² (2048² no leve) num volume de 4,4×4,3 m ajustado à armadura (texel ~1,07 mm), `normalBias` 0,009 (0,018 no leve), `bias` −0,0016, raio PCF 2,2. Lâminas, penas e ombreira voltam a se sombrear; nas joelheiras, de muito perto, ainda resta um pontilhado tênue na penumbra. |
+| R3 | Faixas escuras nas lâminas das pernas | Suspeita: reflexo das zonas escuras do estúdio | — | **Falso achado.** São o núcleo `inner` (metal escuro e fosco) entre as lâminas, de propósito: escondendo o slot, os vãos ficam vazados. O cinza fosco "apagava" as faixas só porque ignora a cor do slot. |
+| R4 | Menos nitidez em 4K e 5K | `pixelRatio` limitado a 1,75 (81% da nativa em 4K, 61% em 5K) | Renderização | **Corrigido.** Até 2,5 nos aparelhos capazes; abaixo de ~45 fps o limite desce em passos de 15% até 1,75. |
+| — | Margem de profundidade | near 0,05 / far 120 | Renderização | **Ajustado.** near 0,1 / far 90: os pixels sensíveis a 10× mais precisão caíram de 0,03% para 0,01%. |
+| G1 | Tiras pretas sob a barriga | Tiras de `estrutura_corpo` com enrolamento invertido | Geometria | **Corrigido.** O `_orient_outward` mediu o volume a partir da origem do mundo, o que numa casca aberta só diz se ela aponta para longe da origem. Agora mede em torno do centroide de cada componente (igual para peças fechadas). Mudaram 4 componentes: as 3 tiras e a cabeça do arqueiro no relevo da caixa. Os dois pontinhos brancos vistos de longe **continuam**: são o reflexo de uma faixa de luz do estúdio na borda polida das tiras, não um defeito. |
+| G2 | Reflexos "derretidos" no modelo leve | Decimate entortava as normais 30–45°+ | Geometria (leve) | **Corrigido.** O leve é reconstruído com `DETAIL` 2,8 (1,11 M triângulos, 3,9 MB); contagens fixas passam por `kit.dense`/`kit.coarse`. O desvio de normais fica como no completo. |
+| G3 | Pixels que trocam de ordem de profundidade em frisos | Suspeita: frisos colados às placas | — | **Diagnóstico revisto.** Os frisos já ficam embutidos 0,6 mm na placa (`plate_rim`, base do `ribbon` 0,35×altura abaixo de z0); os pixels são linhas de interseção, normais em qualquer malha. Só o ajuste de near/far foi aplicado. |
+| G4 | Pontinhos escuros nas pontas da estrela, quinas do escudo, cristas do elmo e garras | Dois defeitos: o chanfro do `slab` recuava mais que a largura da ponta (o anel cruzava a bissetriz) e o friso `plate_rim` seguia o contorno recuado dobrado; além disso a quantização Draco de 14 bits esmagava triângulos minúsculos | Geometria + exportação | **Corrigido.** `_safe_inset` limita o recuo à largura local; `plate_rim` remove as dobras do caminho; posições em 16 bits (+0,95 MB). Triângulos degenerados: 10.317 → 613; normais nulas: 96 → 4. |
+| G5 | Sulcos de parede em dente de serra | O offset da linha de painel dobrava sobre si mesmo (reversões de 180° com segmentos de micrômetros) | Geometria | **Corrigido.** `panel_line` remove as dobras e suaviza o caminho: a pior virada caiu de 180° para 76° e o menor segmento para ~1,2 mm. |
 
-Medições de apoio:
+Ficam como estão: o facetamento dos frisos `trim` vistos a menos de 1 m (segmentos de 2 mm ao longo do caminho) e o brilho da borda das tiras da barriga.
 
-- **R1**: na mesma câmera, desligar o GTAO devolve as bordas suavizadas do MSAA; o render padrão fica igual ao "sem MSAA" nas silhuetas finas (haste da flecha), e MSAA 8× continua serrilhado com o GTAO ligado.
-- **R2**: na região abdominal, `normalBias` 0,005 recupera a sombra de contato e 0 mostra hachura diagonal. Na joelheira (superfície rasante à luz), 0,005 e 0,008 com mapa de 2048 deixam um pontilhado fino de acne; mapa de 4096 com 0,01 fica limpo e mantém o contato no abdome.
-- **R3**: as faixas resistem a AO assada, GTAO, mapa de sombra e faces internas desligados; sem o reflexo do estúdio o ouro fica preto (é todo reflexo).
-- **G1**: o Alt + clique confirma triângulos voltados para dentro; no cinza fosco as tiras aparecem normais.
-- **G3**: near 10× maior (mais precisão) muda só 0,02–0,03% dos pixels; near 10× menor muda 0,2–0,3% e 1% a 100×, todos em frisos sobre placas (saiote, peitoral, bracelete, manopla, braço da asa).
-- **Sombra**: 1024² e 4096² mudam 1,1% e 0,5% dos pixels de perto; a resolução do mapa não é a causa de nenhum artefato visto. O filtro Basic mostra os degraus que o PCF esconde.
+## 4. Medições finais (GLB completo)
 
-Análise de geometria do GLB completo (9,82 M triângulos): 0 arestas não-manifold, 0 arestas com enrolamento trocado dentro de uma superfície (as tiras de G1 estão invertidas por inteiro, por isso não aparecem nesse teste), 10.317 triângulos degenerados (0,1%), 96 normais nulas e 12.884 cantos cuja normal gravada contraria o enrolamento do próprio triângulo (`estrutura_pernas` 3.095, `estrutura_corpo` 1.957, `asa_braco` 1.145).
+| Medida | Antes | Depois |
+| --- | --- | --- |
+| Triângulos | 9.817.471 | 9.743.046 |
+| Tamanho | 18,4 MB | 19,3 MB |
+| Arestas não-manifold / enrolamento trocado | 0 / 0 | 0 / 0 |
+| Triângulos degenerados | 10.317 | 613 |
+| Normais nulas | 96 | 4 |
+| Cantos com normal contra o enrolamento | 12.884 | 5.634 |
+| Modelo leve | 850 mil (decimado) | 1,11 milhão (reconstruído) |
+| Pixels sensíveis a 10× mais precisão de profundidade | 0,03% | 0,01% |
 
-## 4. O que não é defeito
+QA visual: 13 cenas sem fireflies; testes unitários 15/15; o plano completo de 160 capturas roda sem erros de página nas duas versões.
 
-- **Interior escuro das cascas e da cintura**: slot `inner` mais o escurecimento das faces internas, de propósito (armadura vazia). O modo normais mostra a cintura de frente para a câmera.
-- **Estrias na pilha de penas**: são as bordas reais das penas sobrepostas; não mudam sem sombra, sem GTAO, com MSAA 8× ou com resolução 2×.
-- **Precisão de profundidade na configuração do site**: adequada (G3 é margem, não falha visível).
-- **Resolução do mapa de sombra**: adequada com PCF.
+## 5. O que não é defeito
 
-## 5. Próximos passos sugeridos (não aplicados)
+- **Interior escuro das cascas, da cintura e entre as lâminas das pernas**: slot `inner` mais o escurecimento das faces internas, de propósito (armadura vazia).
+- **Estrias na pilha de penas**: são as bordas reais das penas sobrepostas.
+- **GTAO**: não piora o antialiasing.
+- **Brilho branco sob a barriga à distância**: reflexo real na borda polida das tiras.
 
-Renderização:
+## 6. Lição para as próximas auditorias
 
-1. R1: aplicar SMAA ou FXAA depois do GTAO, ou trocar por uma oclusão em tela que respeite o MSAA.
-2. R2: o `normalBias` é medido em metros; reduzir o texel e baixar o bias junto. Mapa de 4096 com 0,01, depois um volume de sombra ajustado à armadura, validando no painel as regiões de `render-audit.sagitario.json`.
-3. R3: preencher as lacunas escuras do estúdio com um degradê suave, se a direção de arte quiser menos contraste.
-4. R4: subir o limite de `pixelRatio` para 2–2,5 nos aparelhos capazes, ou adaptá-lo pela taxa de quadros.
-5. Profundidade: `reversedDepthBuffer` (EXT_clip_control) ou near 0,1–0,2 com far 70, para folga contra G3.
-
-Geometria:
-
-6. G1: corrigir a orientação das tiras no build (o `_orient_outward` por volume assinado não resolve faixas abertas; orientar para fora do eixo do barril).
-7. G2: gerar o modelo leve reconstruindo com `DETAIL` maior em vez de decimar, como no pedestal.
-8. G3 e G4: erguer os frisos 0,2–0,3 mm acima das placas, fechar as pontas com uma tampa mínima e avaliar quantização de posição de 16 bits nos nós maiores (`estrutura_*`, `arco`).
-9. G5: densificar as guias dos sulcos das perneiras ou suavizar a parede no build.
+Toda variante que muda resolução, MSAA ou tamanho de alvo precisa ser restaurada por completo antes da próxima captura. Hoje o `render-audit.mjs` captura a mesma variante duas vezes em ordens diferentes (`ordem-a` e `ordem-b`) para provar isso. E o cinza fosco não separa iluminação de cor de material: para isso, esconda o slot.
 
 O zoom do site não foi alterado; o painel libera o zoom só para inspeção.

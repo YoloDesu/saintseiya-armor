@@ -640,6 +640,44 @@
    }
   },
   {
+   "name": "ordem-a",
+   "form": "objeto",
+   "base": {
+    "hide:cena:ceu": false,
+    "hide:cena:estrelas": false,
+    "hide:cena:cosmo": false,
+    "hide:cena:brilho": false,
+    "hide:cena:pedestal": false
+   },
+   "variants": {
+    "padrao": {},
+    "sem-gtao": {
+     "gtao": false
+    }
+   }
+  },
+  {
+   "name": "ordem-b",
+   "form": "objeto",
+   "base": {
+    "hide:cena:ceu": false,
+    "hide:cena:estrelas": false,
+    "hide:cena:cosmo": false,
+    "hide:cena:brilho": false,
+    "hide:cena:pedestal": false
+   },
+   "variants": {
+    "padrao": {},
+    "res-2x": {
+     "pixelRatio": "2"
+    },
+    "sem-gtao": {
+     "gtao": false
+    },
+    "padrao-de-novo": {}
+   }
+  },
+  {
    "name": "m1-peitoral",
    "form": "montada",
    "camera": {

@@ -29,7 +29,7 @@ src, out = argv[0], argv[1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(src))
 
-QBITS = 14
+QBITS = 16  # export_glb quantizes positions to 16 bits since the render audit
 rows = []
 for ob in bpy.data.objects:
     if ob.type != 'MESH':

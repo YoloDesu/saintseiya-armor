@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import Geo, M, Surface, lathe, spiral, spline, tube
+from armorkit.kit import Geo, M, Surface, dense, lathe, spiral, spline, tube
 from .common import chase_depth, chased_plate, interp, outline, plate_rim
 
 TIP = (0.62, -0.16)
@@ -21,8 +21,8 @@ LIMB = [(0.055, 0.001, 0.023, 0.015), (0.095, 0.013, 0.033, 0.021),
 
 def _limb():
     stations, centers, widths, depths = np.array(LIMB).T
-    y = np.linspace(stations[0], stations[-1], 640, endpoint=False)
-    around = np.linspace(0, math.tau, 150, endpoint=False)
+    y = np.linspace(stations[0], stations[-1], dense(640, 160), endpoint=False)
+    around = np.linspace(0, math.tau, dense(150, 48), endpoint=False)
     cross, face = np.cos(around)[None, :], np.sin(around)[None, :]
     width = interp(y, stations, widths)[:, None]
     center = interp(y, stations, centers)[:, None]

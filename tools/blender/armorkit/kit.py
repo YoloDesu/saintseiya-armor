@@ -20,6 +20,17 @@ DETAIL = float(os.environ.get('ARMOR_DETAIL', '0.5'))
 # ---------------------------------------------------------------- 2D curves
 
 
+def dense(n, lo=8):
+    """A sample count tuned for the full model (DETAIL 0.5), thinned for coarser builds such as
+    the lite model. It is exactly n at DETAIL 0.5 and below."""
+    return max(lo, int(round(n * min(1.0, 0.5 / DETAIL))))
+
+
+def coarse(step):
+    """A spacing tuned for the full model, widened for coarser builds (unchanged at 0.5)."""
+    return step * max(1.0, DETAIL / 0.5)
+
+
 def _cr(p0, p1, p2, p3, t):
     t2 = t * t
     t3 = t2 * t
@@ -283,6 +294,52 @@ def _cap(bnd, loops, pts, clearance):
     return xy, tris, index
 
 
+def _local_width(loop, n):
+    """Distance from each vertex along its inward normal to the far side of the outline."""
+    A = loop
+    E = np.roll(loop, -1, axis=0) - loop
+    count = len(loop)
+    width = np.full(count, np.inf)
+    idx = np.arange(count)
+    for start in range(0, count, 256):
+        i = idx[start:start + 256]
+        P, d = loop[i][:, None, :], n[i][:, None, :]
+        w = A[None, :, :] - P
+        denom = d[..., 0] * E[None, :, 1] - d[..., 1] * E[None, :, 0]
+        safe = np.where(np.abs(denom) < 1e-14, np.nan, denom)
+        s_ = (w[..., 0] * E[None, :, 1] - w[..., 1] * E[None, :, 0]) / safe
+        u_ = (w[..., 0] * d[..., 1] - w[..., 1] * d[..., 0]) / safe
+        near = (idx[None, :] == i[:, None]) | (idx[None, :] == (i[:, None] - 1) % count)
+        hit = (s_ > 1e-9) & (u_ >= 0) & (u_ <= 1) & ~near
+        width[i] = np.where(hit, s_, np.inf).min(axis=1)
+    return width
+
+
+def _safe_inset(loop, n, m, b):
+    """Per-vertex scale of the bevel inset. Where a tip is narrower than the bevel, the two
+    sides of the inset loop cross the bisector and the ring folds over itself: the cap and the
+    bevel quads there come out inside out (dark specks at star points and crest tips). Keep
+    every vertex within 45% of the plate's local width along its normal, then halve the inset
+    wherever a segment of the fully inset loop still runs against the outline (the tip vertex)."""
+    k = np.minimum(1.0, 0.45 * _local_width(loop, n) / np.maximum(b * m, 1e-12))
+    seg = np.roll(loop, -1, axis=0) - loop
+    # taper the bevel into a clamped corner over a couple of bevel widths: an abrupt change of
+    # inset between neighbours twists the flat rows next to the caps
+    reach = int(np.ceil(2 * b / max(float(np.linalg.norm(seg, axis=1).mean()), 1e-9)))
+    if (k < 1).any() and reach > 0:
+        k = np.min([np.roll(k, r) for r in range(-reach, reach + 1)], axis=0)
+        for _ in range(reach):
+            k = 0.5 * k + 0.25 * (np.roll(k, 1) + np.roll(k, -1))
+    for _ in range(16):
+        q = loop + n * (b * m * k)[:, None]
+        back = np.einsum('ij,ij->i', np.roll(q, -1, axis=0) - q, seg) <= 0
+        if not back.any():
+            break
+        bad = back | np.roll(back, 1)
+        k[bad] *= 0.5
+    return k
+
+
 def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gold', grid=None, guides=None, inner=None):
     """A plate in sheet space: outline (and holes) extruded to thickness t with rounded edges.
     Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell).
@@ -309,7 +366,14 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=4, slot='gol
     rings = []  # per loop: index grid [P][n]
     inset_loops = []
     for loop in loops:
-        n_, m_ = normals_in(loop)
+        n_, _ = normals_in(loop)
+        # true miter (normals_in caps it at 2.2x, which left corners sharper than ~125 degrees
+        # under-inset and folded the bevel there); _safe_inset then keeps narrow tips from folding
+        d_prev = loop - np.roll(loop, 1, axis=0)
+        n_prev = np.stack([-d_prev[:, 1], d_prev[:, 0]], axis=1)
+        n_prev /= np.maximum(np.linalg.norm(n_prev, axis=1, keepdims=True), 1e-12)
+        m_ = 1.0 / np.maximum(0.12, np.sum(n_ * n_prev, axis=1))
+        m_ = m_ * _safe_inset(loop, n_, m_, b)
         base = len(V)
         for (ins, z) in prof_pts:
             q = loop + n_ * (ins * m_)[:, None]

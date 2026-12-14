@@ -94,6 +94,7 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 
   let loaded = '';
+  let defaultCamera = null;
   for (const shot of plan.shots) {
     const q = new URLSearchParams({ forma: shot.form ?? 'objeto', lod: shot.lod ?? 'full', intro: '0', debug: '1' });
     if (shot.finish) q.set('acabamento', shot.finish);
@@ -108,6 +109,8 @@ try {
       if (!ok) throw new Error(`stage or debug panel not ready for ${shot.name}`);
       await evaluate(`document.querySelector('dialog.notice[open]')?.close()`);
       await sleep(2500); // let the pedestal and the first shadow map land
+      // shots without a camera use the form's default framing, not whatever the previous shot left
+      defaultCamera = await evaluate('window.__armorDebug.camera()');
     }
     await evaluate(`(() => { let s = document.getElementById('audit-hide'); if (!s) { s = document.createElement('style'); s.id = 'audit-hide'; document.head.append(s); }
       s.textContent = ${JSON.stringify(shot.showUi ? '' : 'body *:not(canvas):not(#stage):not(#stage *){visibility:hidden !important} #stage *:not(canvas){visibility:hidden !important} canvas{visibility:visible !important}')};
@@ -123,9 +126,10 @@ try {
       for (const [k, v] of Object.entries({ ...(plan.base ?? {}), ...(shot.base ?? {}), ...settings })) {
         await evaluate(`window.__armorDebug.set(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
       }
-      if (shot.camera) await evaluate(`window.__armorDebug.setCamera(${JSON.stringify(shot.camera.position)}, ${JSON.stringify(shot.camera.target)})`);
+      const cam = shot.camera ?? defaultCamera;
+      await evaluate(`window.__armorDebug.setCamera(${JSON.stringify(cam.position)}, ${JSON.stringify(cam.target)})`);
       await sleep(shot.settle ?? 1400);
-      if (shot.camera) await evaluate(`window.__armorDebug.setCamera(${JSON.stringify(shot.camera.position)}, ${JSON.stringify(shot.camera.target)})`);
+      await evaluate(`window.__armorDebug.setCamera(${JSON.stringify(cam.position)}, ${JSON.stringify(cam.target)})`);
       await sleep(250);
       const params = { format: 'png' };
       if (shot.clip) params.clip = { x: shot.clip[0], y: shot.clip[1], width: shot.clip[2], height: shot.clip[3], scale: 1 };

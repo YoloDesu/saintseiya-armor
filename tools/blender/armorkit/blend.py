@@ -105,9 +105,26 @@ def _components(n, edges):
             return parent
 
 
+def _tri_volumes(co, label, tri):
+    """Signed volume of each triangle's tetrahedron around its component's centroid. Summed per
+    component it is the enclosed volume for a closed part (where the apex does not matter) and,
+    for an open shell, positive when the shell faces away from its own middle."""
+    ncomp = int(label.max()) + 1
+    count = np.bincount(label, minlength=ncomp)
+    centre = np.stack([np.bincount(label, weights=co[:, k], minlength=ncomp) for k in range(3)], 1)
+    centre /= np.maximum(count, 1)[:, None]
+    rel = co - centre[label]
+    return np.einsum('ij,ij->i', rel[tri[:, 0]], np.cross(rel[tri[:, 1]], rel[tri[:, 2]])) / 6
+
+
 def _orient_outward(me):
     """recalc_face_normals can turn a self-intersecting casting inside out. Every closed part
-    must enclose a positive volume: flip the components that do not."""
+    must enclose a positive volume: flip the components that do not.
+
+    The volume is taken around each component's own centroid. For a closed part that is the
+    same number as around the origin; for an open shell (a partial lathe, a relief strip) the
+    origin made the sign mean "faces away from the world origin", which turned the belly lames
+    and the archer's head on the box relief inside out."""
     nv, nf = len(me.vertices), len(me.polygons)
     if not nf:
         return
@@ -121,7 +138,7 @@ def _orient_outward(me):
     tri = np.empty(len(me.loop_triangles) * 3, np.int64)
     me.loop_triangles.foreach_get('vertices', tri)
     tri = tri.reshape(-1, 3)
-    vol = np.einsum('ij,ij->i', co[tri[:, 0]], np.cross(co[tri[:, 1]], co[tri[:, 2]])) / 6
+    vol = _tri_volumes(co, label, tri)
     comp_vol = np.zeros(nv)
     np.add.at(comp_vol, label[tri[:, 0]], vol)
     start = np.empty(nf, np.int64)
@@ -201,7 +218,7 @@ def audit(objs):
         tri = np.empty(len(me.loop_triangles) * 3, np.int64)
         me.loop_triangles.foreach_get('vertices', tri)
         tri = tri.reshape(-1, 3)
-        vol = np.einsum('ij,ij->i', co[tri[:, 0]], np.cross(co[tri[:, 1]], co[tri[:, 2]])) / 6
+        vol = _tri_volumes(co, label, tri)
         comp_vol = np.zeros(nv)
         np.add.at(comp_vol, label[tri[:, 0]], vol)
         inverted = int((comp_vol < -1e-9).sum())
@@ -250,7 +267,7 @@ def export_glb(path, draco=True):
         export_all_vertex_colors=False,
         export_draco_mesh_compression_enable=draco,
         export_draco_mesh_compression_level=10,
-        export_draco_position_quantization=14,
+        export_draco_position_quantization=16,
         export_draco_normal_quantization=10,
         export_draco_color_quantization=8,
         export_extras=False,

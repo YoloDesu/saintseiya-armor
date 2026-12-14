@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from armorkit.kit import Surface, inside, merge, min_dist, offset, orient, resample, ribbon, slab, spline, stud_geo
+from armorkit.kit import Surface, coarse, inside, merge, min_dist, offset, orient, resample, ribbon, slab, spline, stud_geo
 
 
 def interp(x, xs, ys):
@@ -86,7 +86,9 @@ def outline(ctrl, samples=10):
 def plate_rim(surf, contour, inset, width, height, z, slot='trim'):
     """Break a rim where the plate narrows too far to support its full width."""
     loop = orient(resample(contour, 0.0018), True)
-    path = offset(loop, inset)
+    # the inset path folds at tips narrower than the inset; a rim run along the fold turns
+    # inside out there (dark specks at star points and crest tips)
+    path = resample(_relax(_unfold(offset(loop, inset))), 0.0018, closed=True)
     keep = inside(path, loop) & (min_dist(path, loop) > max(width + 0.0025, 0.76 * inset))
     if keep.all():
         return surf.wrap(ribbon(path, width, height, z0=z, closed=True, slot=slot))
@@ -148,11 +150,39 @@ def chase_depth(points, marks):
     return cuts
 
 
+def _unfold(path):
+    """Offsetting an outline inward folds the path back on itself where the outline turns
+    tighter than the inset: 180-degree reversals a few microns long, and a groove cut along
+    them comes out with a saw-tooth wall. Drop every point where the closed path turns back
+    by more than 90 degrees until none is left."""
+    P = np.asarray(path, float)
+    for _ in range(400):
+        if len(P) < 8:
+            break
+        a = P - np.roll(P, 1, axis=0)
+        b = np.roll(P, -1, axis=0) - P
+        la = np.linalg.norm(a, axis=1)
+        lb = np.linalg.norm(b, axis=1)
+        turn_back = np.einsum('ij,ij->i', a, b) < 0
+        bad = turn_back | (la < 1e-7) | (lb < 1e-7)
+        if not bad.any():
+            break
+        P = P[~bad]
+    return P
+
+
+def _relax(P, passes=4):
+    """A few Laplacian passes on a closed path: rounds the corners the unfolding left."""
+    for _ in range(passes):
+        P = 0.5 * P + 0.25 * (np.roll(P, 1, axis=0) + np.roll(P, -1, axis=0))
+    return P
+
+
 def panel_line(contour, inset, width=0.0017, depth=0.0019):
     """Engraved line following a plate's outline, inset from the edge (the double outline of a
     figure's cast plates). Broken where the plate is too narrow to hold it."""
     loop = orient(resample(contour, 0.0015), True)
-    path = offset(loop, inset)
+    path = resample(_relax(_unfold(offset(loop, inset))), 0.0015, closed=True)
     keep = inside(path, loop) & (min_dist(path, loop) > 0.8 * inset)
     if keep.all():
         return [(path, width, depth, True)]
@@ -169,13 +199,15 @@ def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, li
     if panel:
         marks += panel_line(contour, panel)
     guides = []
+    # thirteen rows across each groove in the full model; seven in coarser builds (lite)
+    rows = (-1.5, -1.1, -0.9, -0.7, -0.45, -0.2, 0.0, 0.2, 0.45, 0.7, 0.9, 1.1, 1.5) if coarse(1.0) == 1.0 \
+        else (-1.5, -0.9, -0.45, 0.0, 0.45, 0.9, 1.5)
     for path, width, _, closed in map(_mark, marks):
-        samples = resample(path, width * 0.45, closed=closed)
+        samples = resample(path, coarse(width * 0.45), closed=closed)
         tangents = np.gradient(samples, axis=0)
         normal = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
         normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
-        guides.extend(samples + normal * width * k for k in (-1.5, -1.1, -0.9, -0.7, -0.45, -0.2, 0.0,
-                                                             0.2, 0.45, 0.7, 0.9, 1.1, 1.5))
+        guides.extend(samples + normal * width * k for k in rows)
     g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=np.vstack(guides) if guides else None, inner=inner)
     cap = g.V[:, 2] >= thickness - 1e-7
     xy = g.V[cap, :2]
