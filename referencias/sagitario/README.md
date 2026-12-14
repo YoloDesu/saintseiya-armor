@@ -8,7 +8,8 @@ O desenho original do anime.
 
 | Arquivo | O que mostra | Fonte | Decide |
 | --- | --- | --- | --- |
-| `geral_frente_estatua.png` | Estátua em tamanho real, de frente, um pouco virada | Foto de uma estátua exposta numa loja no Japão, enviada pelo usuário | Peito (medalhão hexagonal com volutas, sem estrela), abdome, cinto, saiote, elmo em espinho |
+| `geral_frente_estatua.png` | Estátua em tamanho real, de frente, um pouco virada | Foto de uma estátua exposta numa loja no Japão, enviada pelo usuário | Escudo de sete lados com duas volutas abertas e pendente curto, abdome, cinto, saiote, elmo em espinho, braçadeiras e dorso das luvas |
+| `geral_frente_exposicao.jpg` | Vista da estátua inteira, ligeiramente de baixo | [Foto de exposição, Manga Mugen](https://mangamugen.forumactif.com/t2965-l-armure-d-or-du-sagittaire-en-taille-reelle) | Confirma a silhueta dos punhos, as placas laterais do antebraço e o volume do peito. Para o traçado fino prevalece a foto da loja. |
 | `geral_frente_modelo3d.png` | Modelo 3D de frente, em pose de arqueiro | Capturas de um modelo 3D de terceiros, enviadas pelo usuário | Arco com volutas, caneleiras, joelheiras, braços |
 | `geral_lado_modelo3d.png` | O mesmo modelo de lado | Idem | Perfil das pernas e das asas |
 | `geral_topo_modelo3d.png` | O mesmo modelo visto de cima | Idem | Ombreiras e asas vistas de cima |
