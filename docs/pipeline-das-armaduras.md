@@ -126,7 +126,11 @@ Regras que valem para todas as armaduras:
 
 ### 4.6 Motivos e identidade
 
-Cada armadura precisa de um motivo gravado próprio. Em Sagitário são penas em leque saindo de uma voluta (peitoral, ombreiras, peitoral do cavalo) e chamas nas lâminas. Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de amador. Para as próximas: chifres e espirais em Áries, chamas e juba em Leão, garras e segmentos em Escorpião, e assim por diante, sempre a partir das referências do anime e da figura.
+**Fidelidade antes de invenção.** Todo motivo vem da referência (figura, estátua oficial, anime), nunca de um elemento "temático" inventado. A estrela que pusemos no peitoral e no cinto de Sagitário não existe no original e foi removida. Antes de modelar uma peça, ponha a foto de referência ao lado da prévia do Blender no mesmo ângulo e compare elemento por elemento.
+
+Em Sagitário, pela estátua oficial: no peito, o medalhão hexagonal (topo largo chanfrado, ponta para baixo, borda dupla) com duas volutas e uma folha apontando para baixo, o pequeno oval com voluta na gola e uma voluta larga em cada peitoral; abdome em placa única e lisa com vinco central; cinto com fivela hexagonal lisa e plaquinhas quadradas; saiote pendendo abaixo do cinto, com duas volutas em S espelhadas em volta de um medalhãozinho hexagonal com botão; capacete em tiara, com crista alta e estreita decorada por uma lira de volutas, faixa da testa com volutas e ponta sobre o nariz, e asas altas nas têmporas. Penas em leque continuam nas ombreiras e no peitoral do cavalo.
+
+Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de amador. Para as próximas: chifres e espirais em Áries, chamas e juba em Leão, garras e segmentos em Escorpião, e assim por diante, sempre a partir das referências.
 
 ### 4.7 Reaproveitamento de peças na forma Objeto
 
