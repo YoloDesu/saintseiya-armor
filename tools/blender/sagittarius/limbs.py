@@ -9,6 +9,7 @@ from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipse, ellipsoid, lathe
 from .common import bump, chased_plate, cylinder, interp, interp_c1, outline, plate_rim, plate_rivets, sym
 from .wings import feather
 from . import variant
+from .chasing import leaf
 
 ANKLE = (0, -0.42, 0)
 
@@ -62,6 +63,46 @@ def _casting(surf, points, z, width, slot='trim', side=1):
     return _line(surf, path, z, w=width, h=width * 0.96, slot=slot, taper=0.08)
 
 
+def _statue_bracer(surf, d, t):
+    """Rolled forearm bands, elbow hinge and the long raised guard on the outside."""
+    contour = [(d(-41), -.256, 1), (d(221), -.256, 1), (d(221), -.024, 1),
+               (d(155), -.010), (d(125), .007), (d(105), .061), (d(92), .105, 1),
+               (d(76), .050), (d(52), .006), (d(19), -.026), (d(-41), -.043, 1)]
+    parts = _shell(surf, contour, t, .003, None)
+    # The rails terminate at the side of the raised guard, with a fine fillet beside each.
+    for y, lo, hi in [(-.133, 46, 140), (-.203, 54, 131), (-.239, 72, 113)]:
+        for a, b in ((-29, lo), (hi, 209)):
+            parts.append(_line(surf, [(d(a), y), (d(b), y)], t, .0033, .003, taper=.075))
+            parts.append(_line(surf, [(d(a), y-.0055), (d(b), y-.0055)], t, .0011, .0013,
+                               slot='pale', taper=.08))
+    # Finial on the elbow, flowing into the shield and down to the wrist.
+    fin = [(d(91), .088, 1), (d(104), .024), (d(124), -.043), (d(126), -.121),
+           (d(114), -.201), (d(91), -.240, 1), (d(68), -.212), (d(56), -.144),
+           (d(56), -.084), (d(66), -.030), (d(81), .024)]
+    parts += [chased_plate(surf, outline(fin), .013, [], bevel=.004, lift=.003, step=.002),
+              _deco(surf, fin, .016, inset=.0065, w=.0021)]
+    parts.append(leaf(surf, .016, [
+        (82, 47, .48, .6), (82, 10, 4, 5), (89, -6, 5, 6), (89, -35, 4, 6),
+        (89, -62, 4, 6), (70, -78, 9, 9), (70, -97, 8, 8),
+        (70, -128, 6, 7), (91, -138, 5, 5), (91, -168, 6, 7),
+        (91, -194, 8, 9), (71, -192, 7, 7), (76, -171, .45, .7)]))
+    parts.append(leaf(surf, .016, [
+        (86, -116, .4, .55), (101, -109, 7, 7), (99, -93, 8, 8), (90, -86, 4.8, 5),
+        (86, -82.89, 3, 4), (88, -77, 2, 2), (91, -71, .4, .5)]))
+    # Turn the wrist bead and the two elbow rosettes from closed profiles.
+    cuff = [(43, -267), (46, -268), (50, -267), (54, -264), (55, -262),
+            (55, -259), (54, -256), (52, -254), (48, -252), (43, -253)]
+    parts.append(lathe(np.array(cuff) * .001, seg=kit.dense(108, 44), closed_profile=True, rz=.92))
+    for angle in (24, 162):
+        for profile, slot in [
+                ([(0, 3), (24, 3), (26, 5), (27, 8), (26, 11), (24, 12), (0, 12)], 'trim'),
+                ([(0, 10), (20, 10), (21, 12), (20, 15), (17, 18), (13, 20),
+                  (8, 21.4), (4, 21.85), (0, 22)], 'gold')]:
+            rosette = lathe(np.array(profile)*.001, seg=kit.dense(72, 28), slot=slot)
+            parts.append(surf.wrap(rosette.xform(M((d(angle), -.069, 0), (90, 0, 0)))))
+    return parts
+
+
 def bracer():
     """Forearm guard: origin at the elbow, wrist at y=-0.26, outer side +x, high flared fin."""
     R = 0.052
@@ -70,6 +111,8 @@ def bracer():
     surf = cylinder(lambda y: radius(y, [-0.27, -0.2, -0.1, 0.0, 0.11 if fine else 0.1], [0.045, 0.048, 0.056, 0.058, 0.062]), rz=0.92, R=R)
     d = lambda deg: math.radians(deg) * R
     T = 0.0065
+    if fine and variant.classic():
+        return _statue_bracer(surf, d, T)
     ctrl = [
         (d(-28), -0.258, 1), (d(212), -0.258, 1), (d(212), -0.005), (d(180), 0.0), (d(140), 0.025),
         (d(108), 0.075), (d(92), 0.105, 1), (d(70), 0.06), (d(40), 0.022), (d(0), 0.0), (d(-28), -0.004),
