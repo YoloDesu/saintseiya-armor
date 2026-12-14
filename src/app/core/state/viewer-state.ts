@@ -32,7 +32,6 @@ export class ViewerState {
   readonly selectedPiece = signal<string | null>(null);
   /** Increments on every "raise the cosmo" request. */
   readonly cosmoPulse = signal(0);
-  readonly step = signal(1);
 
   // reported back by the viewer
   readonly ready = signal(false);
@@ -43,5 +42,7 @@ export class ViewerState {
   readonly dims = signal<BlueprintDims | null>(null);
   readonly formHeight = signal<number | null>(null);
   readonly stageScale = signal(1);
+  /** Stage size in design units: the design size stretched to the window's proportions. */
+  readonly stageSize = signal({ w: 1728, h: 995 });
   readonly layout = signal<'landscape' | 'portrait'>('landscape');
 }

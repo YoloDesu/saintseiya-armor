@@ -12,7 +12,11 @@ import { ClothSelector } from './features/selector/cloth-selector';
 import { ArmorStage } from './features/stage/armor-stage';
 import { UiActions } from './shared/ui-actions';
 
-/** Design size of the stage; it is scaled as a whole to fit the window, like a poster. */
+/**
+ * Design size of the stage. It is scaled to fit the window, then stretched in design units to
+ * fill it: the left column stays on the left edge, the right column on the right edge, the centre
+ * on the centre and the bottom strip on the bottom (CSS variables --dx, --rx and --by).
+ */
 const LANDSCAPE = { w: 1728, h: 995 };
 const PORTRAIT = { w: 760, h: 1500 };
 
@@ -23,19 +27,6 @@ const PORTRAIT = { w: 760, h: 1500 };
   template: `
     <div id="stage" [attr.data-layout]="state.layout()" [attr.data-ready]="state.ready() ? '' : null" [attr.data-blueprint]="state.blueprint() ? '' : null">
       <svg class="deco" [attr.viewBox]="viewBox()" aria-hidden="true">
-        @if (state.layout() === 'landscape') {
-          <polygon class="tray" points="460,0 1270,0 1212,66 528,66" />
-          <polyline points="232,95 300,44 440,44" />
-          <line class="strong" x1="388" y1="44" x2="412" y2="44" />
-          <polyline points="327,140 404,225 404,500" />
-          <polyline points="623,240 695,172 810,172" />
-          <line class="strong" x1="786" y1="172" x2="810" y2="172" />
-          <polyline class="faint" points="1300,359 1360,299 1360,210 1338,189" />
-          <polyline points="1263,950 1300,915 1398,915" />
-          <line x1="500" y1="66" x2="1212" y2="66" />
-          <line class="faint" x1="172" y1="951" x2="322" y2="951" />
-          <line class="faint" x1="1462" y1="951" x2="1540" y2="951" />
-        }
         @if (sky(); as s) {
           <g class="sky" [attr.transform]="skyTransform">
             @for (l of s.lines; track $index) {
@@ -69,11 +60,20 @@ export class App {
   private readonly doc = inject(DOCUMENT);
   protected readonly sky = computed(() => this.ctx.meta().constellation ?? null);
   protected readonly viewBox = computed(() => {
-    const s = this.state.layout() === 'portrait' ? PORTRAIT : LANDSCAPE;
+    const s = this.state.stageSize();
     return `0 0 ${s.w} ${s.h}`;
   });
+  /** Offsets of the stretched stage over the design size: centre (half the extra width), right edge, bottom. */
+  private readonly extra = computed(() => {
+    const s = this.state.stageSize();
+    const d = this.state.layout() === 'portrait' ? PORTRAIT : LANDSCAPE;
+    return { x: s.w - d.w, y: s.h - d.h };
+  });
   protected get skyTransform() {
-    return this.state.layout() === 'landscape' ? 'translate(1090 380) scale(2.7)' : 'translate(430 300) scale(2.6)';
+    const e = this.extra();
+    return this.state.layout() === 'landscape'
+      ? `translate(${1090 + e.x / 2} ${380 + e.y / 3}) scale(2.7)`
+      : `translate(${430 + e.x / 2} ${300 + e.y / 3}) scale(2.6)`;
   }
 
   constructor() {
@@ -122,11 +122,18 @@ export class App {
     const layout = w < 900 && h > w * 1.05 ? 'portrait' : 'landscape';
     const size = layout === 'portrait' ? PORTRAIT : LANDSCAPE;
     const scale = Math.min(w / size.w, h / size.h);
+    // fill the window: the stage grows in design units along the axis with room to spare
+    const sw = w / scale;
+    const sh = h / scale;
     const root = this.doc.documentElement.style;
     root.setProperty('--stage-scale', String(scale));
-    root.setProperty('--stage-w', `${size.w}px`);
-    root.setProperty('--stage-h', `${size.h}px`);
+    root.setProperty('--stage-w', `${sw}px`);
+    root.setProperty('--stage-h', `${sh}px`);
+    root.setProperty('--dx', `${(sw - size.w) / 2}px`);
+    root.setProperty('--rx', `${sw - size.w}px`);
+    root.setProperty('--by', `${sh - size.h}px`);
     this.state.layout.set(layout);
+    this.state.stageSize.set({ w: sw, h: sh });
     this.state.stageScale.set(scale);
   }
 }

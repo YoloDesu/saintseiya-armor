@@ -1,4 +1,6 @@
-/* ---------- stage: fixed design canvas scaled to the window ---------- */
+/* ---------- stage: design canvas scaled to the window and stretched to fill it ----------
+   Positions are written in design pixels (1728 x 995). Elements anchored to the centre add
+   var(--dx), to the right edge var(--rx), to the bottom var(--by) (see App.fit). */
 #stage {
   position: absolute; left: 50%; top: 50%;
   width: var(--stage-w, 1728px); height: var(--stage-h, 995px);
@@ -17,10 +19,8 @@
 #gl:active { cursor: grabbing; }
 #stage[data-ready] #gl { opacity: 1; }
 
-.deco { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; fill: none; stroke: var(--line); stroke-width: 1; pointer-events: none; }
-.deco .tray { fill: rgba(105, 140, 190, 0.05); stroke: none; }
-.deco .strong { stroke: var(--gold-deep); }
-.deco .faint { stroke: #1d2a3d; }
+/* the only deco left is the cloth's constellation, drawn faintly behind the stage */
+.deco { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; fill: none; pointer-events: none; }
 .deco .sky line { stroke: rgba(232, 184, 74, 0.13); stroke-width: 0.35; }
 .deco .sky circle { fill: rgba(255, 216, 115, 0.4); stroke: none; }
 #stage[data-blueprint] .deco .sky { opacity: 0; }
@@ -53,12 +53,12 @@ nav > .houses-trigger {
 nav > .houses-trigger svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 nav > .houses-trigger:hover { color: var(--ink); border-color: var(--gold); }
 
-.help { position: absolute; left: 1329px; top: 28px; z-index: 3; width: 26px; height: 26px; }
+.help { position: absolute; left: calc(1329px + var(--rx)); top: 28px; z-index: 3; width: 26px; height: 26px; }
 .help svg { width: 26px; height: 26px; fill: none; stroke: var(--ink-2); stroke-width: 1.7; }
 .help:hover svg { stroke: var(--gold-bright); }
-.site-header > .sep { position: absolute; left: 1387px; top: 26px; width: 1px; height: 30px; background: var(--line-2); z-index: 3; }
+.site-header > .sep { position: absolute; left: calc(1387px + var(--rx)); top: 26px; width: 1px; height: 30px; background: var(--line-2); z-index: 3; }
 
-.cta-wrap { position: absolute; left: 1500px; top: 17px; width: 204px; height: 50px; z-index: 4; filter: drop-shadow(0 6px 14px rgba(232, 184, 74, 0.25)); }
+.cta-wrap { position: absolute; left: calc(1500px + var(--rx)); top: 17px; width: 204px; height: 50px; z-index: 4; filter: drop-shadow(0 6px 14px rgba(232, 184, 74, 0.25)); }
 .cta {
   width: 100%; height: 100%; display: flex; align-items: center; padding-left: 22px;
   background: linear-gradient(180deg, #f3c862, #dca43a); color: #1a1205;
@@ -69,18 +69,18 @@ nav > .houses-trigger:hover { color: var(--ink); border-color: var(--gold); }
 .cta-star { width: 18px; height: 18px; margin-right: 14px; fill: #1a1205; }
 .cta .caret { width: 11px; height: 8px; margin-left: 16px; fill: none; stroke: #1a1205; stroke-width: 1.6; }
 .share-menu {
-  position: absolute; left: 1500px; top: 74px; width: 204px; z-index: 6; padding: 6px;
+  position: absolute; left: calc(1500px + var(--rx)); top: 74px; width: 204px; z-index: 6; padding: 6px;
   background: rgba(10, 17, 30, 0.97); border: 1px solid var(--line-2); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
 }
 .share-menu button { display: block; width: 100%; padding: 10px 12px; text-align: left; font-size: 12px; letter-spacing: 0.04em; color: var(--ink-2); }
 .share-menu button:hover { background: rgba(232, 184, 74, 0.1); color: var(--gold-bright); }
 
-.lang { position: absolute; left: 1322px; top: 82px; z-index: 3; display: flex; gap: 6px; }
+.lang { position: absolute; left: calc(1416px + var(--rx)); top: 30px; z-index: 3; display: flex; gap: 6px; }
 .lang button { padding: 4px 5px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.18em; color: var(--grey); position: relative; }
 .lang button.on { color: var(--ink); }
 .lang button.on::after { content: ''; position: absolute; left: 4px; right: 6px; bottom: -6px; height: 2px; background: var(--gold); }
 .lang button:hover { color: var(--gold-bright); }
 
-.credit { text-shadow: 0 1px 8px rgba(5, 8, 15, 0.95); position: absolute; left: 1410px; top: 928px; width: 290px; z-index: 3; display: flex; flex-direction: column; gap: 6px; }
+.credit { text-shadow: 0 1px 8px rgba(5, 8, 15, 0.95); position: absolute; left: calc(1410px + var(--rx)); top: calc(928px + var(--by)); width: 290px; z-index: 3; display: flex; flex-direction: column; gap: 6px; }
 .credit b { font-size: 10px; font-weight: 600; letter-spacing: 0.3em; color: var(--ink-2); }
 .credit span { font-size: 10.5px; letter-spacing: 0.02em; color: var(--grey); }

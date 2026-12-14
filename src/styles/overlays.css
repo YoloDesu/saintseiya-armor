@@ -35,6 +35,13 @@
 .dossier-tabs button:hover { color: var(--gold-bright); }
 .dossier-panel { padding-top: 18px; outline: none; }
 .dossier-panel h3 { font-size: 18px; font-weight: 700; letter-spacing: 0.02em; }
+.popover .dossier-facts { margin-top: 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.popover .dossier-facts > div { padding: 12px 14px; background: rgba(20, 32, 54, 0.6); border: 1px solid var(--line); }
+.popover .dossier-facts dt { font-size: 9.5px; font-weight: 600; letter-spacing: 0.24em; color: var(--gold); }
+.popover .dossier-facts dd { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.popover .dossier-facts dd small { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 400; color: var(--grey); }
+@media (max-width: 560px) { .popover .dossier-facts { grid-template-columns: 1fr; } }
+.popover .dossier-story { font-size: 15px; color: var(--ink); }
 .facts-list { list-style: none; margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .facts-list li { padding: 10px 12px; border-left: 2px solid var(--gold); background: rgba(20, 32, 54, 0.6); font-size: 13px; color: var(--ink-2); }
 .piece-list { list-style: none; margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

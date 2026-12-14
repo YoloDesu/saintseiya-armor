@@ -31,6 +31,17 @@ const TAB_LABEL: Record<DossierTab, UiKey> = {
       </div>
       <section class="dossier-panel" role="tabpanel" tabindex="0">
         <h3>{{ i18n.x(section().title) }}</h3>
+        @if (ui.dossierTab() === 'overview') {
+          <dl class="dossier-facts">
+            @for (f of ctx.info().facts; track $index) {
+              <div>
+                <dt>{{ i18n.x(f.label) }}</dt>
+                <dd>{{ i18n.x(f.value) }}@if (f.note) {<small>{{ i18n.x(f.note) }}</small>}</dd>
+              </div>
+            }
+          </dl>
+          <p class="dossier-story">{{ i18n.x(ctx.info().story) }}</p>
+        }
         @for (p of section().body; track $index) {
           <p>{{ i18n.x(p) }}</p>
         }

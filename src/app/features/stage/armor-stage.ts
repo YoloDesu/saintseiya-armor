@@ -26,12 +26,12 @@ const GLYPH: Record<FormId, string> = { box: '▣', object: '♐︎', worn: '♙
       </div>
     }
 
-    <button class="cosmo-btn" type="button" [disabled]="!state.ready()" (click)="raiseCosmo()">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v3M8 12v3M1 8h3M12 8h3M3.2 3.2l2.1 2.1M10.7 10.7l2.1 2.1M3.2 12.8l2.1-2.1M10.7 5.3l2.1-2.1" /><circle cx="8" cy="8" r="1.6" /></svg>
-      <span>{{ i18n.t('raiseCosmo') }}</span>
-    </button>
-
-    <div class="view-tools" role="group" [attr.aria-label]="i18n.t('cameraControls')">
+    <div class="view-tools" role="group" [attr.aria-label]="i18n.t('viewerTools')">
+      <button class="cosmo-btn" type="button" [disabled]="!state.ready()" [attr.aria-label]="i18n.t('raiseCosmo')"
+        [attr.data-tip]="i18n.t('raiseCosmo')" (click)="raiseCosmo()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v3M8 12v3M1 8h3M12 8h3M3.2 3.2l2.1 2.1M10.7 10.7l2.1 2.1M3.2 12.8l2.1-2.1M10.7 5.3l2.1-2.1" /><circle cx="8" cy="8" r="1.6" /></svg>
+      </button>
+      <i class="tools-sep" aria-hidden="true"></i>
       <button type="button" [attr.aria-label]="i18n.t('zoomOut')" [attr.data-tip]="i18n.t('zoomOut')" (click)="tool('zoomOut')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="M7 10h6M15 15l6 6" /></svg>
       </button>
@@ -100,7 +100,7 @@ const GLYPH: Record<FormId, string> = { box: '▣', object: '♐︎', worn: '♙
       <span>{{ context() }}</span>
     </div>
 
-    <div class="forms" role="radiogroup" [attr.aria-label]="i18n.t('formsLabel')" [class.flash]="flash()">
+    <div class="forms" role="radiogroup" [attr.aria-label]="i18n.t('formsLabel')">
       @for (f of ctx.info().forms; track f.id) {
         <button type="button" role="radio" class="form-card" [attr.aria-checked]="state.form() === f.id" (click)="setForm(f.id)">
           @if (thumbs()[f.id]; as src) {
@@ -113,12 +113,6 @@ const GLYPH: Record<FormId, string> = { box: '▣', object: '♐︎', worn: '♙
         </button>
       }
     </div>
-
-    <ol class="steps">
-      @for (s of steps; track s.n) {
-        <li [class.on]="state.step() === s.n"><button type="button" (click)="goStep(s.n)"><b>0{{ s.n }}</b><span>{{ i18n.t(s.key) }}</span></button></li>
-      }
-    </ol>
 
     <div class="hint" aria-hidden="true">
       <svg viewBox="0 0 14.5 12"><path d="M1 3.2H9.6C13.4 3.2 14.1 6 13.9 7.5 13.6 10.4 9.2 11.2 6.6 11 4.1 10.8 1.6 10.4.6 9.4M4.3 0V3.2" /><circle cx="7.3" cy="8" r="1.1" /></svg>
@@ -141,15 +135,8 @@ export class ArmorStage {
   private readonly points = new Map<string, ScreenPoint>();
 
   protected readonly glyph = GLYPH;
-  protected readonly flash = signal(false);
   protected readonly cardPos = signal({ x: 0, y: 0 });
   protected readonly thumbs = this.state.formThumbs;
-  protected readonly steps = [
-    { n: 1, key: 'stepForm' as const },
-    { n: 2, key: 'stepAttributes' as const },
-    { n: 3, key: 'stepAnatomy' as const },
-    { n: 4, key: 'stepLegend' as const },
-  ];
   protected readonly pinList = computed(() => [...this.ctx.pieces(), BOX_INFO]);
   protected readonly hintLines = computed(() => this.i18n.t('dragHint').split('|'));
   protected readonly status = computed(() => this.i18n.x(this.state.exploded() ? this.ctx.info().exploded.status : this.ctx.form().status));
@@ -238,9 +225,11 @@ export class ArmorStage {
     if (sel) {
       const p = this.points.get(sel);
       if (p) {
-        const right = p.x + 28 + 270 < 1070;
-        const x = Math.min(Math.max(right ? p.x + 28 : p.x - 298, 430), 1100);
-        const y = Math.min(Math.max(p.y - 60, 120), 560);
+        // keep the card between the left column and the cloth list, whatever the stage width
+        const { w, h } = this.state.stageSize();
+        const right = p.x + 28 + 270 < w - 658;
+        const x = Math.min(Math.max(right ? p.x + 28 : p.x - 298, 380), w - 628);
+        const y = Math.min(Math.max(p.y - 60, 120), h - 435);
         const cur = this.cardPos();
         if (Math.abs(cur.x - x) > 0.5 || Math.abs(cur.y - y) > 0.5) this.cardPos.set({ x, y });
       }
@@ -262,7 +251,6 @@ export class ArmorStage {
     this.audio.tick();
     this.state.selectedPiece.set(null);
     this.state.form.set(id);
-    this.state.step.set(1);
   }
 
   protected toggleExplode() {
@@ -283,19 +271,6 @@ export class ArmorStage {
         break;
       case 'pins': this.state.pins.update((v) => !v); break;
     }
-  }
-
-  protected goStep(n: number) {
-    this.audio.tick();
-    this.state.step.set(n);
-    if (n === 1) {
-      this.flash.set(true);
-      setTimeout(() => this.flash.set(false), 900);
-    } else if (n === 2) this.ui.openDossier('overview');
-    else if (n === 3) {
-      this.state.pins.set(true);
-      this.state.exploded.set(true);
-    } else this.ui.openDossier('legend');
   }
 
   protected fmt(n: number) {

@@ -1,4 +1,4 @@
-/* ---------- left column: hero, finish, houses ---------- */
+/* ---------- left column: title, dossier, stats, finish (details live in the dossier) ---------- */
 .hero > * { position: absolute; z-index: 3; }
 .crumb { left: 50px; top: 122px; font-size: 11px; font-weight: 500; letter-spacing: 0.34em; color: var(--grey); white-space: nowrap; }
 .crumb i { color: var(--gold-deep); }
@@ -11,15 +11,8 @@
 }
 .hero h1 .slash { display: block; width: 12px; height: 26px; margin-bottom: 9px; background: var(--gold); transform: skewX(-24deg); box-shadow: 0 0 14px rgba(232, 184, 74, 0.6); }
 
-.facts { left: 50px; top: 232px; width: 370px; display: grid; gap: 8px; }
-.facts > div { display: grid; grid-template-columns: 146px 1fr; align-items: baseline; }
-.facts dt { font-size: 9.5px; font-weight: 500; letter-spacing: 0.24em; color: var(--grey); }
-.facts dd { font-size: 13px; font-weight: 500; letter-spacing: 0.01em; color: var(--ink); }
-.facts dd small { display: block; margin-top: 1px; font-size: 10px; color: var(--grey); letter-spacing: 0.02em; }
-
-.hero .rule { left: 50px; width: 18px; height: 1px; background: var(--line-2); }
 .dossier-btn {
-  left: 50px; top: 372px; height: 30px; padding: 0 12px; display: flex; align-items: center; gap: 10px;
+  left: 50px; top: 248px; height: 30px; padding: 0 12px; display: flex; align-items: center; gap: 10px;
   border: 1px solid var(--line-2); background: rgba(12, 20, 34, 0.6);
   font-size: 10.5px; font-weight: 500; letter-spacing: 0.26em; color: var(--ink);
 }
@@ -27,24 +20,23 @@
 .dossier-btn .arrow { width: 12px; height: 10px; stroke: var(--ink-2); }
 .dossier-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
 
-.stats { left: 50px; top: 428px; display: flex; gap: 34px; }
+.stats { left: 50px; top: 304px; display: flex; gap: 34px; }
 .stats dt { font-size: 9px; font-weight: 500; letter-spacing: 0.22em; color: var(--grey); }
 .stats dd { margin-top: 5px; font: 600 27px/1 var(--val); color: var(--ink); letter-spacing: 0.01em; }
 .stats dd small { margin-left: 3px; font-size: 13px; color: var(--grey); font-weight: 500; }
 
 .tech-link {
-  left: 50px; top: 488px; padding: 2px 0 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; color: var(--ink);
+  left: 50px; top: 364px; padding: 2px 0 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2em; color: var(--ink);
   border-bottom: 1px solid var(--gold);
 }
 .tech-link:hover, .tech-link[aria-pressed='true'] { color: var(--cosmo); border-color: var(--cosmo); }
-.story { left: 50px; top: 516px; width: 340px; font-size: 13px; line-height: 1.6; color: var(--ink-2); user-select: text; }
 
 .card {
   background: linear-gradient(180deg, rgba(20, 32, 54, 0.88), rgba(12, 20, 35, 0.88));
   border: 1px solid var(--line);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
-.finish { left: 38px; top: 618px; width: 268px; height: 120px; }
+.finish { left: 38px; top: calc(800px + var(--by)); width: 268px; height: 120px; }
 .finish h2 { position: absolute; left: 24px; top: 18px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.3em; color: var(--ink-2); }
 .finish .swatches { position: absolute; left: 22px; top: 44px; display: flex; gap: 8px; }
 .sw { width: 44px; height: 40px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 2px; }
@@ -58,23 +50,4 @@
 .finish .next:hover svg { stroke: var(--gold-bright); }
 .finish-name { position: absolute; left: 24px; top: 94px; font-size: 12px; color: var(--grey); letter-spacing: 0.02em; }
 
-.houses-card {
-  left: 36px; top: 752px; width: 272px; height: 166px; overflow: hidden;
-  background: radial-gradient(ellipse 80% 70% at 80% 110%, rgba(232, 184, 74, 0.22), transparent 70%), linear-gradient(180deg, #0f1a2e, #070c16);
-  border: 1px solid rgba(232, 184, 74, 0.28);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
-}
-.hc-kicker { position: absolute; left: 22px; top: 20px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.26em; color: var(--gold); }
-.hc-text { position: absolute; left: 22px; top: 44px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; line-height: 1.15; color: var(--ink); }
-.hc-art { position: absolute; right: -6px; bottom: 0; width: 200px; height: 100px; opacity: 0.45; }
-.hc-art rect { fill: rgba(232, 184, 74, 0.08); stroke: rgba(232, 184, 74, 0.35); stroke-width: 0.6; }
-.hc-art path { fill: rgba(232, 184, 74, 0.5); }
-.hc-btn {
-  position: absolute; left: 22px; bottom: 18px; height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 22px;
-  background: linear-gradient(180deg, #f3c862, #dca43a); color: #1a1205; font-size: 10.5px; font-weight: 600; letter-spacing: 0.14em;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
-}
-.hc-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.hc-btn:hover { background: linear-gradient(180deg, #ffdd85, #ebb54a); }
-
-.foot-left { left: 41px; top: 936px; display: flex; flex-direction: column; gap: 4px; font-size: 10px; font-weight: 500; letter-spacing: 0.34em; color: var(--grey); }
+.foot-left { left: 41px; top: calc(936px + var(--by)); display: flex; flex-direction: column; gap: 4px; font-size: 10px; font-weight: 500; letter-spacing: 0.34em; color: var(--grey); }

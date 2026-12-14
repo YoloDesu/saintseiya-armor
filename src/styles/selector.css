@@ -1,5 +1,5 @@
 /* ---------- right column: the twelve cloths ---------- */
-.selector { position: absolute; left: 1410px; top: 124px; width: 286px; z-index: 3; }
+.selector { position: absolute; left: calc(1410px + var(--rx)); top: 124px; width: 286px; z-index: 3; }
 .selector h2 { padding-bottom: 14px; border-bottom: 1px solid var(--line-2); font-size: 11px; font-weight: 600; letter-spacing: 0.24em; color: var(--ink-2); }
 .selector ul { list-style: none; margin-top: 8px; display: grid; gap: 6px; }
 .ctab {

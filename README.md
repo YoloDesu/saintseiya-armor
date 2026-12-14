@@ -89,7 +89,7 @@ src/app/
     pose.ts                    poses, espelhamento e voo em arco entre poses
     pandora-box.ts             a Caixa de Pandora
     environment.ts             céu, estrelas, pedestal e luzes
-src/styles/      tokens do tema e layout do palco (1728×995 em paisagem, 760×1500 em retrato)
+src/styles/      tokens do tema e layout do palco (desenhado em 1728×995 na paisagem e 760×1500 no retrato, escalado e esticado para preencher a janela: colunas presas às bordas, centro ao centro e a faixa inferior ao rodapé)
 ```
 
 ## Como adicionar uma nova armadura

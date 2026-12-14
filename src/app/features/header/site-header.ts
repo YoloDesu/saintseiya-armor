@@ -16,13 +16,13 @@ import { UiActions } from '../../shared/ui-actions';
     </div>
 
     <nav [attr.aria-label]="i18n.t('navCloths')">
-      <a class="on" href="#selector" style="left:600px">{{ i18n.t('navCloths') }}</a>
-      <button type="button" class="soon" style="left:736px" [attr.data-tip]="i18n.t('soon')" aria-disabled="true">{{ i18n.t('navSaints') }}</button>
-      <button type="button" class="houses-trigger" style="left:858px" popovertarget="houses" (click)="audio.tick()">
+      <a class="on" href="#selector" style="left:calc(600px + var(--dx))">{{ i18n.t('navCloths') }}</a>
+      <button type="button" class="soon" style="left:calc(736px + var(--dx))" [attr.data-tip]="i18n.t('soon')" aria-disabled="true">{{ i18n.t('navSaints') }}</button>
+      <button type="button" class="houses-trigger" style="left:calc(858px + var(--dx))" popovertarget="houses" (click)="audio.tick()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M2 9l10-6 10 6z" /></svg>
         <span>{{ i18n.t('navHouses') }}</span>
       </button>
-      <button type="button" style="left:1052px" popovertarget="about" (click)="audio.tick()">{{ i18n.t('navAbout') }}</button>
+      <button type="button" style="left:calc(1052px + var(--dx))" popovertarget="about" (click)="audio.tick()">{{ i18n.t('navAbout') }}</button>
     </nav>
 
     <button class="help" type="button" popovertarget="camera-help" [attr.aria-label]="i18n.t('help')" [attr.data-tip]="i18n.t('help')" (click)="audio.tick()">
