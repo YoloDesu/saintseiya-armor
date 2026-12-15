@@ -64,42 +64,110 @@ def _casting(surf, points, z, width, slot='trim', side=1):
 
 
 def _statue_bracer(surf, d, t):
-    """Rolled forearm bands, elbow hinge and the long raised guard on the outside."""
-    contour = [(d(-41), -.256, 1), (d(221), -.256, 1), (d(221), -.024, 1),
-               (d(155), -.010), (d(125), .007), (d(105), .061), (d(92), .105, 1),
-               (d(76), .050), (d(52), .006), (d(19), -.026), (d(-41), -.043, 1)]
-    parts = _shell(surf, contour, t, .003, None)
-    # The rails terminate at the side of the raised guard, with a fine fillet beside each.
-    for y, lo, hi in [(-.133, 46, 140), (-.203, 54, 131), (-.239, 72, 113)]:
-        for a, b in ((-29, lo), (hi, 209)):
-            parts.append(_line(surf, [(d(a), y), (d(b), y)], t, .0033, .003, taper=.075))
-            parts.append(_line(surf, [(d(a), y-.0055), (d(b), y-.0055)], t, .0011, .0013,
-                               slot='pale', taper=.08))
-    # Finial on the elbow, flowing into the shield and down to the wrist.
-    fin = [(d(91), .088, 1), (d(104), .024), (d(124), -.043), (d(126), -.121),
-           (d(114), -.201), (d(91), -.240, 1), (d(68), -.212), (d(56), -.144),
-           (d(56), -.084), (d(66), -.030), (d(81), .024)]
-    parts += [chased_plate(surf, outline(fin), .013, [], bevel=.004, lift=.003, step=.002),
-              _deco(surf, fin, .016, inset=.0065, w=.0021)]
-    parts.append(leaf(surf, .016, [
-        (82, 47, .48, .6), (82, 10, 4, 5), (89, -6, 5, 6), (89, -35, 4, 6),
-        (89, -62, 4, 6), (70, -78, 9, 9), (70, -97, 8, 8),
-        (70, -128, 6, 7), (91, -138, 5, 5), (91, -168, 6, 7),
-        (91, -194, 8, 9), (71, -192, 7, 7), (76, -171, .45, .7)]))
-    parts.append(leaf(surf, .016, [
-        (86, -116, .4, .55), (101, -109, 7, 7), (99, -93, 8, 8), (90, -86, 4.8, 5),
-        (86, -82.89, 3, 4), (88, -77, 2, 2), (91, -71, .4, .5)]))
-    # Turn the wrist bead and the two elbow rosettes from closed profiles.
-    cuff = [(43, -267), (46, -268), (50, -267), (54, -264), (55, -262),
-            (55, -259), (54, -256), (52, -254), (48, -252), (43, -253)]
-    parts.append(lathe(np.array(cuff) * .001, seg=kit.dense(108, 44), closed_profile=True, rz=.92))
-    for angle in (24, 162):
-        for profile, slot in [
-                ([(0, 3), (24, 3), (26, 5), (27, 8), (26, 11), (24, 12), (0, 12)], 'trim'),
-                ([(0, 10), (20, 10), (21, 12), (20, 15), (17, 18), (13, 20),
-                  (8, 21.4), (4, 21.85), (0, 22)], 'gold')]:
-            rosette = lathe(np.array(profile)*.001, seg=kit.dense(72, 28), slot=slot)
-            parts.append(surf.wrap(rosette.xform(M((d(angle), -.069, 0), (90, 0, 0)))))
+    """Shop-statue forearm vambrace: sleek swept elbow cutout, prominent lateral & medial
+    spherical elbow hinge bosses, compact arched olecranon wing, architectural tapered outer
+    side guard with lower wrist stud, three bold stepped horizontal forearm bands, and subtle
+    vertical flutes in the lower bays."""
+    # Open on the inner-rear (~96 deg from -166 to -70 deg) for the empty-armour rule, while
+    # backing both epicondyle hinge bosses completely behind their circular collars.
+    contour = [
+        (d(-70), -.256, 1), (d(194), -.256, 1), (d(194), -.026, 1),
+        (d(166), .004), (d(144), .036), (d(126), .054, 1),
+        (d(104), .032), (d(88), .014), (d(62), -.012),
+        (d(26), -.044), (d(-8), -.046), (d(-32), -.022),
+        (d(-50), -.003), (d(-70), -.012, 1),
+    ]
+    # Subtle vertical architectural flutes in the recessed bays between Band 1, Band 2 and the
+    # wrist cuff, stopping cleanly inside the horizontal bands.
+    flutes = []
+    flute_angles = (-48, -31, -14, 3, 20, 37, 54, 122, 140, 158, 176)
+    for ang in flute_angles:
+        flutes.append((spline([(d(ang), -.143), (d(ang), -.175), (d(ang), -.207)], False, 10), .0022, .00075))
+        flutes.append((spline([(d(ang), -.215), (d(ang), -.230), (d(ang), -.245)], False, 6), .0020, .00065))
+    shell_loop = outline(contour)
+    parts = [
+        chased_plate(surf, shell_loop, t, flutes, bevel=.0025, step=.0026, inner='inner'),
+        plate_rim(surf, shell_loop, .0058, .0028, .0024, t - .0007, 'trim'),
+    ]
+    # Fine rolled accent line running parallel inside the front curved elbow cutout rim.
+    elbow_lip = spline([
+        (d(-30), -.034), (d(-8), -.057), (d(26), -.054), (d(56), -.030),
+    ], False, 18)
+    parts.append(_line(surf, elbow_lip, t, w=.0013, h=.0013, slot='pale', taper=.08))
+
+    # Three bold stepped horizontal bands wrapping cleanly from inside the shell edge to the
+    # sides of the outer vertical guard bar.
+    for y0, hh, thick, front_hi, back_lo in [
+        (-.140, .0055, .0048, 66, 110),
+        (-.210, .0062, .0054, 70, 106),
+    ]:
+        for a0, a1 in ((-59, front_hi), (back_lo, 183)):
+            strip = outline([
+                (d(a0), y0 - hh, 1), (d(a1), y0 - hh, 1),
+                (d(a1), y0 + hh, 1), (d(a0), y0 + hh, 1),
+            ], 2)
+            parts.append(chased_plate(surf, strip, thick, [], bevel=.0017, step=.0022,
+                                      lift=t - .0016, slot='trim'))
+            # Fine pale fillets catching crisp highlights along top & bottom shoulders of each band.
+            for dy in (-hh + .0007, hh - .0007):
+                parts.append(_line(surf, [(d(a0 + 2), y0 + dy), (d(a1 - 2), y0 + dy)],
+                                   t + thick - .0018, w=.0010, h=.0010, slot='pale', taper=.04))
+
+    # Architectural tapered longitudinal outer guard / buttress plate running down the lateral (+x)
+    # face from cleanly beneath the outer elbow hinge boss down to the wrist cuff.
+    guard_ctrl = [
+        (d(88), -.040, 1), (d(109), -.052), (d(108), -.118), (d(103), -.195),
+        (d(99), -.248, 1), (d(88), -.253, 1), (d(77), -.248, 1),
+        (d(73), -.195), (d(68), -.118), (d(67), -.052),
+    ]
+    guard_loop = outline(guard_ctrl)
+    parts.append(chased_plate(surf, guard_loop, .0084, [], bevel=.0026, step=.0020,
+                              lift=t - .0022, slot='gold'))
+    parts.append(plate_rim(surf, guard_loop, .0048, .0022, .0020, t + .0056, 'trim'))
+    # Sleek faceted central longitudinal spine bar riding the outer guard plate.
+    spine_ctrl = [
+        (d(88), -.054, 1), (d(95), -.068), (d(94), -.140), (d(93), -.204),
+        (d(88), -.213, 1), (d(83), -.204), (d(82), -.140), (d(81), -.068),
+    ]
+    parts.append(chased_plate(surf, outline(spine_ctrl), .0044, [], bevel=.0018, step=.0018,
+                              lift=t + .0046, slot='trim'))
+    # Small raised round bolt/rivet stud near the lower end of the outer guard bar (above cuff).
+    stud_prof = [(0, 2), (6.2, 2), (6.6, 3.8), (6.0, 5.2), (4.5, 6.2), (2.4, 6.8), (0, 7.0)]
+    stud = lathe(np.array(stud_prof) * .001, seg=kit.dense(48, 20), slot='pale')
+    parts.append(surf.wrap(stud.xform(M((d(88), -.231, t + .0045), (90, 0, 0)))))
+
+    # Compact sculpted olecranon elbow hood bevel rising behind the outer elbow boss.
+    wing_ctrl = [
+        (d(126), .040, 1), (d(146), .016), (d(142), -.018, 1),
+        (d(114), -.020), (d(106), .014),
+    ]
+    wing_loop = outline(wing_ctrl)
+    parts.append(chased_plate(surf, wing_loop, .0054, [], bevel=.0022, step=.0020,
+                              lift=t - .0020, slot='trim'))
+    parts.append(plate_rim(surf, wing_loop, .0044, .0014, .0013, t + .0030, 'pale'))
+
+    # Band 3: bold stepped and flared wrist cuff ring (inner r=43 mm clears the bent glove wrist).
+    cuff = [
+        (43.0, -266.0), (47.5, -266.8), (52.0, -265.2), (55.2, -262.2),
+        (55.5, -259.0), (54.0, -256.5), (52.6, -254.5), (52.6, -251.5),
+        (54.2, -249.5), (54.2, -246.5), (52.4, -244.8), (47.5, -244.5),
+        (43.5, -246.0), (43.0, -256.0),
+    ]
+    parts.append(lathe(np.array(cuff) * .001, seg=kit.dense(108, 44), closed_profile=True,
+                       rz=.92, slot='trim'))
+
+    # Prominent spherical elbow hinge bosses perched on the lateral (+88 deg) and medial (-49 deg)
+    # corners of the elbow cutout, each with a stepped collar bezel and deep glossy dome.
+    for angle, y_pos, scale in ((88, -.022, 1.0), (-49, -.028, 0.80)):
+        collar_p = np.array([(0, 3), (24.0, 3), (25.6, 5.5), (26.0, 8.8),
+                             (24.6, 11.4), (22.2, 12.2), (0, 12.2)]) * scale
+        ring_p = np.array([(19.6, 11.4), (22.0, 11.4), (22.8, 12.5),
+                           (22.0, 13.6), (20.0, 13.6), (19.2, 12.4)]) * scale
+        dome_p = np.array([(0, 10.6), (19.4, 10.6), (20.2, 13.2), (19.2, 16.5),
+                           (16.4, 19.6), (12.5, 21.8), (7.8, 23.2), (3.8, 23.8), (0, 24.0)]) * scale
+        for profile, slot, closed in ((collar_p, 'trim', False), (ring_p, 'pale', True), (dome_p, 'gold', False)):
+            rosette = lathe(profile * .001, seg=kit.dense(84, 32), slot=slot, closed_profile=closed)
+            parts.append(surf.wrap(rosette.xform(M((d(angle), y_pos, 0), (90, 0, 0)))))
     return parts
 
 
@@ -224,59 +292,133 @@ def _finger_lames(joints, r, front):
                              (side, -.006), (.91*side, .001), (.5*side, .0045), (0, .005)]))
         parts.append(chased_plate(shell, shape, .002, [], bevel=.00085, step=.00165,
                                   inner='inner').xform(frame))
-        # A burnished knuckle arch and a fine transverse hem on the distal edge.
-        for y, w, span in [(-.0015 if j else -.012, .00105, 1.18), (lip+.003, .0008, 1.11)]:
+        # Burnished knuckle arch and crisp transverse hem cuff on each phalanx lame
+        # (echoing the stepped finger cuffs visible on geral_frente_estatua.png).
+        bands = [(-.0015 if j else -.011, .00135, 1.22), (lip + .0032, .00105, 1.16)]
+        if j == 0:
+            bands.append((lip + .0062, .00085, 1.14))
+        for y, w, span in bands:
             arch = spline([(-span*a, y-.0012), (0, y), (span*a, y-.0012)], False, 12)
             parts.append(_line(shell, arch, .00215, w, w*1.3, taper=.13).xform(frame))
     return parts
 
 
 def _statue_glove():
-    # A narrow bracelet inside the flared end of the bracer. The metal ends at
-    # the dorsal plate, leaving room for the thumb to move across the palm.
-    wrist = [(37, -.7), (39, -1), (40, -4), (40, -12), (43, -16), (45, -19),
-             (45, -23), (44, -26), (41, -28), (37, -28), (36, -25), (35, -4)]
+    """Shop-statue gauntlet (geral_frente_estatua.png): slim wrist collar clearing the flared
+    bracer cuff, sleek contoured dorsal shell with sweeping radial thumb-hinge collar, bold
+    thick-beveled dorsal shield with a proud stepped perimeter frame around a recessed crowned
+    field, metacarpal knuckle bolster, and articulated hollow finger & thumb lames."""
+    # A narrow bracelet inside the flared end of the bracer. The two local axes meet at ~8 deg;
+    # delay the flare until the entire circumference clears the cuff, including inside the bend.
+    wrist = [(34, -.7), (36, -1), (37, -3), (37, -15), (37.5, -17), (39, -18.5),
+             (43, -20), (45, -22), (45, -24), (44, -26), (41, -28),
+             (37, -28), (35, -26), (33, -18), (32, -4), (32, -2)]
     parts = [lathe(np.array(wrist)*.001, seg=kit.dense(88, 40), closed_profile=True, slot='gold')]
-    # Flatten the back of the hand towards the knuckles. The previous near-circular
-    # section ended far above the roots of the fingers, leaving them suspended.
+
+    # Flatten the back of the hand towards the knuckles so the dorsal plate sits directly over
+    # the roots of the four fingers (open palm, inner slot inside for the empty-armour rule).
     def back(u, y):
-        t = u/.054
-        x = .042 + .226*(y+.025) - .034*(1-np.cos(t))
-        return np.stack([x, y, -.054*np.sin(t)], axis=1)
+        t = u / .054
+        x = .042 + .226 * (y + .025) - .034 * (1 - np.cos(t))
+        return np.stack([x, y, -.054 * np.sin(t)], axis=1)
 
     palm = Surface(back)
-    outline_mm = [(-51, -25, 1), (-31, -20), (0, -19), (32, -20), (58, -26, 1),
-                  (65, -56), (58, -86), (41, -100), (14, -108), (-13, -110),
-                  (-40, -106), (-54, -94), (-53, -75), (-44, -53)]
-    contour = outline([(u*.001, v*.001, *k) for u, v, *k in outline_mm])
-    parts += [chased_plate(palm, contour, .0048, [], bevel=.002, step=.0022, inner='inner'),
+    outline_mm = [(-54, -24, 1), (-31, -20), (0, -19), (32, -20), (57, -25, 1),
+                  (63, -55), (56, -86), (40, -101), (14, -108), (-13, -110),
+                  (-41, -106), (-56, -93), (-57, -72), (-52, -48)]
+    contour = outline([(u * .001, v * .001, *k) for u, v, *k in outline_mm])
+    parts += [chased_plate(palm, contour, .0048, [], bevel=.0020, step=.0022, inner='inner'),
               plate_rim(palm, contour, .0046, .0018, .0017, .0042)]
-    # Chamfered knuckle shield, with a swept upper edge and a low central arris.
-    shield = outline(sym([(0, -.097, 1), (.022, -.091), (.036, -.082, 1),
-                          (.032, -.053, 1), (.018, -.049), (0, -.042, 1)]))
+
+    # Sweeping curved radial collar seam framing the thumb base (visible on the statue's right hand
+    # where the thumb metacarpal meets the dorsal shell along the front/+z edge, u < 0).
+    thumb_seam = spline([
+        (-.047, -.027), (-.051, -.045), (-.050, -.068), (-.044, -.089),
+    ], False, 14)
+    parts.append(_line(palm, thumb_seam, .0050, w=.0021, h=.0020, slot='trim', taper=.10))
+
+    # Subtle curved metacarpal knuckle bolster just below the dorsal shield, bridging smoothly
+    # into the four proximal finger roots (tucked cleanly inside the dorsal contour).
+    knuckle_ctrl = [
+        (-.038, -.096), (-.018, -.093), (.018, -.093), (.037, -.095),
+        (.040, -.101), (.016, -.106), (-.016, -.107), (-.040, -.102),
+    ]
+    parts.append(chased_plate(palm, outline(knuckle_ctrl), .0048, [], bevel=.0018, step=.0018,
+                              lift=.0017, slot='gold'))
+
+    # Large, thick-beveled dorsal hand shield (geral_frente_estatua.png): flat-swept horizontal
+    # top rim with crisp rounded-square upper corners, gently tapering flanks, smooth rounded
+    # shield bottom over the knuckles, and a proud raised perimeter frame enclosing a recessed
+    # subtly crowned golden face.
+    shield_ctrl = [
+        (0.0, -.102), (.024, -.098), (.040, -.086), (.045, -.059),
+        (.043, -.035), (.038, -.033), (.020, -.032), (0.0, -.032),
+        (-.020, -.032), (-.038, -.033), (-.043, -.035), (-.045, -.059),
+        (-.040, -.086), (-.024, -.098),
+    ]
+    shield_loop = outline(shield_ctrl)
+
     def crown(u, y):
         pos = back(u, y)
-        pos[:, 0] += .005*np.exp(-(u/.016)**2)
+        # Smooth, gentle vertical crown across the center of the dorsal shield (no harsh ridge).
+        pos[:, 0] += .0046 * np.exp(-(u / .022) ** 2)
         return pos
+
     face = Surface(crown)
-    shield_geo = slab(shield, t=.008, step=.00165, bevel=.0025, slot='trim')
-    t = np.clip(shield_geo.V[:, 2:3]/.005, 0, 1)
-    shield_geo.V[:, 2] += .0028
-    shield_geo.V = (1-t)*palm.map(shield_geo.V) + t*face.map(shield_geo.V)
-    parts += [shield_geo, plate_rim(face, shield, .005, .0014, .0013, .0102, 'gold')]
-    # Set each digit on the metacarpal arc. Let the little finger tuck first.
+    # Solid thick beveled dorsal shield body whose top face IS the recessed smooth inner gold field.
+    shield_body = slab(shield_loop, t=.0076, step=.00165, bevel=.0026, slot='gold')
+    blend_t = np.clip(shield_body.V[:, 2:3] / .005, 0, 1)
+    shield_body.V[:, 2] += .0026
+    shield_body.V = (1 - blend_t) * palm.map(shield_body.V) + blend_t * face.map(shield_body.V)
+    parts.append(shield_body)
+
+    # Proud stepped perimeter bezel wall built from explicit smooth inner/outer loops (zero
+    # offset folding -> 0 open edges in both full and lite builds, zero coplanar faces).
+    bezel_out = outline([
+        (0.0, -.100), (.023, -.096), (.0385, -.0845), (.0435, -.059),
+        (.0415, -.0365), (.0365, -.0345), (.019, -.0335), (0.0, -.0335),
+        (-.019, -.0335), (-.0365, -.0345), (-.0415, -.0365), (-.0435, -.059),
+        (-.0385, -.0845), (-.023, -.096),
+    ])
+    bezel_well = outline([
+        (0.0, -.0945), (.020, -.0905), (.033, -.080), (.0375, -.059),
+        (.0355, -.042), (.0315, -.040), (.017, -.0392), (0.0, -.0392),
+        (-.017, -.0392), (-.0315, -.040), (-.0355, -.042), (-.0375, -.059),
+        (-.033, -.080), (-.020, -.0905),
+    ])
+    bezel = slab(bezel_out, holes=[bezel_well], t=.0046, bevel=.0014, step=.0016, slot='trim')
+    parts.append(face.wrap(bezel.xform(M((0, 0, .0080)))))
+
+    # Articulated hollow finger lames set on the metacarpal arc (open palm, empty armour).
     for z, y, lengths, curl, r in [
             (32, -97, (39, 25, 19), (11, 31, 51), 9.8),
             (11, -101, (42, 28, 21), (12, 35, 58), 10.2),
             (-10, -98, (40, 26, 20), (14, 40, 63), 9.8),
             (-30, -91, (34, 22, 17), (17, 46, 69), 8.9)]:
-        x = 42 + .226*(y+25) - 34*(1-math.sqrt(1-(z/54)**2))
-        joints = [np.array([x-9.2, y-2, z])*.001]
+        x = 42 + .226 * (y + 25) - 34 * (1 - math.sqrt(1 - (z / 54) ** 2))
+        joints = [np.array([x - 9.2, y - 2, z]) * .001]
         for length, angle in zip(lengths, np.radians(curl)):
-            joints.append(joints[-1] - length*.001*np.array([math.sin(angle), math.cos(angle), 0]))
-        parts += _finger_lames(joints, r*.001, (1, 0, z/105))
-    thumb = np.array([(15, -42, 34), (8, -72, 54), (-11, -99, 60), (-30, -115, 55)])*.001
-    parts += _finger_lames(thumb, .012, (.63, 0, .78))
+            joints.append(joints[-1] - length * .001 * np.array([math.sin(angle), math.cos(angle), 0]))
+        parts += _finger_lames(joints, r * .001, (1, 0, z / 105))
+
+    # Hollow flared thumb-root cowl bridging the wrist collar smoothly into the conical thumb
+    # metacarpal (open toward the palm, matching the sleek radial cuff on geral_frente_estatua.png).
+    thumb = np.array([(17, -40, 35), (8, -72, 54), (-11, -99, 60), (-30, -115, 55)]) * .001
+    t_frame = aim_matrix(thumb[0], thumb[1], (.63, 0, .78))
+    def thumb_cowl_fn(x, y):
+        a = .0165
+        t_ang = x / a
+        rad = a * (0.94 + 0.24 * np.clip((y + .028) / .034, 0, 1))
+        return np.column_stack((rad * np.sin(t_ang), y, rad * np.cos(t_ang)))
+    cowl_surf = Surface(thumb_cowl_fn)
+    cowl_shape = outline(sym([
+        (0, -.028), (.017, -.026), (.021, -.014), (.020, .003), (.013, .011), (0, .013),
+    ]))
+    parts.append(chased_plate(cowl_surf, cowl_shape, .0026, [], bevel=.0009, step=.0016,
+                              slot='gold', inner='inner').xform(t_frame))
+    cowl_rim = spline([(-.017, .004), (0, .009), (.017, .004)], False, 14)
+    parts.append(_line(cowl_surf, cowl_rim, .0027, .0014, .0016, slot='trim', taper=.12).xform(t_frame))
+    parts += _finger_lames(thumb, .0122, (.63, 0, .78))
     return parts
 
 
