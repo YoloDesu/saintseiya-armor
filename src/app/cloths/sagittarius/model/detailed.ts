@@ -157,9 +157,14 @@ function cloneNode(name: string): THREE.Object3D | null {
   return node;
 }
 
+export interface LamesPose {
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+}
+
 /** Builder that clones a node of the detailed model, or falls back to the procedural one. */
 export function glbPiece(
-  name: string, side: 1 | -1, fallback: PieceModel['build'], ankle = 0, version: VersionId = 'ex',
+  name: string, side: 1 | -1, fallback: PieceModel['build'], ankle = 0, version: VersionId = 'ex', lamesPose?: LamesPose,
 ): PieceModel['build'] {
   return (bank, owner) => {
     const node = cloneNode(name);
@@ -174,10 +179,17 @@ export function glbPiece(
     if (name === 'ombreira') {
       const lames = node.getObjectByName('ombreira_lames');
       const root = sided(node, side);
+      const idQ = new THREE.Quaternion();
       return {
         root,
         apply: ({ draw }) => {
-          if (lames) lames.rotation.x = (side === 1 ? -117 : 103) * DEG * draw;
+          if (!lames) return;
+          if (version === 'classic' && lamesPose) {
+            lames.position.copy(lamesPose.p).multiplyScalar(draw);
+            lames.quaternion.copy(idQ).slerp(lamesPose.q, draw);
+          } else {
+            lames.rotation.x = (side === 1 ? -117 : 103) * DEG * draw;
+          }
         },
       };
     }

@@ -2,11 +2,12 @@
 the game model used as references before the Myth Cloth EX pass. Only the pieces whose shape
 differs between the two versions live here; build_sagittarius.py picks them when
 --variant classic is given (see variant.py). Smaller differences are switched inline."""
+import math
 import numpy as np
 
 from armorkit import kit
-from armorkit.kit import M, Surface, lathe, ribbon, slab, spiral, spline
-from .common import bump, chased_plate, outline, plate_rim, plate_rivets, sym
+from armorkit.kit import M, Surface, aim_matrix, lathe, ribbon, slab, spiral, spline
+from .common import bump, chased_plate, cylinder, interp_c1, outline, plate_rim, plate_rivets, sym
 from .head import _relief, head_surface
 from .chasing import leaf
 from .wings import _pad_surface, _rings
@@ -198,6 +199,7 @@ def shoulder():
         geos.append(chased_plate(up, outline(crown), 0.0085, [], bevel=0.0032, step=0.0022,
                                  lift=T + 0.0075, slot='gold'))
         geos += _rings(up, crown, T + 0.016, insets=(0.006,), w=(0.0021,), slot='trim')
+        geos += _statue_deltoid_cap()
         return geos
     # the figure's pauldrons are smooth crescents: layered plates and rims, no engraving
     geos.append(chased_plate(up, outline(top), 0.010, [], bevel=0.0038, step=0.0023, slot='gold'))
@@ -215,7 +217,112 @@ def shoulder():
     return geos
 
 
+def _statue_deltoid_cap():
+    """Single smooth sculpted deltoid cap nestled directly beneath the classic upturned
+    crescent pauldron (geral_frente_estatua.png): replaces the 4 stacked scalloped lames,
+    wrapping the upper deltoid with an angled lower-front corner beside the pectoral and a
+    graceful upward sweep over the outer arm so the arm can articulate freely."""
+    R = 0.078
+    arm_pose = aim_matrix((0.0, 0.0, 0.0), (0.10, -0.28, 0.0), front=(0, 0, 1))
+    d = lambda deg: math.radians(deg) * R
+    # Gently domed shoulder shell curving inward at the top to tuck cleanly beneath the crescent.
+    surf = cylinder(
+        lambda y: interp_c1(y, [-0.11, -0.07, -0.03, 0.01, 0.045], [0.072, 0.078, 0.081, 0.078, 0.068]),
+        rz=0.95, R=R,
+    )
+    # Front-outer-rear deltoid skirt: stays cleanly outside the pectoral rim (front edge at -12 deg),
+    # drops to a crisp lower-front corner beside the breastplate, then sweeps gracefully up and back
+    # across the outer deltoid to leave a clean dark articulation gap above the bicep bracer.
+    cap_ctrl = [
+        (d(-12), 0.028, 1), (d(24), 0.038), (d(90), 0.040), (d(162), 0.036), (d(196), 0.024, 1),
+        (d(192), -0.050, 1), (d(144), -0.040), (d(92), -0.028), (d(44), -0.054),
+        (d(14), -0.084, 1), (d(-10), -0.080, 1), (d(-12), -0.026),
+    ]
+    cap_loop = outline(cap_ctrl)
+    t = 0.0066
+    # Offset outward (+18 mm in x) so the cap hugs the shoulder dome cleanly clear of the chestplate.
+    place = M((0.018, 0.004, 0.0)) @ arm_pose
+    parts = [
+        chased_plate(surf, cap_loop, t, [], bevel=0.0025, step=0.0024, inner='inner').xform(place),
+        plate_rim(surf, cap_loop, 0.0058, 0.0027, 0.0024, t - 0.0007, 'trim').xform(place),
+    ]
+    return parts
+
+
+def _statue_bicep_bracer():
+    """Shop-statue upper-arm bicep/tricep bracer (geral_frente_estatua.png):
+    wraps the mid-lower humerus between the deltoid cap and the elbow articulation gap,
+    with a sleek polished gold wraparound band, bold raised top/bottom trim rims, an upswept
+    outer lateral crest, and a two-tier architectural faceted outer lateral guard plate.
+    Open on the medial armpit-facing side (inner='inner') for the empty-armour rule."""
+    R = 0.060
+    d = lambda deg: math.radians(deg) * R
+    # Aligned straight along the worn upper-arm bone: origin at shoulder, elbow at y = -0.2973 m.
+    arm_pose = aim_matrix((0.0, 0.0, 0.0), (0.10, -0.28, 0.0), front=(0, 0, 1))
+    surf = cylinder(
+        lambda y: interp_c1(y, [-0.27, -0.23, -0.17, -0.11, -0.08], [0.055, 0.057, 0.061, 0.064, 0.065]),
+        rz=0.93, R=R,
+    )
+    t = 0.0064
+    # Open on the inner-medial side (-154 to -46 deg = 108 deg opening facing the ribcage),
+    # clearing the lower M-flank of the chestplate completely while wrapping the entire front bicep,
+    # outer lateral flank, and back tricep cleanly above the elbow olecranon hood.
+    shell_ctrl = [
+        (d(-46), -0.232, 1), (d(-12), -0.238), (d(26), -0.240), (d(64), -0.246),
+        (d(90), -0.252, 1), (d(118), -0.243), (d(152), -0.228), (d(182), -0.228),
+        (d(206), -0.230, 1), (d(206), -0.144, 1), (d(170), -0.142), (d(130), -0.132),
+        (d(106), -0.108), (d(90), -0.098, 1), (d(72), -0.110), (d(46), -0.138),
+        (d(12), -0.144), (d(-20), -0.144), (d(-46), -0.140, 1),
+    ]
+    shell_loop = outline(shell_ctrl)
+    parts = [
+        chased_plate(surf, shell_loop, t, [], bevel=0.0024, step=0.0024, inner='inner'),
+        plate_rim(surf, shell_loop, 0.0056, 0.0028, 0.0025, t - 0.0007, 'trim'),
+    ]
+    # Fine pale specular accent fillets tracing inside the upper and lower front bicep rims.
+    top_accent = spline([(d(-34), -0.153), (d(-6), -0.156), (d(24), -0.155), (d(52), -0.148)], False, 16)
+    bot_accent = spline([(d(-34), -0.222), (d(-6), -0.227), (d(24), -0.229), (d(52), -0.233)], False, 16)
+    parts.append(surf.wrap(ribbon(top_accent, 0.0012, 0.0012, z0=t - 0.0004, taper=0.10, slot='pale')))
+    parts.append(surf.wrap(ribbon(bot_accent, 0.0012, 0.0012, z0=t - 0.0004, taper=0.10, slot='pale')))
+
+    # Architectural stepped outer lateral guard plate (+66 to +114 deg), echoing the forearm
+    # bracer's side buttress and matching the terraced lateral detail in ref_upper_arm_L.png:
+    # 1) Lower faceted outer spine / base shield extending cleanly to the lower cuff edge.
+    low_guard_ctrl = [
+        (d(90), -0.160), (d(106), -0.168), (d(110), -0.184), (d(108), -0.242, 1),
+        (d(90), -0.248, 1), (d(72), -0.242, 1), (d(70), -0.184), (d(74), -0.168),
+    ]
+    low_loop = outline(low_guard_ctrl)
+    parts.append(chased_plate(surf, low_loop, 0.0074, [], bevel=0.0024, step=0.0020,
+                              lift=t - 0.0022, slot='gold'))
+    parts.append(plate_rim(surf, low_loop, 0.0042, 0.0020, 0.0018, t + 0.0047, 'trim'))
+    # Central vertical faceted ridge bar on the lower lateral plate (offset cleanly in z).
+    ridge_ctrl = [
+        (d(90), -0.196, 1), (d(96), -0.204), (d(95), -0.235),
+        (d(90), -0.240, 1), (d(85), -0.235), (d(84), -0.204),
+    ]
+    parts.append(chased_plate(surf, outline(ridge_ctrl), 0.0038, [], bevel=0.0016, step=0.0018,
+                              lift=t + 0.0036, slot='trim'))
+
+    # 2) Upper overlapping terraced chevron shield riding the upswept lateral crest,
+    # stepping proudly over the lower guard at a crisp angular chevron ledge. Smoothly
+    # broadened upper and lower apexes keep the perimeter trim bead unbroken in macro views.
+    hi_guard_ctrl = [
+        (d(90), -0.105), (d(102), -0.111), (d(113), -0.130), (d(116), -0.160, 1),
+        (d(104), -0.184), (d(90), -0.196), (d(76), -0.184),
+        (d(64), -0.160, 1), (d(67), -0.130), (d(78), -0.111),
+    ]
+    hi_loop = outline(hi_guard_ctrl)
+    parts.append(chased_plate(surf, hi_loop, 0.0068, [], bevel=0.0024, step=0.0020,
+                              lift=t + 0.0028, slot='gold'))
+    parts.append(plate_rim(surf, hi_loop, 0.0040, 0.0021, 0.0019, t + 0.0090, 'trim'))
+
+    return [g.xform(arm_pose) for g in parts]
+
+
 def shoulder_lames():
+    if kit.PREMIUM:
+        return _statue_bicep_bracer()
     # Scalloped upper-arm lames descend from the underside of the pauldron.
     geos = []
     for k in range(4):

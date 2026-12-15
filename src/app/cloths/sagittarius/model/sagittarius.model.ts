@@ -6,7 +6,7 @@ import { DEG, sagittariusGlyph } from '../../../three/kit/geometry';
 import type { VersionId } from '../../../core/state/viewer-state';
 import type { ClothModel, PieceModel } from '../../../three/model';
 import { P, aimPose, basisPose, basisQuatYZ, compose, mirrorPose, type Pose } from '../../../three/pose';
-import { WORN_WINGS, glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
+import { type LamesPose, WORN_WINGS, glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
 import {
   BOW, buildArrow, buildBack, buildBelt, buildBow, buildBracer, buildChest, buildGauntlet,
   buildGreave, buildHelmet, buildShoulder, buildSkirt, buildThigh, buildWing,
@@ -176,9 +176,31 @@ function legs(detailed: boolean) {
   };
 }
 
+/**
+ * Classic upper-arm bicep bracer (`ombreira_lames`) pose in the centaur object form: aligns
+ * directly along each raised upper-arm bone (shoulder -> elbow) in `ombreira`'s unmirrored local
+ * space so the bracer tracks both the extended bow arm and the raised draw arm cleanly.
+ */
+function lamesObjectPose(side: 1 | -1): LamesPose {
+  const wornArm = aimPose([0, 0, 0], [B.elbow[0] - B.shoulder[0], B.elbow[1] - B.shoulder[1], B.elbow[2] - B.shoulder[2]]);
+  const parentQ = upper(P(B.shoulder)).q;
+  const localDir = (side === 1 ? elbowL.clone().sub(shoulderL) : elbowR.clone().sub(shoulderR))
+    .applyQuaternion(parentQ.clone().invert());
+  if (side === -1) localDir.x = -localDir.x;
+  const roll = (side === 1 ? -135 : 105) * DEG;
+  const shift = side === 1 ? 0.020 : -0.020;
+  const targetArm = aimPose([0, 0, 0], arr(localDir), [0, 0, 1]);
+  targetArm.q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), roll));
+  return {
+    p: localDir.normalize().multiplyScalar(shift),
+    q: targetArm.q.multiply(wornArm.q.clone().invert()),
+  };
+}
+
 /** The cloth's pieces; `detailed` uses the Blender-sculpted GLB of that version (see detailed.ts). */
 export function makeModel(detailed: boolean, version: VersionId = 'ex'): ClothModel {
-  const g = (name: string, side: 1 | -1, fallback: Build): Build => (detailed ? glbPiece(name, side, fallback, 0, version) : fallback);
+  const g = (name: string, side: 1 | -1, fallback: Build, lames?: LamesPose): Build =>
+    (detailed ? glbPiece(name, side, fallback, 0, version, lames) : fallback);
   const L = legs(detailed);
   const greave = (side: 1 | -1): Build => {
     const fallback: Build = (bank, owner) => buildGreave(bank, owner, side);
@@ -210,7 +232,7 @@ export function makeModel(detailed: boolean, version: VersionId = 'ex'): ClothMo
       poses: { worn: P(B.chest), object: upper(P(B.chest)) },
       explode: { worn: [0, 0.04, 0.24], object: [0.2, 0.08, 0] },
     },
-    ...pair('ombreira', (s) => g('ombreira', s, (b, o) => buildShoulder(b, o, s)), wornL.shoulder,
+    ...pair('ombreira', (s) => g('ombreira', s, (b, o) => buildShoulder(b, o, s), lamesObjectPose(s)), wornL.shoulder,
       upper(wornL.shoulder), upper(mirrorPose(wornL.shoulder, 'x')), [0.06, 0.08, 0], 4),
     ...pair('bracelete', (s) => g('bracelete', s, (b, o) => buildBracer(b, o, s)), wornL.bracer,
       aimPose(arr(elbowL), arr(wristL), [0, 1, 0]), aimPose(arr(elbowR), arr(wristR), [0, 1, 0]), [0.05, -0.12, 0], 5),
