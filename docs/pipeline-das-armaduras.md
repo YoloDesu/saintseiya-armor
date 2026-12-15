@@ -6,8 +6,8 @@ Estado de referência após o acabamento das peças vestidas de Sagitário clás
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,65 milhões e 20,51 MB. GLB com Draco, posições em 16 bits, normais em 12. |
-| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,45 milhão e 5,03 MB. Reconstruído com `DETAIL` 2,8. |
+| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,72 milhões e 20,62 MB. GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,46 milhão e 5,04 MB. Reconstruído com `DETAIL` 2,8. |
 | Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
@@ -206,17 +206,17 @@ Custo no peitoral clássico: de 443 mil para 603 mil triângulos (+36%), +0,19 M
 
 #### Peças vestidas da clássica
 
-A referência principal é `geral_frente_estatua.png`. As vistas do modelo 3D completam as partes ocultas na foto. Mantivemos os eixos de articulação e as poses. O peitoral (escudo de sete lados com duplo C e dardo facetado, gola contínua em U com oval central, volutas largas no busto e abdome encaixado no cinturão), o bracelete (bossas esféricas do cotovelo, guarda lateral facetada com rebite, faixas horizontais, caneluras verticais e punho escalonado), a manopla (escudo dorsal emoldurado, capuz do polegar e falanges ocas com punhos), além da quilha da tiara e dos contornos das placas, foram ajustados diretamente pela estátua. As áreas polidas que aparecem lisas na foto perderam rebites e linhas de painel que cruzavam as placas superiores.
+A referência principal é `geral_frente_estatua.png`. As vistas do modelo 3D completam as partes ocultas na foto. Mantivemos os eixos de articulação e as poses. O peitoral (escudo de sete lados com duplo C e dardo facetado, gola contínua em U com oval central, volutas largas no busto, borda inferior em **M sutil** e abdome encaixado no cinturão), o conjunto do ombro e braço superior (calota lisa do deltoide sob a meia-lua em camadas e braçadeira envolvente de bíceps/tríceps com guarda lateral escalonada alinhada ao osso do úmero nas duas formas), o bracelete (bossas esféricas do cotovelo, guarda lateral facetada com rebite, faixas horizontais, caneluras verticais e punho escalonado), a manopla (escudo dorsal emoldurado, capuz do polegar e falanges ocas com punhos), além da quilha da tiara e dos contornos das placas, foram ajustados diretamente pela estátua. As áreas polidas que aparecem lisas na foto perderam rebites e linhas de painel que cruzavam as placas superiores.
 
 Resultados de `qa_closeup.py` antes do Draco, em `DETAIL=0.5`. A segunda coluna conta arestas abertas / não manifold na malha anterior. As duas contagens e os triângulos degenerados ficaram em **zero** nas onze peças vestidas revisadas. A área mede proximidade abaixo de 0,04 mm entre superfícies quase paralelas e inclui contatos internos.
 
 | Peça | Arestas antes | Área em mm², antes → depois | Ajuste principal |
 | --- | ---: | ---: | --- |
-| Peitoral | 496 / 496 | 16.000,0 → 0 | Escudo de sete lados com moldura elevada e poço rebaixado, duplo C colinear e dardo facetado, gola em U contínua com oval dourado, busto em dois degraus e abdome encaixado no cinturão. |
+| Peitoral | 496 / 496 | 16.000,0 → 0 | Escudo de sete lados com moldura elevada e poço rebaixado, duplo C colinear e dardo facetado, gola em U contínua com oval dourado, busto em dois degraus, borda inferior em M sutil e abdome encaixado no cinturão. |
 | Cinturão | 12 / 88 | 9.680,9 → 0 | Faixa contínua de 7 mm, fivela assentada a meia espessura e frisos com folga. |
 | Saiote | 489 / 777 | 2,2 → 0 | Volutas contínuas, retorno inferior em espelho e lâminas laterais separadas. |
 | Elmo | 758 / 1.052 | 1.710,5 → 2,8 | Espinho com quilha até a testa, lira dupla, faixa traseira com assento e frisos interrompidos. |
-| Ombreira | 370 / 696 | 31,5 → 0 | Três placas na mesma superfície de referência e quatro lâminas com folga para os frisos. |
+| Ombreira | 370 / 696 | 31,5 → 0 | Meia-lua de três placas na mesma superfície, calota lisa do deltoide e braçadeira de bíceps/tríceps (`ombreira_lames`) com crista e guarda lateral escalonada. |
 | Bracelete | 258 / 418 | 60,0 → 7,5 | Bossas esféricas no cotovelo, guarda lateral arquitetônica com espinha facetada e rebite, duas faixas horizontais, caneluras verticais e punho escalonado. |
 | Manopla | 462 / 38 | 0 → 1,1 | Escudo dorsal grande com chanfro largo e moldura elevada sobre poço convexo, capuz do polegar, folga no punho com o bracelete e falanges ocas com punhos marcados. |
 | Coxal | 345 / 497 | 67,7 → 5,1 | Domo com transição suave, pé da placa dentro da casca e voluta contínua. |
@@ -226,7 +226,7 @@ Resultados de `qa_closeup.py` antes do Draco, em `DETAIL=0.5`. A segunda coluna 
 
 Na perneira, quase toda a área residual fica entre a quilha e a casca. Na asa, a maior parte fica entre o braço, os apoios e as raízes das penas. Restam contatos pequenos junto às terminações dos relevos e às raízes das penas. O diagnóstico por peça não verifica colisões entre nós durante toda a animação. Confira também as poses no visualizador e as normais do GLB decodificado com `tools/qa/glb_geometry_audit.py`. Ao importar o GLB, o Blender separa vértices de materiais e normais diferentes. A contagem de bordas do arquivo importado não equivale à de aberturas da malha antes da exportação.
 
-Depois da compressão, nos 32 nós das peças vestidas revisadas, `glb_geometry_audit.py` registrou 14 triângulos degenerados no completo (6 no peitoral, 4 no braço da asa, 2 no coxal e 2 na perneira; bracelete e manopla em zero) e nenhum no leve. Esses nós têm zero normais nulas e zero arestas com orientação invertida nos dois níveis. A contagem de normais de canto contrárias à face ficou em 152 no completo (0 no bracelete e na manopla, 19 no peitoral) e 13 no leve. As quatro normais nulas do arquivo completo já existiam em `estrutura_pernas`, fora das peças vestidas.
+Depois da compressão, nos 32 nós das peças vestidas revisadas, `glb_geometry_audit.py` registrou 13 triângulos degenerados no completo (5 no peitoral, 4 no braço da asa, 2 no coxal e 2 na perneira; ombreira, braçadeira de bíceps, bracelete e manopla em zero) e nenhum no leve. Esses nós têm zero normais nulas e zero arestas com orientação invertida nos dois níveis. A contagem de normais de canto contrárias à face ficou em 152 no completo (0 na braçadeira de bíceps, no bracelete e na manopla; 8 na ombreira; 19 no peitoral) e 13 no leve. As quatro normais nulas do arquivo completo já existiam em `estrutura_pernas`, fora das peças vestidas.
 
 #### Roteiro para converter a próxima peça
 
@@ -359,7 +359,7 @@ Na versão clássica, a contagem de triângulos por conjunto após o acabamento 
 
 | Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 537.540 | 614.902 | 238.882 | 184.962 | 488.870 | 317.472 | 260.780 | 238.844 | 334.848 | 569.782 | 1.993.966 |
+| 537.540 | 633.514 | 238.882 | 184.962 | 488.870 | 376.492 | 260.780 | 238.844 | 334.848 | 569.782 | 1.993.966 |
 
 Orçamento de referência da EX
 
