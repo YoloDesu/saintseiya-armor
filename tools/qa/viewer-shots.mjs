@@ -40,6 +40,10 @@ const SHOTS = [
   { name: 'classica-montada', form: 'montada', version: 'classica', keys: ZOOM },
   // the classic peitoral up close: the proof of concept of the close-up finish (kit.premium)
   { name: 'classica-perto', form: 'montada', version: 'classica', focus: 'peitoral', keys: ['ArrowUp'] },
+  // The front view hides the outside of the forearm and the back of the glove.
+  { name: 'classica-emblema', form: 'montada', version: 'classica', focus: 'peitoral', keys: ZOOM },
+  { name: 'classica-punho', form: 'montada', version: 'classica', focus: 'bracelete-e', keys: Array(10).fill('ArrowRight') },
+  { name: 'classica-dorso', form: 'montada', version: 'classica', focus: 'manopla-e', keys: Array(11).fill('ArrowRight') },
   ...['elmo', 'cinturao', 'saiote', 'ombreira-e', 'bracelete-e', 'manopla-e', 'coxal-e', 'perneira-e',
       'dorsal', 'asa-e'].map((focus) => ({
     name: 'classica-' + focus, form: 'montada', version: 'classica', focus,
