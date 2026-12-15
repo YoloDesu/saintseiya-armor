@@ -86,43 +86,114 @@ COLLAR = [(0.024, 0.142, 1), (0.032, 0.170), (0.058, 0.196), (0.094, 0.220), (0.
           (0.146, 0.228), (0.146, 0.192, 1), (0.104, 0.166), (0.060, 0.146)]
 
 
+def _statue_collar_surface():
+    """Unified flared stand-collar around the neck for the classic shop statue.
+    Wraps continuously from the front throat dip above the oval cabochon up around both sides
+    of the neck, flaring gently outward in front while staying cleanly inside the classic
+    pauldron neck opening (min_x ~ 0.072 at z=0)."""
+    def fn(u, v):
+        th = u / 0.074
+        rise = np.maximum(0.0, v - 0.142)
+        front = np.maximum(0.0, np.cos(th))
+        rx = 0.056 + (0.075 + 0.22 * front) * rise
+        rz = 0.091 + (0.15 + 0.10 * front) * rise
+        return np.stack([rx * np.sin(th), v, 0.016 + rz * np.cos(th)], axis=1)
+    return Surface(fn)
+
+
+def _statue_chest_surface():
+    """Base chest shell with a gentle smooth convex swell across the lower sternum chevron."""
+    base = chest_surface(pecs=False)
+
+    def fn(x, y):
+        P = base.fn(x, y)
+        P[:, 2] += _soft_bump(x, y, 0.0, -0.025, 0.19, 0.085, 0.010, 1.4)
+        return P
+    return Surface(fn)
+
+
 def _statue_badge(shell):
-    """The shop statue has an open double C, a short fluted drop and a seven-sided shield.
-    Stand the die upright. Projecting it along the torso normals stretches the top
-    corners over the collar and turns the flat shoulders into an arch.
+    """Shop statue central chest assembly (geral_frente_estatua.png):
+    - Seven-sided shield with a wide slanted outer facet skirt, crisp thin raised bezel wall,
+      and deep recessed inner gold well;
+    - Tight inward-curling double-C ram's-horn scrolls meeting cleanly at the waist, plus a
+      sharp faceted diamond dart pointing into the bottom V of the well;
+    - Continuous standing U-collar wrapping from the front throat dip up around both sides of
+      the neck, framing the central trapezoidal oval cabochon panel and two small side bosses.
     """
-    die = Surface(lambda x, y: np.column_stack((x, y, .155 - .78*x*x - .55*(y-.076)**2)))
-    shield = np.array([(-42, 155), (-78, 94), (-58, 14), (0, -24),
-                       (58, 14), (78, 94), (42, 155)]) * .001
-    # Loft the back of the casting into the shell, retaining the die's rolled front edge.
-    body = _underside(slab(shield, t=.036, bevel=.005, step=.0025, slot='trim'))
+    die = Surface(lambda x, y: np.column_stack((x, y, .158 - .74*x*x - .50*(y-.074)**2)))
+    shield = np.array([(-45, 152), (-81, 92), (-62, 20), (0, -15),
+                       (62, 20), (81, 92), (45, 152)]) * .001
+    # Loft the solid shield backing from inside the chest shell out to the recessed well floor
+    # (z_die = -4.2 mm). Its steep outer bevel gives the wide bright slanted skirt seen on the statue.
+    body = _underside(slab(shield, t=.035, bevel=.0055, step=.0024, slot='gold'))
     x, y, z = body.V.T
-    back = shell.map(np.column_stack((x, y, np.full_like(x, .0048))))
-    front = die.map(np.column_stack((x, y, z-.036)))
-    t = np.clip(z[:, None] / .030, 0, 1)
-    body.V = front + (1 - t) * (back - die.map(np.column_stack((x, y, np.full_like(x, -.036)))))
-    center = [0, .075]
-    field = (shield - center)*.865 + center
-    parts = [body, die.wrap(slab(field, t=.0048, bevel=.002, step=.0026, slot='gold')
-                            .xform(M((0, 0, -.001)))),
-             plate_rim(die, shield, .007, .00155, .0015, -.0006, 'pale')]
-    # The horns turn back towards the outside. Keep the two oval openings
-    # completely clear. The lower lips broaden just before their upturned tips.
-    horn = [(38, 92, .42, .6), (46, 112, 10, 7), (32, 125, 12, 10), (19, 119, 9, 9),
-            (10, 114.85, 7, 8), (5.1, 104, 4, 6), (5.1, 90, 4.65, 6),
-            (5.1, 76, 4.8, 7), (11, 64, 11, 10), (24, 62, 10.5, 11),
-            (37, 60, 11, 10), (48, 69, 7, 7), (48, 80, .48, .65)]
-    parts.extend(leaf(die, .0038, horn, s) for s in (-1, 1))
-    parts.append(leaf(die, .0038, [(0, 74, .6, .9), (0, 64, 3, 5), (0, 53, 7, 9), (0, 42, 9, 10),
-                                  (0, 32, 9, 10), (0, 17, 6, 6), (0, 7, .5, .9)]))
-    # Low neck plate behind the bezel, with its inset oval and polished cabochon.
-    collar = outline(sym([(0, .135), (.052, .14, 1), (.036, .196, 1), (0, .197)]))
-    parts.append(shell.wrap(_underside(slab(collar, t=.014, step=.002, bevel=.003))
-                            .xform(M((0, 0, .002)))))
-    parts.append(shell.wrap(slab(ellipse(0, .173, .016, .019), t=.007, bevel=.0028, step=.0016, slot='trim')
-                            .xform(M((0, 0, .015)))))
-    parts.append(shell.wrap(kit.ellipsoid((0, .173, .0225), (.010, .013, .005),
-                                         seg=kit.dense(64, 24), rings=kit.dense(32, 12), slot='pale')))
+    back = shell.map(np.column_stack((x, y, np.full_like(x, .0045))))
+    front = die.map(np.column_stack((x, y, z - .0392)))
+    t = np.clip(z[:, None] / .028, 0, 1)
+    body.V = front + (1 - t) * (back - die.map(np.column_stack((x, y, np.full_like(x, -.0392)))))
+
+    # Crisp narrow proud 7-sided bezel wall inset slightly onto the top shoulder of body,
+    # rising 5.8 mm above the recessed inner gold well (zero coplanar faces, pure gold trim).
+    center = np.array([0.0, 0.072])
+    bezel_out = kit.orient((shield - center) * .968 + center, True)
+    bezel_well = kit.offset(bezel_out, 0.0072)
+    bezel = slab(bezel_out, holes=[bezel_well], t=.0088, bevel=.0022, step=.0019, slot='trim')
+    parts = [body, die.wrap(bezel.xform(M((0, 0, -.0072))))]
+
+    # Recessed well floor sits at z_die = -0.0042.
+    # Tighter, rounder double-C ram's-horn scrolls with strictly collinear Bézier handles at
+    # every interior joint (idx 3, 6, 9) so curvature stays continuous with zero pinch/notch.
+    well_z = -.0042
+    horn = [
+        (30, 96, .48, .7), (49, 108, 11.8, 9.5), (35, 132, 13.4, 11.6), (18, 124, 11.0, 10.6),
+        (9.5, 120, 7.6, 9.0), (4.2, 104, 4.4, 7.6), (4.2, 88, 4.8, 7.8),
+        (4.2, 72, 5.0, 8.0), (12, 54, 11.8, 11.0), (29, 54, 12.2, 11.4),
+        (44, 54, 11.8, 11.0), (53, 68, 8.8, 9.0), (44, 82, .52, .85),
+    ]
+    parts.extend(leaf(die, well_z, horn, s) for s in (-1, 1))
+    # Razor-sharp faceted diamond/spearhead dart emerging from the waist (offset +0.3 mm in z
+    # so buried soles never overlap coplanarly).
+    parts.append(leaf(die, well_z + .0003, [
+        (0, 75, .65, 1.4), (0, 64, 4.0, 6.5), (0, 52, 9.2, 11.4), (0, 41, 10.0, 12.0),
+        (0, 29, 8.2, 10.2), (0, 14, 4.8, 6.2), (0, 1, .38, .75),
+    ]))
+
+    # Continuous standing U-collar on _statue_collar_surface: one seamless piece sweeping from
+    # the low flat front dip above the throat oval up around both sides of the neck (no slit).
+    neck = _statue_collar_surface()
+    collar_half = [
+        (0.0, 0.138), (0.048, 0.142), (0.094, 0.160), (0.130, 0.188, 1),
+        (0.124, 0.222, 1), (0.104, 0.231), (0.078, 0.229), (0.056, 0.214),
+        (0.037, 0.194, 1), (0.0, 0.196),
+    ]
+    collar_loop = outline(sym(collar_half))
+    parts.append(chased_plate(neck, collar_loop, .010, [], bevel=.0030, step=.0020, inner='inner'))
+    parts.append(plate_rim(neck, collar_loop, .0048, .0025, .0024, .0095, 'trim'))
+    # Continuous inner accent rim tracing the top curved lip from one side down across the throat
+    # and up the other side (stays clear of the central oval bezel below it).
+    lip_line = spline([
+        (-0.118, 0.215), (-0.096, 0.220), (-0.070, 0.214), (-0.044, 0.189),
+        (0.0, 0.189),
+        (0.044, 0.189), (0.070, 0.214), (0.096, 0.220), (0.118, 0.215),
+    ], False, 16)
+    parts.append(neck.wrap(ribbon(lip_line, .0013, .0012, z0=.0096, taper=.06, slot='pale')))
+    # Two crisp diagonal V-ribs framing the central throat cabochon trapezoid (from the upper
+    # corners of the shield up to the front corners of the collar U-dip), plus the small teardrop
+    # corner boss nestled outside each rib, exactly as on geral_frente_estatua.png.
+    for s in (1, -1):
+        rib = spline([(0.029 * s, 0.150), (0.034 * s, 0.170), (0.037 * s, 0.186)], False, 10)
+        parts.append(neck.wrap(ribbon(rib, .0023, .0023, z0=.0096, taper=.08, slot='trim')))
+        parts.append(neck.wrap(kit.ellipsoid((0.046 * s, 0.165, 0.0110), (0.0055, 0.0092, 0.0046),
+                                             seg=kit.dense(40, 16), rings=kit.dense(22, 10), slot='trim')))
+    # Prominent vertical oval bezel & domed golden cabochon centered in the throat panel.
+    parts.append(neck.wrap(slab(ellipse(0, .167, .0145, .0180, n=64), t=.0072, bevel=.0028,
+                                step=.0015, slot='trim').xform(M((0, 0, .0085)))))
+    parts.append(neck.wrap(kit.ellipsoid((0, .167, .0158), (.0092, .0128, .0054),
+                                         seg=kit.dense(64, 24), rings=kit.dense(32, 12), slot='gold')))
+    # Subtle vertical center facet ridge on the oval cabochon (visible in ref_emblema_gola.png).
+    parts.append(neck.wrap(ribbon(np.array([(0.0, 0.159), (0.0, 0.175)]), .0012, .0013,
+                                  z0=.0204, taper=.35, slot='trim')))
     return parts
 
 
@@ -184,20 +255,33 @@ def _legacy_badge(geos, surf, fine):
 
 def chest():
     fine = kit.PREMIUM  # the close-up finish also fixes the fits marked below (classic peitoral)
-    surf = chest_surface(pecs=False)
-    half = [
-        (0.0, -0.045), (0.06, -0.032), (0.13, -0.018), (0.2, 0.0), (0.262, 0.034),
-        (0.292, 0.09), (0.278, 0.142), (0.222, 0.168), (0.168, 0.212, 1), (0.112, 0.2),
-        (0.074, 0.166), (0.036, 0.14), (0.0, 0.132),
-    ]
-    ctrl = sym(half)
-    side_marks = []
-    for s in (1, -1):
-        side_marks.append((spline([(0.236 * s, 0.012), (0.266 * s, 0.062), (0.258 * s, 0.112), (0.222 * s, 0.146)], False, 14), 0.0022, 0.0026))
-        side_marks.append((spline([(0.214 * s, 0.000), (0.240 * s, 0.050), (0.236 * s, 0.098)], False, 10), 0.0018, 0.0022))
-    geos = [chased_plate(surf, outline(ctrl), T, side_marks, bevel=0.0022, step=0.0034, inner='inner', panel=0.021)]
-    geos.append(_border(ctrl, surf))
-    geos.append(_double(ctrl, surf))
+    statue = fine and variant.classic()
+    surf = _statue_chest_surface() if statue else chest_surface(pecs=False)
+    if statue:
+        # Deeper sternum V-chevron below the central shield, mirror-smooth polished field with
+        # a single bold raised perimeter lip (no panel lines or side slashes on the statue).
+        half = [
+            (0.0, -0.072, 1), (0.062, -0.054), (0.128, -0.032), (0.195, -0.002), (0.260, 0.036),
+            (0.290, 0.090), (0.278, 0.142), (0.222, 0.168), (0.168, 0.212, 1), (0.112, 0.200),
+            (0.072, 0.166), (0.036, 0.142), (0.0, 0.134),
+        ]
+        ctrl = sym(half)
+        geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0026, step=0.0028, inner='inner'),
+                _border(ctrl, surf, inset=0.0068, w=0.0032, h=0.0026, z=T, slot='trim')]
+    else:
+        half = [
+            (0.0, -0.045), (0.06, -0.032), (0.13, -0.018), (0.2, 0.0), (0.262, 0.034),
+            (0.292, 0.09), (0.278, 0.142), (0.222, 0.168), (0.168, 0.212, 1), (0.112, 0.2),
+            (0.074, 0.166), (0.036, 0.14), (0.0, 0.132),
+        ]
+        ctrl = sym(half)
+        side_marks = []
+        for s in (1, -1):
+            side_marks.append((spline([(0.236 * s, 0.012), (0.266 * s, 0.062), (0.258 * s, 0.112), (0.222 * s, 0.146)], False, 14), 0.0022, 0.0026))
+            side_marks.append((spline([(0.214 * s, 0.000), (0.240 * s, 0.050), (0.236 * s, 0.098)], False, 10), 0.0018, 0.0022))
+        geos = [chased_plate(surf, outline(ctrl), T, side_marks, bevel=0.0022, step=0.0034, inner='inner', panel=0.021)]
+        geos.append(_border(ctrl, surf))
+        geos.append(_double(ctrl, surf))
     # Pectorals: tall, fairly flat plates whose top runs level from the medallion's upper corners
     # out to the shoulder, with a crisp rim and the lower edge sweeping up toward the armpit.
     psurf = _pec_surface()
@@ -205,22 +289,23 @@ def chest():
         pec_ctrl = [(0.060 * s, 0.012, 1), (0.120 * s, 0.008), (0.176 * s, 0.026), (0.222 * s, 0.062),
                     (0.236 * s, 0.108), (0.210 * s, 0.152, 1), (0.150 * s, 0.154), (0.078 * s, 0.150, 1),
                     (0.070 * s, 0.092)]
-        if fine and variant.classic():
-            # One deep return on each breast, below the low shoulder of the bezel.
-            pec_ctrl = [(x*s/1000, y/1000, *k) for x,y,*k in [
-                (38, 32, 1), (102, 38), (152, 29), (200, 8, 1), (230, 51, 1),
-                (222, 112), (205, 146, 1), (132, 150), (31, 144, 1)]]
+        if statue:
+            # Distinct upper breastplate tier ending cleanly above the gleaming lower chest
+            # chevron, with a sharp outer-lower corner and a wide bold sweeping breast scroll.
+            pec_ctrl = [(x * s / 1000, y / 1000, *k) for x, y, *k in [
+                (40, 32, 1), (105, 25), (166, 26), (214, 42, 1),
+                (224, 98), (206, 146, 1), (132, 150), (34, 144, 1)]]
             # Seat the whole back on the shell. A constant offset following the raised
             # dome brings part of the lower face back out through the base plate.
-            plate = slab(outline(pec_ctrl), t=.013, bevel=.0038, step=.0022)
-            t = np.clip(plate.V[:, 2:3] / .009, 0, 1)
-            plate.V[:, 2] += .003
-            plate.V = (1-t)*surf.map(plate.V) + t*psurf.map(plate.V)
-            geos += [plate, _border(pec_ctrl, psurf, inset=.008, w=.0026, z=.0162),
-                     leaf(psurf, .016, [
-                         (55, 89, 4, 3), (105, 89, 13, 8), (125, 118, 14, 10), (161, 111, 12, 11),
-                         (197, 104, 13, 11), (190, 56, 18, 11), (159, 63, 10, 8),
-                         (150, 65, 7, 6), (144, 73, 3, 3), (144, 80, .48, .8)], s)]
+            plate = slab(outline(pec_ctrl), t=.0125, bevel=.0036, step=.0020)
+            t = np.clip(plate.V[:, 2:3] / .0085, 0, 1)
+            plate.V[:, 2] += .0035
+            plate.V = (1 - t) * surf.map(plate.V) + t * psurf.map(plate.V)
+            geos += [plate, _border(pec_ctrl, psurf, inset=.0072, w=.0028, h=.0024, z=.0160),
+                     leaf(psurf, .0158, [
+                         (58, 86, 5.5, 4.8), (104, 92, 13.5, 9.2), (126, 126, 15.0, 11.8), (156, 118, 13.8, 11.6),
+                         (186, 110, 14.5, 11.5), (176, 51, 16.5, 11.5), (146, 55, 10.8, 8.6),
+                         (131, 57, 7.2, 6.5), (125, 72, 3.6, 3.8), (133, 83, .45, .8)], s)]
             continue
         # the figure's pectoral scroll: from the medallion's upper corner the arm runs out along the
         # top of the plate and rolls down into its eye at the outer end; a small curl sits beside it
@@ -239,12 +324,11 @@ def chest():
         geos.append(_border(pec_ctrl, psurf, inset=0.0075, w=0.0026, z=0.0155, clear=rim_clear))
         geos.append(_relief(scroll, psurf, w=0.0085, h=0.0075, z=0.0165, taper=0.08))
         geos.append(_relief(flourish, psurf, w=0.0060, h=0.0058, z=0.0165, taper=0.12))
-    if fine and variant.classic():
+    if statue:
         geos.extend(_statue_badge(surf))
     else:
         _legacy_badge(geos, surf, fine)
-    # One smooth, domed abdominal plate tucked under the chest's lower edge, with the faint
-    # crease down the middle that the figure has (no lames).
+    # One smooth, domed abdominal plate tucked under the chest's lower edge.
     base = chest_surface(pecs=False)
 
     def belly_fn(x, y):
@@ -252,19 +336,33 @@ def chest():
         P[:, 2] += bump(x, y, 0.0, -0.128, 0.16, 0.088, 0.015, 1.6)
         return P
     belly = Surface(belly_fn)
-    abd = sym([(0.0, -0.214, 1), (0.114, -0.205, 1), (0.127, -0.150), (0.141, -0.075),
-               (0.149, 0.004, 1), (0.085, -0.008), (0.0, -0.018)])
-    crease = [(spline([(0.0, -0.052), (0.0, -0.125), (0.0, -0.196)], False, 10), 0.0034, 0.0016)]
-    # (close-up finish: tucked 1.5 mm deeper, its rim no longer pokes through the shell's inner face)
-    tuck = -0.0110 if fine else -0.0095
-    geos.append(chased_plate(belly, outline(abd), 0.0085, crease, bevel=0.003, step=0.0026,
-                             lift=tuck, inner='inner', panel=0.012))
-    geos.append(_border(abd, belly, inset=0.0055, w=0.0018, h=0.0018, z=0.0085 + tuck))
-    # the EX abdomen is segmented: two curved ridges across the plate
-    for y0, half in (() if variant.classic() else ((-0.072, 0.128), (-0.142, 0.112))):
-        ridge = spline([(-half, y0 + 0.012), (-half * 0.5, y0 - 0.006), (0.0, y0 - 0.012),
-                        (half * 0.5, y0 - 0.006), (half, y0 + 0.012)], False, 16)
-        geos.append(_relief(ridge, belly, w=0.0042, h=0.0036, z=0.0085 + tuck, taper=0.1))
+    if statue:
+        # Reach cleanly down into the waist belt (zero floating gap) with a broad smooth central
+        # belly framed by subtle curved oblique flank lines (no harsh center vertical slit).
+        abd = sym([(0.0, -0.242, 1), (0.118, -0.236, 1), (0.132, -0.155), (0.145, -0.075),
+                   (0.152, -0.004, 1), (0.085, -0.018), (0.0, -0.028)])
+        obliques = [
+            (spline([(0.078 * s, -0.056), (0.066 * s, -0.130), (0.052 * s, -0.214)], False, 14), 0.0036, 0.00085)
+            for s in (1, -1)
+        ]
+        tuck = -0.0120
+        geos.append(chased_plate(belly, outline(abd), 0.0085, obliques, bevel=0.003, step=0.0024,
+                                 lift=tuck, inner='inner'))
+        geos.append(_border(abd, belly, inset=0.0055, w=0.0018, h=0.0018, z=0.0085 + tuck))
+    else:
+        abd = sym([(0.0, -0.214, 1), (0.114, -0.205, 1), (0.127, -0.150), (0.141, -0.075),
+                   (0.149, 0.004, 1), (0.085, -0.008), (0.0, -0.018)])
+        crease = [(spline([(0.0, -0.052), (0.0, -0.125), (0.0, -0.196)], False, 10), 0.0034, 0.0016)]
+        # (close-up finish: tucked 1.5 mm deeper, its rim no longer pokes through the shell's inner face)
+        tuck = -0.0110 if fine else -0.0095
+        geos.append(chased_plate(belly, outline(abd), 0.0085, crease, bevel=0.003, step=0.0026,
+                                 lift=tuck, inner='inner', panel=0.012))
+        geos.append(_border(abd, belly, inset=0.0055, w=0.0018, h=0.0018, z=0.0085 + tuck))
+        # the EX abdomen is segmented: two curved ridges across the plate
+        for y0, half in (() if variant.classic() else ((-0.072, 0.128), (-0.142, 0.112))):
+            ridge = spline([(-half, y0 + 0.012), (-half * 0.5, y0 - 0.006), (0.0, y0 - 0.012),
+                            (half * 0.5, y0 - 0.006), (half, y0 + 0.012)], False, 16)
+            geos.append(_relief(ridge, belly, w=0.0042, h=0.0036, z=0.0085 + tuck, taper=0.1))
     return geos
 
 
