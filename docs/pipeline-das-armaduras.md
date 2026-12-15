@@ -424,7 +424,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 2. Generalizar `build_sagittarius.py` num build comum (peças, `TOGETHER`, `REQUIRED`, verificação e exportação como parâmetros da armadura).
 3. Versionar a exportação de poses e o render de montagem (`tools/qa/export-poses.ts` e `tools/blender/render_assembly.py`).
 4. Estender o QA visual para escolher a armadura pela URL.
-5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (meshopt) e GTAO em meia resolução.
+5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (`EXT_meshopt_compression` + `KHR_mesh_quantization`), GTAO em meia resolução, picking acelerado e perfis adaptativos. A análise completa medida e a matriz de decisões (Ondas P0–P3) estão em [`docs/otimizacao-desempenho.md`](otimizacao-desempenho.md).
 6. Levar o acabamento de close-up (seção 4.9) às demais peças e à EX, uma peça por vez, validando com `qa_closeup.py`. Quando todas estiverem convertidas, ligue `kit.PREMIUM` por padrão e remova as condicionais `fine`.
 
 ## 12. Checklist de uma nova armadura
