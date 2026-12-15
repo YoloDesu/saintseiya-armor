@@ -258,11 +258,14 @@ def chest():
     statue = fine and variant.classic()
     surf = _statue_chest_surface() if statue else chest_surface(pecs=False)
     if statue:
-        # Deeper sternum V-chevron below the central shield, mirror-smooth polished field with
-        # a single bold raised perimeter lip (no panel lines or side slashes on the statue).
+        # Subtle M-shaped lower chest rim matching geral_frente_estatua.png:
+        # central sternum point dipping gently down, soft arches rising over each upper side
+        # of the abdomen, then dropping into sculpted outer ribcage wings before sweeping up
+        # toward the armpits. Mirror-smooth polished field with a bold raised perimeter lip.
         half = [
-            (0.0, -0.072, 1), (0.062, -0.054), (0.128, -0.032), (0.195, -0.002), (0.260, 0.036),
-            (0.290, 0.090), (0.278, 0.142), (0.222, 0.168), (0.168, 0.212, 1), (0.112, 0.200),
+            (0.0, -0.066, 1), (0.036, -0.052), (0.072, -0.045), (0.118, -0.052),
+            (0.168, -0.068), (0.204, -0.062), (0.244, -0.022), (0.278, 0.042),
+            (0.288, 0.098), (0.278, 0.142), (0.222, 0.168), (0.168, 0.212, 1), (0.112, 0.200),
             (0.072, 0.166), (0.036, 0.142), (0.0, 0.134),
         ]
         ctrl = sym(half)
@@ -293,8 +296,8 @@ def chest():
             # Distinct upper breastplate tier ending cleanly above the gleaming lower chest
             # chevron, with a sharp outer-lower corner and a wide bold sweeping breast scroll.
             pec_ctrl = [(x * s / 1000, y / 1000, *k) for x, y, *k in [
-                (40, 32, 1), (105, 25), (166, 26), (214, 42, 1),
-                (224, 98), (206, 146, 1), (132, 150), (34, 144, 1)]]
+                (44, 34, 1), (112, 26), (174, 16), (206, 26, 1),
+                (224, 92), (206, 146, 1), (132, 150), (34, 144, 1)]]
             # Seat the whole back on the shell. A constant offset following the raised
             # dome brings part of the lower face back out through the base plate.
             plate = slab(outline(pec_ctrl), t=.0125, bevel=.0036, step=.0020)
