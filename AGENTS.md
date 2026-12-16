@@ -157,6 +157,54 @@ Both are idempotent: re-runs replace the block delimited by the ai-memory
 start/end HTML-comment markers, without disturbing the rest of the file.
 <!-- ai-memory:end -->
 
+## Blender — 3D Modeling Guidelines
+
+### Core tools
+- Blender MCP
+- Blender Python API (bpy)
+- BMesh API (bmesh)
+- Geometry Nodes
+- Non-destructive modifiers
+
+### Modeling requirements
+
+- Prefer direct Blender Python API access over GUI automation whenever appropriate.
+- Use BMesh for topology inspection, mesh validation and targeted geometry repairs.
+- Use Geometry Nodes to build reusable procedural systems for recurring armor components.
+- Prefer non-destructive and parametric modeling whenever possible.
+- Use mathematically smooth curves for decorative trims, engravings and ornamental details.
+- Preserve intentional openings, individual armor pieces, object hierarchy, pivots and disassembly functionality.
+- Avoid indiscriminate remeshing, subdivision and destructive mesh operations.
+
+### Reusable procedural systems
+
+Develop reusable node groups and Python utilities for:
+
+- Rivets and decorative fasteners.
+- Ornamental trims and borders.
+- Metallic feathers and wings.
+- Engravings and raised reliefs.
+- Segmented armor plates.
+- Repeated symmetrical components.
+- Consistent bevels and edge finishing.
+
+### Quality assurance
+
+- Inspect geometry through BMesh before and after significant modifications.
+- Detect unintended intersections, duplicate vertices, degenerate faces and invalid normals.
+- Distinguish rendering artifacts from actual geometry defects.
+- Validate changes visually through Blender MCP using multiple angles and extreme close-ups.
+- Compare before and after screenshots under identical lighting and camera conditions.
+- Never consider successful script execution sufficient proof of modeling quality.
+- Validate evaluated geometry, materials and hierarchy after GLB export.
+
+### Project memory
+
+- Retrieve relevant project context from ai-memory before modifying assets.
+- Record successful techniques, reusable node groups, technical decisions and unresolved defects.
+- Maintain consistent modeling standards across all twelve Gold Cloths.
+- Preserve editable Blender master files and version-controlled procedural scripts.
+
 ## Armaduras (modelagem e visualizador)
 
 Ao criar, modificar ou otimizar uma armadura, siga `docs/pipeline-das-armaduras.md`: arquitetura Blender → GLB → three.js, regras de armadura vazia, linguagem visual, orçamento e o checklist de testes (auditoria no build, `node tools/qa/viewer-shots.mjs`, testes unitários). Atualize esse documento quando o processo mudar.
