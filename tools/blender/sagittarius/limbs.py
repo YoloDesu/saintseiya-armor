@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from armorkit import kit
-from armorkit.kit import FLAT, M, Surface, aim_matrix, ellipse, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
+from armorkit.kit import FLAT, Geo, M, Surface, aim_matrix, ellipse, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
 from .common import bump, chased_plate, cylinder, interp, interp_c1, outline, plate_rim, plate_rivets, sym
 from .wings import feather
 from . import variant
@@ -304,121 +304,308 @@ def _finger_lames(joints, r, front):
 
 
 def _statue_glove():
-    """Shop-statue gauntlet (geral_frente_estatua.png): slim wrist collar clearing the flared
-    bracer cuff, sleek contoured dorsal shell with sweeping radial thumb-hinge collar, bold
-    thick-beveled dorsal shield with a proud stepped perimeter frame around a recessed crowned
-    field, metacarpal knuckle bolster, and articulated hollow finger & thumb lames."""
-    # A narrow bracelet inside the flared end of the bracer. The two local axes meet at ~8 deg;
-    # delay the flare until the entire circumference clears the cuff, including inside the bend.
-    wrist = [(34, -.7), (36, -1), (37, -3), (37, -15), (37.5, -17), (39, -18.5),
-             (43, -20), (45, -22), (45, -24), (44, -26), (41, -28),
-             (37, -28), (35, -26), (33, -18), (32, -4), (32, -2)]
-    parts = [lathe(np.array(wrist)*.001, seg=kit.dense(88, 40), closed_profile=True, slot='gold')]
+    """Shop-statue fingerless gauntlet (geral_frente_estatua.png & geral_frente_exposicao.jpg):
+    slim wrist collar clearing the flared bracer cuff, seamless 360-degree hollow fingerless
+    glove shell wrapping the back of the hand, ulnar flank, cupped palm and radial index-thumb
+    web (dark inner lining, wide open beveled fingerless mouth at the knuckles with a raised hem
+    cuff band so all four fingers emerge freely), bold thick-beveled dorsal shield with proud
+    stepped perimeter frame around a recessed crowned field, and an organically lofted open
+    fingerless thumb cuff rising smoothly from the curved radial thumb-saddle seam (no finger or
+    thumb phalanges in either worn or object form)."""
+    # Slim tailored wrist collar inside the flared end of the bracer (clears the ~8 deg bend).
+    wrist = [(33.5, -.7), (35.5, -1), (36.5, -3), (36.5, -15), (37.0, -17), (39.5, -18.5),
+             (43.8, -20), (45.2, -22), (45.2, -24.5), (44.0, -26.5), (41.0, -28),
+             (36.0, -28), (34.5, -26), (32.5, -18), (31.5, -4), (31.5, -2)]
+    parts = [lathe(np.array(wrist) * .001, seg=kit.dense(88, 40), closed_profile=True, slot='gold')]
 
-    # Flatten the back of the hand towards the knuckles so the dorsal plate sits directly over
-    # the roots of the four fingers (open palm, inner slot inside for the empty-armour rule).
-    def back(u, y):
-        t = u / .054
-        x = .042 + .226 * (y + .025) - .034 * (1 - np.cos(t))
-        return np.stack([x, y, -.054 * np.sin(t)], axis=1)
+    # Anatomical elliptical hand surface (theta=0 at back of hand +x, +pi/2 ulnar -z,
+    # pi palm -x, -pi/2 radial/thumb +z). Flattens sleekly from the round wrist (-0.020) toward
+    # the wider, flatter metacarpal knuckle arch (-0.112), with subtle dorsal knuckle contour and
+    # cupped palm clearing the bow grip in both worn and object forms.
+    def hand_xyz(th, y, offset=0.0):
+        ty = np.clip((-y - .020) / .092, 0.0, 1.0)
+        s = ty * ty * (3.0 - 2.0 * ty)
+        rx_back = .0335 - .0070 * s        # sleek tailored dorsal profile (clears bow cleanly)
+        rx_palm = .0320 - .0150 * s        # cupped palm profile
+        rz = .0390 + .0110 * s             # widens across the 4 metacarpals
+        ct, st = np.cos(th), np.sin(th)
+        w_back = 0.5 * (1.0 + ct)
+        rx = rx_palm + (rx_back - rx_palm) * w_back
+        palm_cup = .0036 * s * np.maximum(0.0, -ct) ** 2.2
+        # Subtle anatomical swell across the 4 metacarpal knuckles near the distal dorsal arch
+        knuckle_bump = .0022 * np.exp(-((y + .100) / .012) ** 2) * np.maximum(0.0, ct) ** 2.0
+        # Compute surface point and approximate outward radial normal for clean uniform wall offset
+        x = (rx - palm_cup + knuckle_bump) * ct + .0035 * s
+        z = -rz * st
+        nx = ct / np.maximum(rx, .01)
+        nz = -st / np.maximum(rz, .01)
+        nlen = np.hypot(nx, nz)
+        x = x + offset * (nx / nlen)
+        z = z + offset * (nz / nlen)
+        return np.stack([x, y, z], axis=-1)
 
-    palm = Surface(back)
-    outline_mm = [(-54, -24, 1), (-31, -20), (0, -19), (32, -20), (57, -25, 1),
-                  (63, -55), (56, -86), (40, -101), (14, -108), (-13, -110),
-                  (-41, -106), (-56, -93), (-57, -72), (-52, -48)]
-    contour = outline([(u * .001, v * .001, *k) for u, v, *k in outline_mm])
-    parts += [chased_plate(palm, contour, .0048, [], bevel=.0020, step=.0022, inner='inner'),
-              plate_rim(palm, contour, .0046, .0018, .0017, .0042)]
+    hand = Surface(lambda u, y: hand_xyz(u / .044, y, 0.0))
 
-    # Sweeping curved radial collar seam framing the thumb base (visible on the statue's right hand
-    # where the thumb metacarpal meets the dorsal shell along the front/+z edge, u < 0).
-    thumb_seam = spline([
-        (-.047, -.027), (-.051, -.045), (-.050, -.068), (-.044, -.089),
-    ], False, 14)
-    parts.append(_line(palm, thumb_seam, .0050, w=.0021, h=.0020, slot='trim', taper=.10))
+    # Seamless 360-degree hollow fingerless glove shell (closed wrist ring around th in [0, 2*pi),
+    # sweeping down to the knuckles on the dorsal back (+x, y ~ -0.102) and arching cleanly open
+    # across the lower palm (-x, y ~ -0.050) so the fingers and palm-grip cradle stay completely
+    # open/vazada — matching both the fingerless statue glove and the centaur bow/arrow grip!).
+    def mouth_y(th):
+        # Dorsal (+x, th=0): extends cleanly down over the 4 knuckles to -0.101 m.
+        # Ulnar/radial flanks (+-90 deg): sweep smoothly upward to -0.062 m (clearing bow grip).
+        # Palm (-x, th=180 deg): arches cleanly open at -0.048 m (sleek wrist-palm strap, open grip!).
+        c = np.cos(th + .10)
+        return -.069 - .027 * c - .0055 * np.cos(2.0 * th)
 
-    # Subtle curved metacarpal knuckle bolster just below the dorsal shield, bridging smoothly
-    # into the four proximal finger roots (tucked cleanly inside the dorsal contour).
-    knuckle_ctrl = [
-        (-.038, -.096), (-.018, -.093), (.018, -.093), (.037, -.095),
-        (.040, -.101), (.016, -.106), (-.016, -.107), (-.040, -.102),
-    ]
-    parts.append(chased_plate(palm, outline(knuckle_ctrl), .0048, [], bevel=.0018, step=.0018,
-                              lift=.0017, slot='gold'))
+    T = .0042
+    bevel_r = .0017
+    n_th = kit.dense(112, 48)
+    th_1d = np.linspace(0.0, math.tau, n_th, endpoint=False)
+    y_top = np.full(n_th, -.020)
+    y_bot = mouth_y(th_1d)
 
-    # Large, thick-beveled dorsal hand shield (geral_frente_estatua.png): flat-swept horizontal
-    # top rim with crisp rounded-square upper corners, gently tapering flanks, smooth rounded
-    # shield bottom over the knuckles, and a proud raised perimeter frame enclosing a recessed
+    # Build a closed longitudinal cross-section profile (s_y in [0..1] from top to mouth, off in [0..T])
+    # traced continuously around the ring: outer wall down -> bottom bevel -> inner wall up -> top bevel.
+    n_len = kit.dense(32, 14)
+    s_down = np.linspace(0.0, 1.0, n_len)
+    # Outer wall from top bevel end to mouth bevel start
+    prof_sy, prof_off, prof_yadd, prof_slots = [], [], [], []
+    # 1) Outer wall going down (gold)
+    for k, sv in enumerate(s_down):
+        prof_sy.append(sv)
+        prof_off.append(T)
+        prof_yadd.append(-bevel_r * (1.0 - sv) + bevel_r * sv)
+        if k > 0:
+            prof_slots.append('gold')
+    # 2) Rounded 6-step distal fingerless lip from outer (T) around bottom edge to inner (0)
+    for step_i in range(1, 7):
+        ang = math.pi * step_i / 6.0  # 0 = outer face, pi/2 = distal tip, pi = inner face
+        prof_sy.append(1.0)
+        prof_off.append(T * 0.5 + (T * 0.5) * math.cos(ang))
+        prof_yadd.append(bevel_r - bevel_r * math.sin(ang) * 1.15)
+        prof_slots.append('gold' if step_i <= 3 else 'inner')
+    # 3) Inner hollow wall going back up to wrist (dark inner slot for empty-armour rule)
+    for k, sv in enumerate(s_down[::-1][1:]):
+        prof_sy.append(sv)
+        prof_off.append(0.0)
+        prof_yadd.append(-bevel_r * (1.0 - sv) + bevel_r * sv)
+        prof_slots.append('inner')
+    # 4) Top wrist lip closing back into outer wall inside the wrist collar
+    for step_i in range(1, 4):
+        ang = math.pi * step_i / 4.0
+        prof_sy.append(0.0)
+        prof_off.append(T * 0.5 - (T * 0.5) * math.cos(ang))
+        prof_yadd.append(-bevel_r + bevel_r * math.sin(ang))
+        prof_slots.append('inner' if step_i <= 1 else 'gold')
+    prof_slots.append('gold')  # closes last ring back to ring 0
+
+    n_p = len(prof_sy)
+    rings = []
+    for p_idx in range(n_p):
+        yv = y_top * (1.0 - prof_sy[p_idx]) + y_bot * prof_sy[p_idx] + prof_yadd[p_idx]
+        rings.append(hand_xyz(th_1d, yv, prof_off[p_idx]))
+    V_glove = np.vstack(rings)
+    F_glove, S_glove = [], []
+    for p_idx in range(n_p):
+        p_nxt = (p_idx + 1) % n_p
+        sl = prof_slots[p_idx]
+        r0, r1 = p_idx * n_th, p_nxt * n_th
+        for j in range(n_th):
+            jn = (j + 1) % n_th
+            # Outward CCW winding around the tube
+            F_glove.append((r0 + j, r1 + j, r1 + jn, r0 + jn))
+            S_glove.append(sl)
+    parts.append(Geo(V_glove, F_glove, 'gold', fslot=S_glove))
+
+    # Crisp raised hem cuff collar wrapping 360 degrees just above the open fingerless mouth
+    # (matching the hemmed fingerless cuff border in ref_mao_D_full_estatua.png).
+    hem_off = T - .0004
+    hem_r = .0016
+    n_hb = 10
+    hem_rings = []
+    for hb in range(n_hb):
+        ang = math.tau * hb / n_hb
+        yv = y_bot + .0052 + .0024 * math.sin(ang)
+        ov = hem_off + .0007 + hem_r * math.cos(ang)
+        hem_rings.append(hand_xyz(th_1d, yv, ov))
+    V_hem = np.vstack(hem_rings)
+    F_hem = []
+    for hb in range(n_hb):
+        hn = (hb + 1) % n_hb
+        r0, r1 = hb * n_th, hn * n_th
+        for j in range(n_th):
+            jn = (j + 1) % n_th
+            F_hem.append((r0 + j, r0 + jn, r1 + jn, r1 + j))
+    parts.append(Geo(V_hem, F_hem, 'trim'))
+
+    # Large, thick-beveled dorsal hand shield (ref_mao_E_estatua.png & ref_mao_D_full_estatua.png):
+    # horizontal upper edge with crisp rounded-square top corners, softly tapering flanks, rounded
+    # shield bottom over the knuckles, and a proud stepped perimeter frame enclosing a recessed
     # subtly crowned golden face.
     shield_ctrl = [
-        (0.0, -.102), (.024, -.098), (.040, -.086), (.045, -.059),
-        (.043, -.035), (.038, -.033), (.020, -.032), (0.0, -.032),
-        (-.020, -.032), (-.038, -.033), (-.043, -.035), (-.045, -.059),
-        (-.040, -.086), (-.024, -.098),
+        (0.0, -.092), (.019, -.088), (.031, -.077), (.0345, -.054),
+        (.033, -.033), (.029, -.030), (.0155, -.029), (0.0, -.029),
+        (-.0155, -.029), (-.029, -.030), (-.033, -.033), (-.0345, -.054),
+        (-.031, -.077), (-.019, -.088),
     ]
     shield_loop = outline(shield_ctrl)
 
     def crown(u, y):
-        pos = back(u, y)
-        # Smooth, gentle vertical crown across the center of the dorsal shield (no harsh ridge).
-        pos[:, 0] += .0046 * np.exp(-(u / .022) ** 2)
+        pos = hand_xyz(u / .044, y, 0.0)
+        # Smooth vertical crown across the center of the dorsal shield (no harsh ridge).
+        pos[:, 0] += .0045 * np.exp(-(u / .020) ** 2)
         return pos
 
     face = Surface(crown)
-    # Solid thick beveled dorsal shield body whose top face IS the recessed smooth inner gold field.
-    shield_body = slab(shield_loop, t=.0076, step=.00165, bevel=.0026, slot='gold')
-    blend_t = np.clip(shield_body.V[:, 2:3] / .005, 0, 1)
-    shield_body.V[:, 2] += .0026
-    shield_body.V = (1 - blend_t) * palm.map(shield_body.V) + blend_t * face.map(shield_body.V)
+    shield_body = slab(shield_loop, t=.0070, step=.0016, bevel=.0023, slot='gold')
+    blend_t = np.clip(shield_body.V[:, 2:3] / .0045, 0, 1)
+    shield_body.V[:, 2] += .0024
+    shield_body.V = (1 - blend_t) * hand.map(shield_body.V) + blend_t * face.map(shield_body.V)
     parts.append(shield_body)
 
-    # Proud stepped perimeter bezel wall built from explicit smooth inner/outer loops (zero
-    # offset folding -> 0 open edges in both full and lite builds, zero coplanar faces).
+    # Proud stepped perimeter bezel wall built from explicit smooth inner/outer loops.
     bezel_out = outline([
-        (0.0, -.100), (.023, -.096), (.0385, -.0845), (.0435, -.059),
-        (.0415, -.0365), (.0365, -.0345), (.019, -.0335), (0.0, -.0335),
-        (-.019, -.0335), (-.0365, -.0345), (-.0415, -.0365), (-.0435, -.059),
-        (-.0385, -.0845), (-.023, -.096),
+        (0.0, -.090), (.018, -.086), (.0295, -.0755), (.033, -.054),
+        (.0315, -.0345), (.0275, -.032), (.0145, -.031), (0.0, -.031),
+        (-.0145, -.031), (-.0275, -.032), (-.0315, -.0345), (-.033, -.054),
+        (-.0295, -.0755), (-.018, -.086),
     ])
     bezel_well = outline([
-        (0.0, -.0945), (.020, -.0905), (.033, -.080), (.0375, -.059),
-        (.0355, -.042), (.0315, -.040), (.017, -.0392), (0.0, -.0392),
-        (-.017, -.0392), (-.0315, -.040), (-.0355, -.042), (-.0375, -.059),
-        (-.033, -.080), (-.020, -.0905),
+        (0.0, -.0848), (.0152, -.081), (.0248, -.071), (.0278, -.054),
+        (.0265, -.040), (.0232, -.0375), (.0125, -.0368), (0.0, -.0368),
+        (-.0125, -.0368), (-.0232, -.0375), (-.0265, -.040), (-.0278, -.054),
+        (-.0248, -.071), (-.0152, -.081),
     ])
-    bezel = slab(bezel_out, holes=[bezel_well], t=.0046, bevel=.0014, step=.0016, slot='trim')
-    parts.append(face.wrap(bezel.xform(M((0, 0, .0080)))))
+    bezel = slab(bezel_out, holes=[bezel_well], t=.0042, bevel=.0013, step=.0016, slot='trim')
+    parts.append(face.wrap(bezel.xform(M((0, 0, .0074)))))
 
-    # Articulated hollow finger lames set on the metacarpal arc (open palm, empty armour).
-    for z, y, lengths, curl, r in [
-            (32, -97, (39, 25, 19), (11, 31, 51), 9.8),
-            (11, -101, (42, 28, 21), (12, 35, 58), 10.2),
-            (-10, -98, (40, 26, 20), (14, 40, 63), 9.8),
-            (-30, -91, (34, 22, 17), (17, 46, 69), 8.9)]:
-        x = 42 + .226 * (y + 25) - 34 * (1 - math.sqrt(1 - (z / 54) ** 2))
-        joints = [np.array([x - 9.2, y - 2, z]) * .001]
-        for length, angle in zip(lengths, np.radians(curl)):
-            joints.append(joints[-1] - length * .001 * np.array([math.sin(angle), math.cos(angle), 0]))
-        parts += _finger_lames(joints, r * .001, (1, 0, z / 105))
+    # Organically lofted open fingerless thumb cuff (ref_mao_D_full_estatua.png & ref_mao_E_estatua.png):
+    # starts flush ON the curved radial hand wall (ZERO pipe butt poking inside the hollow glove!)
+    # and sweeps smoothly outward and downward into a tapered hollow open thumb cuff ending right at
+    # the base thumb knuckle with a crisp raised hem ring and dark hollow interior (no thumb phalanges).
+    n_ta = kit.dense(64, 28)
+    ang_t = np.linspace(0.0, math.tau, n_ta, endpoint=False)
+    # Foot curve lying cleanly inside the dorsal-radial wall thickness (never penetrating inner wall!),
+    # positioned above the open palm-grip arch so the thumb cuff cradles beside the bow handle cleanly.
+    th_foot = -math.pi * 0.44 + 0.38 * np.cos(ang_t)
+    y_foot = -.046 + .018 * np.sin(ang_t)
+    P_foot_out = hand_xyz(th_foot, y_foot, T * 0.44)
+    P_foot_in = hand_xyz(th_foot, y_foot, T * 0.26)
 
-    # Hollow flared thumb-root cowl bridging the wrist collar smoothly into the conical thumb
-    # metacarpal (open toward the palm, matching the sleek radial cuff on geral_frente_estatua.png).
-    thumb = np.array([(17, -40, 35), (8, -72, 54), (-11, -99, 60), (-30, -115, 55)]) * .001
-    t_frame = aim_matrix(thumb[0], thumb[1], (.63, 0, .78))
-    def thumb_cowl_fn(x, y):
-        a = .0165
-        t_ang = x / a
-        rad = a * (0.94 + 0.24 * np.clip((y + .028) / .034, 0, 1))
-        return np.column_stack((rad * np.sin(t_ang), y, rad * np.cos(t_ang)))
-    cowl_surf = Surface(thumb_cowl_fn)
-    cowl_shape = outline(sym([
-        (0, -.028), (.017, -.026), (.021, -.014), (.020, .003), (.013, .011), (0, .013),
-    ]))
-    parts.append(chased_plate(cowl_surf, cowl_shape, .0026, [], bevel=.0009, step=.0016,
-                              slot='gold', inner='inner').xform(t_frame))
-    cowl_rim = spline([(-.017, .004), (0, .009), (.017, .004)], False, 14)
-    parts.append(_line(cowl_surf, cowl_rim, .0027, .0014, .0016, slot='trim', taper=.12).xform(t_frame))
-    parts += _finger_lames(thumb, .0122, (.63, 0, .78))
+    # Distal open thumb-knuckle mouth frame: natural relaxed radial-dorsal sweep (~30 deg),
+    # wide open so the bare thumb emerges freely while cradling cleanly beside the bow handle.
+    mouth_c = np.array([.010, -.071, .056])
+    axis_t = mouth_c - P_foot_out.mean(0)
+    axis_t = axis_t / np.linalg.norm(axis_t)
+    # Orthonormal basis (u_t along +x dorsal, v_t along +y upward) around thumb axis
+    u_t = np.array([1.0, 0.0, 0.0]); u_t -= np.dot(u_t, axis_t) * axis_t; u_t /= np.linalg.norm(u_t)
+    v_t = np.cross(axis_t, u_t); v_t /= np.linalg.norm(v_t)
+    # Ensure v_t points upward (+y) so ang_t=pi/2 aligns with y_foot top (zero twist!)
+    if v_t[1] < 0:
+        v_t = -v_t
+    if np.dot(np.cross(u_t, v_t), axis_t) < 0:
+        u_t = -u_t
+    r_mo_u, r_mo_v = .0142, .0152
+    wall_t = .0028
+    P_mouth_out = mouth_c + np.outer(np.cos(ang_t), u_t * r_mo_u) + np.outer(np.sin(ang_t), v_t * r_mo_v)
+    P_mouth_in = mouth_c + np.outer(np.cos(ang_t), u_t * (r_mo_u - wall_t)) + np.outer(np.sin(ang_t), v_t * (r_mo_v - wall_t))
+
+    # Smooth cubic loft along s in [0, 1] with gentle anatomical flare at saddle and crisp distal cuff
+    def thumb_ring(s, inner=False):
+        e = s * s * (3.0 - 2.0 * s)
+        P0 = P_foot_in if inner else P_foot_out
+        P1 = P_mouth_in if inner else P_mouth_out
+        P = (1.0 - e) * P0 + e * P1 + (.0024 * math.sin(math.pi * s)) * axis_t
+        if not inner:
+            cuff_bump = .0010 * math.exp(-((s - 0.88) / 0.07) ** 2)
+            radial = P - (P @ axis_t)[:, None] * axis_t - (mouth_c - np.dot(mouth_c, axis_t) * axis_t)
+            rlen = np.maximum(np.linalg.norm(radial, axis=1, keepdims=True), 1e-6)
+            P = P + cuff_bump * (radial / rlen)
+        return P
+
+    t_rings, t_slots = [], []
+    n_ts = kit.dense(18, 8)
+    # 1) Outer thumb sleeve (s = 0 -> 1, gold)
+    for k, sv in enumerate(np.linspace(0.0, 0.97, n_ts)):
+        t_rings.append(thumb_ring(sv, inner=False))
+        if k > 0:
+            t_slots.append('gold')
+    # 2) Rounded 5-step open distal thumb lip (outer -> tip -> inner)
+    for st in range(1, 6):
+        a_lip = math.pi * st / 5.0
+        w_out = 0.5 * (1.0 + math.cos(a_lip))
+        p_lip = w_out * thumb_ring(0.97, False) + (1.0 - w_out) * thumb_ring(0.97, True) + (.0014 * math.sin(a_lip)) * axis_t
+        t_rings.append(p_lip)
+        t_slots.append('gold' if st <= 2 else 'inner')
+    # 3) Inner hollow thumb bore receding back to shadowed dark inner floor (s = 0.97 -> 0.15)
+    for sv in np.linspace(0.97, 0.15, max(6, n_ts // 2))[1:]:
+        t_rings.append(thumb_ring(sv, inner=True))
+        t_slots.append('inner')
+    # 4) Close dark recessed thumb bore floor cleanly outside the hand wall (0 coplanar!)
+    P_floor = thumb_ring(0.15, inner=True)
+    floor_c = P_floor.mean(0) + .0015 * axis_t
+    V_th = np.vstack(t_rings + [floor_c[None, :]])
+    c_floor = len(V_th) - 1
+    F_th, S_th = [], []
+    for k in range(len(t_rings) - 1):
+        sl = t_slots[k]
+        r0, r1 = k * n_ta, (k + 1) * n_ta
+        for j in range(n_ta):
+            jn = (j + 1) % n_ta
+            F_th.append((r0 + j, r0 + jn, r1 + jn, r1 + j))
+            S_th.append(sl)
+    last_r = (len(t_rings) - 1) * n_ta
+    for j in range(n_ta):
+        jn = (j + 1) % n_ta
+        F_th.append((last_r + j, last_r + jn, c_floor))
+        S_th.append('inner')
+    foot_c = P_foot_out.mean(0)
+    V_th = np.vstack([V_th, foot_c[None, :]])
+    c_foot = len(V_th) - 1
+    for j in range(n_ta):
+        jn = (j + 1) % n_ta
+        F_th.append((jn, j, c_foot))
+        S_th.append('inner')
+    parts.append(Geo(V_th, F_th, 'gold', fslot=S_th))
+
+    # Crisp raised radial thumb-saddle seam collar tracing the exact curved junction on the glove
+    # (iconic curved seam visible in ref_mao_D_full_estatua.png & ref_mao_E_estatua.png).
+    seam_rings = []
+    n_sb = 10
+    for sb in range(n_sb):
+        a_s = math.tau * sb / n_sb
+        th_s = th_foot + .018 * math.cos(a_s) * np.cos(ang_t)
+        y_s = y_foot + .0016 * math.cos(a_s) * np.sin(ang_t)
+        off_s = T + .0004 + .0015 * math.sin(a_s)
+        seam_rings.append(hand_xyz(th_s, y_s, off_s))
+    V_seam = np.vstack(seam_rings)
+    F_seam = []
+    for sb in range(n_sb):
+        sn = (sb + 1) % n_sb
+        r0, r1 = sb * n_ta, sn * n_ta
+        for j in range(n_ta):
+            jn = (j + 1) % n_ta
+            F_seam.append((r0 + j, r0 + jn, r1 + jn, r1 + j))
+    parts.append(Geo(V_seam, F_seam, 'trim'))
+
+    # Crisp distal trim hem collar wrapping cleanly outside the open fingerless thumb mouth
+    t_hem_c = mouth_c - .0056 * axis_t
+    th_hem_rings = []
+    for hb in range(n_hb):
+        a_h = math.tau * hb / n_hb
+        ru = r_mo_u + .0008 + .0012 * math.cos(a_h)
+        rv = r_mo_v + .0008 + .0012 * math.cos(a_h)
+        p_h = t_hem_c + (.0021 * math.sin(a_h)) * axis_t + np.outer(np.cos(ang_t), u_t * ru) + np.outer(np.sin(ang_t), v_t * rv)
+        th_hem_rings.append(p_h)
+    V_them = np.vstack(th_hem_rings)
+    F_them = []
+    for hb in range(n_hb):
+        hn = (hb + 1) % n_hb
+        r0, r1 = hb * n_ta, hn * n_ta
+        for j in range(n_ta):
+            jn = (j + 1) % n_ta
+            F_them.append((r0 + j, r0 + jn, r1 + jn, r1 + j))
+    parts.append(Geo(V_them, F_them, 'trim'))
     return parts
 
 

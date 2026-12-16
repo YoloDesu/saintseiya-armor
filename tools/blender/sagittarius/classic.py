@@ -16,35 +16,123 @@ from .wings import _pad_surface, _rings
 # ---------------------------------------------------------------- helmet: tall spike, upswept wings
 
 def _diadem():
-    """Statue crest. Follow the brow down to the point, then sweep back
-    above the head. All the relief sits on the same continuous keel."""
-    contour = outline(sym([(0, -0.045, 1), (0.030, -0.005), (0.045, 0.032, 1),
-                           (0.034, 0.083), (0.026, 0.14), (0.015, 0.207),
-                           (0.006, 0.268), (0, 0.301, 1)]))
+    """Statue center forehead crest (geral_frente_estatua.png & geral_frente_exposicao.jpg):
+    distinctly SHORTER than the two towering side wings (tip y = 0.208 vs side wings ~0.288 m),
+    regal upright diamond-spear silhouette with a crisp central dihedral keel from nose tip
+    (-0.052) to needle apex (+0.208), razor-clean beveled blade edges, sculpted central diamond
+    spear boss, bold mirrored baroque lyre S-scrolls, and lower brow-cheek curls."""
+    contour = outline(sym([
+        (0.000, -0.052, 1), (0.025, -0.024), (0.047, 0.008), (0.050, 0.036, 1),
+        (0.039, 0.078), (0.026, 0.124), (0.013, 0.168), (0.000, 0.210, 1),
+    ]))
 
     def profile(x, y):
-        z = 0.114 - 2.7 * x**2 - 1.76 * (y - 0.012)**2
-        z += 0.006 * np.exp(-(x / 0.010)**2)
+        # Upright regal forehead sweep with a crisp, C-infinity micro-rounded dihedral keel
+        # (1.8 mm ridge radius avoids C0 triangulation striations in mirror zebra reflections).
+        rx = np.sqrt(x * x + 0.0018 ** 2)
+        keel = 0.0135 * np.maximum(0.0, 1.0 - rx / 0.049) ** 1.30
+        z = 0.114 - 2.35 * x ** 2 - 0.50 * np.maximum(y - 0.010, -0.065) ** 2 + keel
         return np.stack([x, y, z], axis=1)
 
     surf = Surface(profile)
-    # Two inward-facing hooks at the crown, each returning as a smaller bell.
-    # The widths vary with the turn, leaving a clear throat at the centre.
-    crown = [(9, 111, .45, .6), (2, 132, 6, 5), (18, 138, 6, 7), (18, 116, 4.8, 6),
-             (18, 95, 5, 6), (7, 88, 3, 4), (7, 73, 3.3, 4),
-             (7, 57, 4, 6), (25, 53, 7, 6), (23, 69, 4.7, 5),
-             (22, 77, 3, 3), (17, 76, 2, 2), (16, 71, .45, .6)]
-    bell = [(14, 48, .4, .6), (4, 50, 6, 6), (6, 33, 5, 6), (14, 34, 3.5, 4),
-            (22, 35, 3, 4), (22, 45, 4, 4), (32, 43, 4.4, 5),
-            (40, 41.4, 4, 5), (35, 29, 5, 5), (28, 32, .5, .8)]
-    foot = [(6, 6, .4, .6), (6, 24, 4, 4), (17, 28, 5, 5), (22, 22, 3.5, 4),
-            (27, 16, 4, 4), (19, 10, 4, 4), (15, 16, .4, .6)]
-    parts = [chased_plate(surf, contour, .012, [], bevel=.003, step=.0016, inner='inner'),
-             leaf(surf, .012, [(0, -30, .6, .5), (0, 15, 4, 5), (0, 67, 2, 4), (0, 84, 2, 3),
-                              (0, 121, 2, 3), (0, 174, 3, 4), (0, 246, .48, .6)], slot='pale')]
+    T = 0.0115
+    # Crisp clean beveled blade edge (no crowded bead choking the sharp needle tip).
+    parts = [
+        chased_plate(surf, contour, T, [], bevel=0.0024, step=0.0014, inner='inner'),
+    ]
+
+    # Compact sculpted central diamond/lotus spear-spine riding the dihedral keel between the
+    # mirrored lyre scrolls (matching the gleaming central sculpted spine in ref_elmo_estatua.png).
+    parts.append(leaf(surf, T - 0.0004, [
+        (0, -26, 0.45, 0.6), (0, 2, 2.2, 3.2), (0, 32, 4.4, 5.4), (0, 56, 4.8, 6.0),
+        (0, 78, 3.8, 4.8), (0, 104, 2.2, 3.2), (0, 134, 0.45, 0.6),
+    ], slot='trim'))
+
+    # Mirrored baroque lyre S-scrolls climbing the crest (ref_elmo_estatua.png): bold upper
+    # inward-hooking crest curl sweeping gracefully down the tapered flank into a tight lower eye.
+    lyre_upper = [
+        (7, 82, 0.5, 0.6), (4, 108, 4.8, 5.8), (18, 124, 6.2, 7.2), (25, 102, 5.8, 6.8),
+        (29, 82, 5.0, 6.0), (14, 68, 4.4, 5.4), (13, 50, 5.0, 6.0),
+        (13, 33, 5.6, 6.4), (30, 32, 5.4, 6.2), (30, 48, 3.8, 4.8),
+        (30, 58, 2.5, 3.2), (21, 58, 1.9, 2.4), (20, 50, 0.45, 0.6),
+    ]
+    # Secondary inner curling hook tucked right inside the upper lyre throat
+    lyre_hook = [
+        (12, 100, 0.45, 0.6), (16, 108, 3.4, 4.2), (19, 96, 3.0, 3.8), (12, 90, 0.45, 0.6),
+    ]
+    # Lower flaring cheek-scrolls framing the sharp V nose tip (ref_elmo_estatua.png)
+    lower_scroll = [
+        (7, -8, 0.45, 0.6), (9, 10, 4.5, 5.4), (21, 22, 5.5, 6.4), (32, 18, 4.8, 5.6),
+        (41, 13, 4.4, 5.2), (39, -1, 4.4, 5.2), (29, -3, 3.6, 4.4),
+        (22, -5, 2.8, 3.4), (20, 4, 2.3, 3.0), (25, 7, 0.45, 0.6),
+    ]
     for s in (-1, 1):
-        parts += [leaf(surf, .012, pattern, s) for pattern in (crown, bell, foot)]
+        for pat in (lyre_upper, lyre_hook, lower_scroll):
+            parts.append(leaf(surf, T - 0.0004, pat, s, slot='trim'))
     return parts
+
+
+def _statue_side_wing():
+    """Continuous sculpted side wing + cheek guard + faceted pentagonal jaw plate
+    (ref_elmo_estatua.png & ref_elmo_expo.png): rises ~8 cm higher than the shorter center crest
+    with two crisp stepped trailing wing-feather notches, polished gold on both faces of the
+    exposed soaring wing blade, a proud raised central faceted spine running down through the
+    cheek stem, and an angled faceted jaw lobe at bottom."""
+    # Gently curved blade sheet cupping smoothly inward around the jaw below and sweeping
+    # subtly upright/inward at the soaring tip aloft (ref_elmo_estatua.png).
+    def wing_fn(x, y):
+        cheek_in = -0.022 * np.clip((-y - 0.005) / 0.120, 0.0, 1.0) ** 1.55
+        tip_curve = 0.012 * np.sin(math.pi * np.clip((y - 0.020) / 0.270, 0.0, 1.0))
+        camber = 0.008 - 1.45 * (x - 0.018) ** 2 - 0.12 * y ** 2
+        return np.stack([x, y, camber + cheek_in + tip_curve], axis=1)
+
+    surf = Surface(wing_fn)
+    T = 0.0105
+
+    # Continuous outer silhouette:
+    # Jaw tip -> front jaw chamfer -> slender front cheek -> temple joint -> forward brow step ->
+    # long crisp sweeping leading edge -> towering main apex (+0.284) -> upper V-notch ->
+    # secondary rear wing spur (+0.222) -> sweeping outer wing contour -> lower mid-wing bevel ->
+    # temple notch -> rear cheek -> rear jaw corner -> bottom jaw chamfer.
+    ctrl = [
+        (-0.006, -0.128, 1), (-0.019, -0.098, 1), (-0.010, -0.064), (-0.012, -0.010),
+        (-0.024, 0.026, 1), (-0.015, 0.078), (0.005, 0.172), (0.026, 0.284, 1),
+        (0.045, 0.218), (0.049, 0.194, 1), (0.062, 0.222, 1),
+        (0.071, 0.150), (0.071, 0.090), (0.065, 0.042), (0.042, 0.004),
+        (0.022, -0.014, 1), (0.015, -0.064), (0.026, -0.098, 1), (0.011, -0.126, 1),
+    ]
+    loop = outline(ctrl)
+    # Gleaming gold on both faces (inner='gold') since the towering side wing blades soar free
+    # in open air above the head and show both inner and outer faces from front and back!
+    geos = [
+        chased_plate(surf, loop, T, [], bevel=0.0028, step=0.0015, slot='gold', inner='gold'),
+        plate_rim(surf, loop, 0.0044, 0.0016, 0.0017, T - 0.0007, 'trim'),
+    ]
+
+    # Raised architectural inner wing-blade & continuous cheek spine ridge (catching the razor-sharp
+    # longitudinal specular reflection along the side wings & cheeks in ref_elmo_estatua.png).
+    spine_ctrl = [
+        (0.001, -0.076, 1), (-0.005, -0.018), (-0.007, 0.038), (0.013, 0.132),
+        (0.029, 0.242, 1), (0.047, 0.158), (0.054, 0.078), (0.039, 0.024),
+        (0.012, -0.018), (0.008, -0.075, 1),
+    ]
+    spine_loop = outline(spine_ctrl)
+    geos.append(chased_plate(surf, spine_loop, 0.0065, [], lift=T - 0.0020,
+                             bevel=0.0024, step=0.0015, slot='trim'))
+    # Crisp pale specular rib along the main wing feather axis
+    wing_rib = spline([(0.002, -0.062), (0.004, 0.016), (0.016, 0.108), (0.029, 0.210)], False, 18)
+    geos.append(surf.wrap(ribbon(wing_rib, 0.0016, 0.0018, z0=T + 0.0040, taper=0.22, slot='pale')))
+
+    # Faceted angular jaw lobe panel at bottom of the cheek guard (ref_elmo_estatua.png)
+    jaw_ctrl = [
+        (0.002, -0.119, 1), (-0.012, -0.098, 1), (-0.004, -0.078, 1),
+        (0.009, -0.078, 1), (0.017, -0.098, 1), (0.008, -0.118, 1),
+    ]
+    jaw_loop = outline(jaw_ctrl)
+    geos.append(chased_plate(surf, jaw_loop, 0.0052, [], lift=T - 0.0018,
+                             bevel=0.0018, step=0.0014, slot='trim'))
+    geos.append(plate_rim(surf, jaw_loop, 0.0034, 0.0013, 0.0014, T + 0.0030, 'pale'))
+    return geos
 
 
 def _crest():
@@ -100,26 +188,44 @@ def _temple():
 def helmet():
     surf = head_surface()
     fine = kit.PREMIUM
-    t = 0.009
+    t = 0.0095 if fine else 0.009
     half = [(0, -0.050, 1), (0.026, -0.023), (0.057, -0.004), (0.091, 0.000), (0.139, 0.011),
             (0.184, 0.006), (0.218, 0.031, 1), (0.191, 0.060), (0.133, 0.065),
             (0.081, 0.072), (0.043, 0.093), (0, 0.092)]
     if fine:
-        half[8:11] = [(.133, .065), (.093, .063), (.067, .085, 1), (.039, .065)]
+        # Sharp regal triangular crown peaks (^) flanking the center spear (ref_elmo_estatua.png),
+        # with crisp V nose sweep and angled diagonal temple shoulders.
+        half = [
+            (0.000, -0.048, 1), (0.036, -0.018), (0.082, 0.006), (0.128, -0.004),
+            (0.168, 0.004, 1), (0.194, 0.022, 1), (0.178, 0.052, 1), (0.136, 0.044),
+            (0.084, 0.086), (0.046, 0.046, 1), (0.000, 0.046),
+        ]
     contour = outline(sym(half))
-    geos = [chased_plate(surf, contour, t, [], step=0.0018, inner='inner', panel=None if fine else 0.024),
-            plate_rim(surf, contour, 0.0067, 0.0022, 0.002, t - 0.001)]
+    geos = [chased_plate(surf, contour, t, [], bevel=0.0026 if fine else 0.0028, step=0.0016 if fine else 0.0018,
+                         inner='inner', panel=None if fine else 0.024),
+            plate_rim(surf, contour, 0.0050 if fine else 0.0067, 0.0018 if fine else 0.0022, 0.0018 if fine else 0.002,
+                      t - 0.0008)]
     if not fine:
         geos.append(plate_rivets(surf, contour, 0.016, 0.049, t - 0.0018, r=0.0026))
-    # the figure's brow: a chain of raised scrolls running from the point over the nose to the temples
+    # the figure's brow: sculpted raised scrolls running from beside the nose out to the temples
     for side in (-1, 1):
         if fine:
-            for path in ([(45, 21, .5, .6), (60, 35, 7, 6), (76, 26, 7, 7), (73, 18, 4, 4),
-                          (70, 10, 5, 5), (60, 14, 4, 4), (61, 19, .4, .6)],
-                         [(43, 46, .5, .6), (56, 33, 5, 5), (75, 53, 6, 6), (83, 40, 4, 4),
-                          (91, 27, 7, 6), (77, 28, 3, 3), (78, 35, .5, .6)],
-                         [(56, 51, .5, .6), (55, 65, 6, 6), (71, 66, 6, 6), (72, 55, .5, .6)]):
-                geos.append(leaf(surf, t, path, side))
+            # Bold sweeping S-wave scroll climbing into each triangular brow peak (^) and curling
+            # cleanly outward toward the temple wing (ref_elmo_estatua.png).
+            brow_main = [
+                (52, 16, 0.5, 0.6), (62, 34, 4.8, 5.6), (76, 58, 5.6, 6.4), (92, 54, 4.8, 5.6),
+                (106, 50, 4.2, 5.0), (104, 34, 3.8, 4.6), (92, 34, 3.2, 4.0),
+                (82, 34, 2.4, 3.0), (80, 42, 2.0, 2.5), (86, 44, 0.45, 0.6),
+            ]
+            brow_wave = [
+                (64, 14, 0.45, 0.6), (82, 16, 4.4, 5.2), (108, 30, 4.8, 5.6), (128, 22, 4.2, 5.0),
+                (142, 16, 3.6, 4.4), (140, 30, 3.2, 4.0), (130, 33, 0.45, 0.6),
+            ]
+            brow_curl = [
+                (100, 10, 0.45, 0.6), (112, 8, 3.0, 3.8), (118, 15, 2.4, 3.0), (110, 18, 0.45, 0.6),
+            ]
+            for path in (brow_main, brow_wave, brow_curl):
+                geos.append(leaf(surf, t - 0.0004, path, side, slot='trim'))
             continue
         sweep = spline([(0.006 * side, -0.030), (0.020 * side, -0.006), (0.044 * side, 0.016),
                         (0.080 * side, 0.026), (0.124 * side, 0.024), (0.168 * side, 0.034)], False, 20)
@@ -128,16 +234,29 @@ def helmet():
             geos.append(_relief(surf, spiral(cx * side, cy, 0.0020, r, 1.2, start=-np.pi / 2, sign=-side, n=50),
                                 0.0040, 0.0038, t - 0.0006, taper=0.16))
     geos += _crest()
-    band = outline([(0.193, 0.011, 1), (0.264, 0.007), (0.315, -0.004), (0.373, 0.007),
-                    (0.439, 0.014, 1), (0.439, 0.050, 1), (0.315, 0.042), (0.193, 0.049, 1)])
+    band = outline([(0.176 if fine else 0.193, 0.011, 1), (0.264, 0.007), (0.315, -0.004), (0.373, 0.007),
+                    (0.452 if fine else 0.439, 0.014, 1), (0.452 if fine else 0.439, 0.050, 1),
+                    (0.315, 0.042), (0.176 if fine else 0.193, 0.049, 1)])
     seat = 0.0025 if fine else 0
-    geos.append(chased_plate(surf, band, 0.008 - seat, [], lift=seat, bevel=0.0023 if fine else 0.0027,
-                             step=0.0024, inner='inner', panel=None if fine else 0.011))
-    # Stop the rear bead short of the brow's overlapping ends.
-    clear = [(np.array([[x, 0], [x, 0.06]]), 0.019) for x in (0.209, 0.419)] if fine else None
-    geos.append(plate_rim(surf, band, 0.006, 0.0017, 0.0019, 0.007, clear=clear))
+    geos.append(chased_plate(surf, band, (0.0074 if fine else 0.008) - seat, [], lift=seat,
+                             bevel=0.0022 if fine else 0.0027, step=0.0024, inner='inner',
+                             panel=None if fine else 0.011))
+    # Stop the rear bead cleanly short of the brow's overlapping temple ends (no hairline gap, 0 coplanar).
+    clear = [(np.array([[x, 0], [x, 0.06]]), 0.028) for x in (0.192, 0.436)] if fine else None
+    geos.append(plate_rim(surf, band, 0.006, 0.0017, 0.0019, 0.0064 if fine else 0.007, clear=clear))
 
     for s in (-1, 1):
+        if fine:
+            # Continuous soaring double-notched side wing + faceted cheek guard + jaw lobe
+            # (ref_elmo_estatua.png): turned 3/4 forward (yaw=74 deg) and flared cleanly outward
+            # (-9 deg) so both gleaming sculpted wing faces and double notches read from the front,
+            # rising ~8 cm taller than the shorter center crest.
+            wing_piece = _statue_side_wing()
+            mount = M((0.095 * s, 0.012, 0.022)) @ M(s=(s, 1, 1)) @ M(r=(0, 74, -9), order='ZYX')
+            geos.extend(g.xform(mount) for g in wing_piece)
+            tail = spline([(0.214 * s, 0.027), (0.268 * s, 0.025), (0.299 * s, 0.018)], False, 14)
+            geos.append(surf.wrap(ribbon(tail, 0.0024, 0.0022, z0=0.0066, step=0.0024, taper=0.32)))
+            continue
         crest = _temple()
         turn = M(r=(-8, 32, 0))
         mirror = M(s=(s, 1, 1))
