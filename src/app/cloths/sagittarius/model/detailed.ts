@@ -66,23 +66,31 @@ export const WORN_WINGS = 0.35;
 const key3 = (w: number, box: number, worn: number, object: number) =>
   w <= WORN_WINGS ? lerp(box, worn, w / WORN_WINGS) : lerp(worn, object, (w - WORN_WINGS) / (1 - WORN_WINGS));
 
+const CLASSIC_WORN_FEATHER_PHI = [-87.5, -83.5, -79.5, -75.0, -70.5, -66.0, -65.0, -64.5, -64.5, -65.0];
+const CLASSIC_OBJ_FEATHER_PHI = [-58.0, -53.0, -47.5, -42.0, -36.5, -31.0, -27.5, -24.0, -20.5, -17.0];
+const CLASSIC_WORN_SEC_PHI = [-88.5, -85.5, -82.0, -77.5, -72.0, -62.5, -53.0];
+const CLASSIC_OBJ_SEC_PHI = [-60.0, -55.0, -49.5, -44.0, -38.5, -30.5, -23.0];
+
 /**
  * The worn pose of each version, the middle key of the wings channel. The EX wears its wings as
  * the figure does: the arm rising behind the shoulder and the long blades hanging along the body
- * with their tips flaring out. The classic rises into an angel-wing arch slightly above the
- * shoulders with its layered plumage cascading down to mid-calf (geral_frente_estatua.png).
+ * with their tips flaring out. The classic rises into a compact rounded angel-wing arch slightly
+ * above the shoulders with sculpted separated primaries curving diagonally down-and-out to
+ * lower-mid calf (asas_costas_3d.png & geral_costas_modelo3d.png).
  */
 const WORN_KEY: Record<VersionId, { arm: number; feather: (i: number, t: number) => number; secondary: (i: number, t: number) => number }> = {
   ex: { arm: 60, feather: (_i, t) => -101 + t * 32, secondary: (_i, t) => -104 + t * 22 },
   classic: {
-    arm: 30,
-    feather: (_i, t) => -89 - 7.5 * t + 3.5 * t * t,
-    secondary: (i, _t) => (i === SECONDARIES - 1 ? -92.5 : -88.5 - 3.5 * (i / Math.max(1, SECONDARIES - 2))),
+    arm: 0,
+    feather: (i) => CLASSIC_WORN_FEATHER_PHI[i] ?? -68,
+    secondary: (i) => CLASSIC_WORN_SEC_PHI[i] ?? -74,
   },
 };
 
-/** Concave arch curve of the classic sculpted wing beam (matches _statue_wing_arm in wings.py). */
-const classicWingBeamZ = (px: number) => -0.085 * px * px + 0.004 * Math.sin(px * 4.2);
+/** Compact rounded angel-wing arch spine of the classic wing (matches classic_arch in wings.py). */
+const classicArchX = (u: number) => 0.055 + 0.235 * u;
+const classicArchY = (u: number) => 0.020 + 0.245 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.84)), 0.80) - 0.025 * u;
+const classicArchZ = (x: number, y: number) => -0.12 * x * x - 0.025 * Math.max(0, y) ** 2;
 
 /** Fans the feathers along the wing's arm: 0 folded down the back (in the box), WORN_WINGS worn, 1 spread wide. */
 export function wingPose(
@@ -90,32 +98,30 @@ export function wingPose(
 ) {
   const worn = WORN_KEY[version];
   if (version === 'classic') {
-    const a = key3(w, -52, worn.arm, 50) * DEG;
+    const a = key3(w, -82, worn.arm, -8) * DEG;
     if (arm) arm.rotation.set(0, 0, a);
     const ca = Math.cos(a);
     const sa = Math.sin(a);
     const along = (px: number, py: number, out: THREE.Vector3) => out.set(px * ca - py * sa, px * sa + py * ca, out.z);
     feathers.forEach((f, i) => {
       const t = i / Math.max(1, feathers.length - 1);
-      const px = 0.05 + 0.49 * t;
-      const py = -0.012 + 0.026 * t;
+      const u = 0.06 + 0.90 * t;
+      const px = classicArchX(u);
+      const py = classicArchY(u) - 0.008;
       along(px, py, f.position);
-      f.position.z = classicWingBeamZ(px) - 0.012 - 0.0016 * i;
-      const phi = key3(w, -98 + i * 1.6, worn.feather(i, t), -50 + 38 * t);
-      f.rotation.set(0, (i - 4.5) * 1.1 * DEG, (phi - 90) * DEG);
+      f.position.z = classicArchZ(px, py) - 0.004 - 0.0020 * i;
+      const phi = key3(w, -96 + i * 1.4, worn.feather(i, t), CLASSIC_OBJ_FEATHER_PHI[i] ?? -35);
+      f.rotation.set(0, (i - 4.5) * 1.2 * DEG, (phi - 90) * DEG);
     });
-    const innerCount = Math.max(1, secondaries.length - 2);
     secondaries.forEach((f, i) => {
-      const isApex = i === secondaries.length - 1;
-      const ts = isApex ? 1 : i / innerCount;
-      const px = isApex ? 0.544 : 0.06 + 0.40 * ts;
-      const py = isApex ? 0.012 : -0.010 + 0.020 * ts;
+      const t = i / Math.max(1, secondaries.length - 1);
+      const u = 0.12 + 0.82 * t;
+      const px = classicArchX(u);
+      const py = classicArchY(u) - 0.006;
       along(px, py, f.position);
-      f.position.z = isApex ? classicWingBeamZ(px) - 0.002 : classicWingBeamZ(px) - 0.004 - 0.0012 * i;
-      const phi = isApex
-        ? key3(w, -84, worn.secondary(i, 1), -18)
-        : key3(w, -96 + i * 2.0, worn.secondary(i, ts), -53 + 30 * ts);
-      f.rotation.set(0, (isApex ? 4 : (i - 2.5) * 1.0) * DEG, (phi - 90) * DEG);
+      f.position.z = classicArchZ(px, py) - 0.018 - 0.0020 * i;
+      const phi = key3(w, -95 + i * 1.6, worn.secondary(i, t), CLASSIC_OBJ_SEC_PHI[i] ?? -42);
+      f.rotation.set(0, (i - 3) * 1.2 * DEG, (phi - 90) * DEG);
     });
     return;
   }

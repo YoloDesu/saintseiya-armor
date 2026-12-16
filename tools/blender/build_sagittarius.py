@@ -38,25 +38,18 @@ def wing(name='asa'):
         blend.place(f, M((0.04 + 0.36 * t, -0.03, 0.012 + 0.004 * i), (0, 0, -100 + 60 * t - 90)))
     if kit.PREMIUM and variant.classic():
         # Preview pose matching the classic angel-wing worn stance (detailed.ts wingPose)
-        a = math.radians(30)
-        ca, sa = math.cos(a), math.sin(a)
-        z_beam = lambda px: -0.085 * px * px + 0.004 * math.sin(px * 4.2)
-        blend.place(arm, M(r=(0, 0, 30)))
+        worn_phi = (-87.5, -83.5, -79.5, -75.0, -70.5, -66.0, -65.0, -64.5, -64.5, -65.0)
+        worn_sec = (-88.5, -85.5, -82.0, -77.5, -72.0, -62.5, -53.0)
+        blend.place(arm, M())
         for i, f in enumerate(feathers):
             t = i / (wings.FEATHERS - 1)
-            px, py = 0.05 + 0.49 * t, -0.012 + 0.026 * t
-            phi = -89.0 - 7.5 * t + 3.5 * t * t
-            blend.place(f, M((px * ca - py * sa, px * sa + py * ca, z_beam(px) - 0.012 - 0.0016 * i),
-                             (0, (i - 4.5) * 1.1, phi - 90)))
+            px, py, pz = wings.classic_arch(0.06 + 0.90 * t)
+            blend.place(f, M((px, py - 0.008, pz - 0.004 - 0.0020 * i), (0, (i - 4.5) * 1.2, worn_phi[i] - 90)))
         for i in range(wings.SECONDARIES):
             f = next(c for c in root.children if c.name == f'{name}_sec{i}')
-            if i == wings.SECONDARIES - 1:
-                px, py, z, yaw, phi = 0.544, 0.012, z_beam(0.544) - 0.002, 4.0, -92.5
-            else:
-                ts = i / (wings.SECONDARIES - 2)
-                px, py = 0.06 + 0.40 * ts, -0.010 + 0.020 * ts
-                z, yaw, phi = z_beam(px) - 0.004 - 0.0012 * i, (i - 2.5) * 1.0, -88.5 - 3.5 * ts
-            blend.place(f, M((px * ca - py * sa, px * sa + py * ca, z), (0, yaw, phi - 90)))
+            t = i / (wings.SECONDARIES - 1)
+            px, py, pz = wings.classic_arch(0.12 + 0.82 * t)
+            blend.place(f, M((px, py - 0.006, pz - 0.018 - 0.0020 * i), (0, (i - 3) * 1.2, worn_sec[i] - 90)))
         return root
     # preview pose (the web viewer drives these at runtime)
     a = math.radians(10)

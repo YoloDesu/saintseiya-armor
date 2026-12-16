@@ -14,6 +14,8 @@ O desenho original do anime.
 | `geral_lado_modelo3d.png` | O mesmo modelo de lado | Idem | Perfil das pernas e das asas |
 | `geral_topo_modelo3d.png` | O mesmo modelo visto de cima | Idem | Ombreiras e asas vistas de cima |
 | `geral_costas_modelo3d.png` | O mesmo modelo de costas | Idem | Costas lisas com nervura, panturrilha em painéis, asas |
+| `asas_costas_3d.png` | Vista traseira de modelo 3D com asas de anjo abertas em arco estreito nos ombros e penas longas em leque diagonal até a panturrilha | Enviada pelo usuário | Silhueta em arco arredondado de anjo das asas clássicas, camadas de coberturas e leque separado das primárias |
+| `luvas_punhos_serrados.png` | Close de luva sem dedos (punho cerrado) mostrando cobertura completa da mão, nós dos dedos facetados e base aberta das falanges com apenas os dedos para fora | Enviada pelo usuário | Desenho da manopla/luva clássica: luva cobrindo dorso, palma e base dos dedos/polegar, com nós facetados e aberturas curtas deixando apenas os dedos para fora |
 
 ## EX (`ex/`)
 
