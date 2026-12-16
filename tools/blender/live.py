@@ -130,11 +130,24 @@ def build(piece, variant='classic', premium=None, into='v1'):
 
 
 def report(root):
-    """Prints and returns the qa_closeup.py measures of a built piece."""
+    """Prints and returns the qa_closeup.py evaluated-geometry measures of a built piece."""
     from qa_closeup import diagnose, report as show
     d = diagnose([root] + list(root.children_recursive))
     show(root.name, d)
     return d
+
+
+def audit(root, check_bvh=True, check_cross_object=False):
+    """Runs the 2-stage (base + Depsgraph evaluated) armorkit.audit check on a live piece."""
+    from armorkit import audit as ak_audit
+    policy = ak_audit.AuditPolicy(
+        check_bvh=check_bvh,
+        check_self_isect=check_bvh,
+        check_cross_object_isect=check_cross_object,
+    )
+    rep = ak_audit.audit_scene([root] + list(root.children_recursive), policy=policy)
+    ak_audit.print_audit_report(rep, prefix=f'[live-audit:{root.name}]')
+    return rep
 
 
 def zebra(on=True):

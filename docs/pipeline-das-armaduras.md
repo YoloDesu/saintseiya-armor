@@ -6,8 +6,8 @@ Estado de referência após o acabamento das peças vestidas de Sagitário clás
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,51 milhões e 20,35 MB. GLB com Draco, posições em 16 bits, normais em 12. |
-| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,43 milhão e 5,00 MB. Reconstruído com `DETAIL` 2,8. |
+| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,46 milhões e 20,27 MB (após PoC híbrida da perneira). GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,49 milhão e 5,12 MB. Reconstruído com `DETAIL` 2,8. |
 | Build no Blender | cerca de 4–5 min (Ryzen 5 9600X + RX 9070 XT), dos quais ~46 s de bake (37 grupos) |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
@@ -37,6 +37,7 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | `7e6218b` | Referências | Pasta `referencias/` com um manifesto por armadura. |
 | `ff1b3c5` | Acabamento de close-up | Modo `kit.premium` no peitoral clássico, `qa_closeup.py` e a cena `classica-perto` (seção 4.9). |
 | `31f1f1c` a `a62ddc6` | Lapidação completa da clássica | Todas as 11 peças vestidas em `kit.premium` alinhadas às referências: peitoral em M, braçadeira de bíceps/tríceps, bracelete, elmo de crista curta, luvas sem dedos completas e asas de anjo em arco (seções 4.9 e 4.10). |
+| `exp/pipeline-hibrido-blender` | Arquitetura híbrida (Fases 1–5) | Utilitários nativos (`armorkit/native.py`), auditoria em 3 estágios via Depsgraph/GLB (`armorkit/audit.py`), PoC híbrida da `perneira` clássica (`perneira_hybrid.py`) e 6 grupos reutilizáveis de Geometry Nodes (`armorkit/geonodes.py`); veja [`docs/experimento-pipeline-hibrido.md`](experimento-pipeline-hibrido.md). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -46,9 +47,12 @@ O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente 
 tools/blender/
   armorkit/          genérico, serve a todas as armaduras
     kit.py           geometria em espaço de folha (slab, ribbon, lathe, tube, Surface, DETAIL)
+    native.py        utilitários nativos do Blender (Bevel, Solidify, Shrinkwrap, Bézier 3D, BMesh, Boolean)
+    geonodes.py      6 grupos reutilizáveis de Geometry Nodes (rebites, frisos, arabescos, distribuição, penas, lames)
+    audit.py         auditoria em 3 estágios: base, geometria avaliada (Depsgraph) e GLB exportado
     blend.py         objetos, materiais, limpeza de malha, auditoria, export glTF, prévias
-    bake.py          oclusão por vértice no Cycles (COLOR_0)
-  sagittarius/       específico de Sagitário (peças, superfícies, motivos)
+    bake.py          oclusão por vértice no Cycles (COLOR_0), com realização prévia de modificadores/GN
+  sagittarius/       específico de Sagitário (peças, superfícies, motivos, perneira_hybrid.py)
   build_sagittarius.py   monta as peças, assa, exporta completo e leve, verifica o GLB
   build_pedestal.py      o pedestal do Santuário, comum a todas as armaduras (seção 7.1)
   qa_closeup.py          QA de close-up de uma peça, com e sem kit.premium: medidas e capturas (seção 4.9)
@@ -261,6 +265,14 @@ Técnicas consolidadas na lapidação final de Sagitário clássico que se aplic
   - **Silhueta de anjo em duas formas:** combine um arco estrutural compacto atrás do ombro (`classic_arch`, espelhado em `wings.py`, `detailed.ts` e `build_sagittarius.py`), ângulos de raiz mais verticais no terço superior e curvatura progressiva na metade inferior (`s^2,65`). Na Montada, a parte superior fica compacta com transição marcada na cintura e leque diagonal aberto até a panturrilha; na forma Objeto, a mesma curvatura vira elevação graciosa nas pontas sem bater no totem.
 - **Peça acoplada a segmento articulado sem criar nó raiz novo (`LamesPose`):** braçadeiras de bíceps/tríceps ou guardas de ombro móveis podem viver como nó filho (`ombreira_lames`) e ser reposicionadas na forma Objeto interpolando translação e quatérnio local (`aimPose` ao longo do úmero em `lamesObjectPose`) pelo canal `draw`, preservando o contrato de nós e a compatibilidade com a versão EX.
 
+### 4.11 Arquitetura híbrida (nativo + Geometry Nodes)
+
+O `armorkit` combina três camadas complementares — escolha a camada que resolve melhor cada geometria sem aumentar polígonos à toa nem aplicar modificadores de forma cega (estudo completo, benchmark Draco e provas de conceito em [`docs/experimento-pipeline-hibrido.md`](experimento-pipeline-hibrido.md)):
+
+- **NumPy em espaço de folha (`armorkit/kit.py`):** continua sendo a escolha principal para placas com entalhes usinados (`chased_plate` com fileiras-guia), superfícies analíticas `Surface`, lathes com micro-chanfros e penas primárias com sulcos duplos ajustadas à quantização Draco.
+- **Recursos nativos do Blender (`armorkit/native.py`):** use para cascas abertas com `SOLIDIFY` + `BEVEL` seletivo (`clamp_overlap=True`), painéis sobrepostos conformados com `SHRINKWRAP`, curvas Bézier 3D (`surface_bezier_curve`) com perfis `dome`/`leaf` e transporte paralelo `MINIMUM` (eliminando dobras e autointerseções de polilinhas), reparos cirúrgicos em BMesh e booleanas pontuais. Objetos auxiliares (perfis, guias, cortadores) usam `native.mark_helper()` para não vazarem no GLB.
+- **Geometry Nodes (`armorkit/geonodes.py`):** 6 grupos paramétricos reutilizáveis (`ArmorGN_Rivets`, `ArmorGN_OrnamentalTrim`, `ArmorGN_Arabesque`, `ArmorGN_DistributeOnCurve`, `ArmorGN_MetalFeather`, `ArmorGN_SegmentedPlates`) ideais para rebites, ornamentos seriados sobre curvas, placas segmentadas em telha e frisos sobre malhas arbitrárias. Todos realizam instâncias (`RealizeInstances`), aplicam material e smooth shading, e passam integralmente pelo bake Cycles (`COLOR_0`) e exportação Draco GLB.
+
 ## 5. Materiais e acabamentos
 
 - Os acabamentos ficam em `src/app/three/materials.ts` (`PBR` e `TOON`), por slot.
@@ -310,7 +322,7 @@ Toda iteração passa por estas etapas, nesta ordem:
 
 1. **Prévias por peça** no Blender, já com o bake:
    `blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral --preview <pasta> --views 20:8,150:10 --size 800`
-2. **Auditoria de malha** no build (`blend.audit`): nenhuma parte do avesso (volume assinado negativo) e nenhuma normal nula. O build falha se houver. Nas peças com o acabamento de close-up (seção 4.9), rode também `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece <peça> --shots <pasta>`: arestas abertas e não-manifold têm de ficar em zero. A lista de interseções inclui os relevos afundados de propósito nas placas, então leia os pares: defeito é um friso atravessando uma casca, um ornamento fundido num friso. A sobreposição coplanar que restar precisa estar escondida dentro dos fundidos (no peitoral clássico, 37 mm² entre o peitoral e a couraça). As capturas da zebra lado a lado não podem mostrar dobras.
+2. **Auditoria de malha em 3 estágios (`armorkit/audit.py`, `blend.audit` e `glb_geometry_audit.py`):** o build valida automaticamente a geometria base e a geometria avaliada via `Depsgraph` (`evaluated_get().to_mesh()`, cobrindo modificadores, curvas e Geometry Nodes): arestas não-manifold, aberturas não intencionais (distinguindo cascas marcadas com `mark_open_shell`), vértices soltos, faces degeneradas, normais invertidas/nulas e integridade de hierarquia/pivôs falham o build automaticamente nas peças de armadura (`--deep-audit` habilita BVH de autointerseção e coplanaridade). Nas peças em desenvolvimento, use `qa_closeup.py --shots` (5 modos: `studio`, `clay`, `matcap`, `zebra`, `wireframe`) e `live.audit(root)` no Blender MCP; após exportar, confirme o GLB decodificado com `tools/qa/glb_geometry_audit.py --strict`. As capturas da zebra lado a lado não podem mostrar dobras.
 3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas, nas duas versões. Depois, `python tools/qa/glb_diff.py tmp/antes.glb public/models/<glb> --expect <nós>` confirma que só os nós esperados mudaram (o antes sai de `git show HEAD:public/models/<glb>`).
 4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
 5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 35 cenas, incluindo a clássica inteira, as costas nas duas formas e os closes das peças (inclusive emblema do peito, punho externo do bracelete e dorso da manopla). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
@@ -372,7 +384,7 @@ Na versão clássica, a contagem de triângulos por conjunto após o acabamento 
 
 | Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 647.134 | 633.514 | 238.882 | 184.962 | 488.870 | 376.492 | 260.780 | 60.616 | 334.848 | 569.782 | 1.845.842 |
+| 647.134 | 633.514 | 238.882 | 184.962 | 488.870 | 376.492 | 260.780 | 60.616 | 334.848 | 525.766 | 1.845.842 |
 
 Orçamento de referência da EX
 
@@ -434,6 +446,10 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Lasca da raiz da manga do dedo vazando no dorso (indicador/mindinho) | Raiz cilíndrica reta (`L_in` longo) da manga curvada atravessa a curvatura lateral da mão | Encurtar `L_in` (~4,5 mm) e afilar a seção embutida (`sv < 0,22`) para dentro da espessura da casca. |
 | Degraus quadrados no topo do arco da asa em close-up | Penas de cobertura apoiadas sobre a face externa do arco expõem a base chata em `s = 0` | Afilar a raiz da pena e embutir o trecho inicial dentro do núcleo do arco com `root_tuck` e casca frontal/núcleo/traseira fechados. |
 | Peças clonadas de cabeça para baixo ou asa direita invertida em testes no Blender ao vivo | `obj.matrix_local` ainda está desatualizada antes do depsgraph após `blend.place`, e `mirrorPose(M, 'z')` + `sided(-1)` no Three.js equivale a `Mw_z · M` (não `Mw_z · M · Mw_z`) | Chamar `bpy.context.view_layer.update()` (ou copiar `location`/`rotation_euler`/`scale`) e aplicar `diag(1, 1, -1, 1) @ M` ao simular o espelhamento em `z`. |
+| `TypeError: id properties not supported` ao configurar Geometry Nodes no Blender 5.2 | Blender 5.2 removeu IDProperties de `NodesModifier` (`mod[socket_id]`) | Usar `getattr(mod.properties.inputs, sock.identifier).value = val` (encapsulado em `geonodes.apply_geonodes`). |
+| Curva com Geometry Nodes exporta sem material no GLB (`export_apply=True`) | `io_scene_gltf2` lê `curve.materials` em vez de `eval_me.materials` quando a curva ainda não foi convertida em malha | Sincronizar os materiais do GN e dos objetos instanciados para `ob.data.materials` (já feito em `geonodes.apply_geonodes`) ou realizar antes do bake. |
+| Vértice dispara para `10^12 m` em `SOLIDIFY` + `BEVEL` sobre placa curva triangulada | `BevelModifier(miter_outer='MITER_ARC')` no Blender 5.2 diverge em arestas de borda quase colineares | Usar `miter_outer='MITER_SHARP'` e `loop_slide=False` nessas bordas ou construir a placa base em quads. |
+| Friso em `GeometryNodeCurveToMesh` virado de lado em relação à normal da superfície | Em `CurveToMesh`, o eixo **`+X`** do perfil 2D alinha com `Curve Normal` (oposto ao `+Y` do `bevel_object` tradicional) | Construir perfis de GN com a crista em `+X` e largura lateral em `±Y` (padrão de `geonodes.py`). |
 
 ## 11. Pendências antes da próxima armadura
 

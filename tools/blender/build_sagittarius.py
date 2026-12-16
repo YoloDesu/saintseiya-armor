@@ -19,9 +19,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from armorkit import bake, blend, kit  # noqa: E402
+from armorkit import audit as ak_audit, bake, blend, kit  # noqa: E402
 from armorkit.kit import M  # noqa: E402
-from sagittarius import box, classic, frame, head, limbs, torso, variant, weapons, wings  # noqa: E402
+from sagittarius import box, classic, frame, head, limbs, perneira_hybrid, torso, variant, weapons, wings  # noqa: E402
 
 
 def wing(name='asa'):
@@ -77,6 +77,8 @@ def shoulder():
 
 
 def greave():
+    if variant.classic() and kit.PREMIUM:
+        return perneira_hybrid.build_greave_object('perneira')
     root = blend.make_object('perneira', limbs.greave())
     foot = blend.make_object('perneira_sapata', limbs.boot(), parent=root)
     blend.place(foot, M(limbs.ANKLE))
@@ -138,7 +140,28 @@ REQUIRED = ['elmo', 'peitoral', 'dorsal', 'dorsal_encaixes', 'cinturao', 'saiote
             'caixa_frente', 'estrutura_corpo', 'perneira_sapata'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
 
-def verify_glb(path):
+REQUIRED_CHILDREN = {
+    'asa': [n for n in REQUIRED if n.startswith('asa_')],
+    'ombreira': ['ombreira_lames'],
+    'dorsal': ['dorsal_encaixes'],
+    'perneira': ['perneira_sapata'],
+    'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
+    'estrutura': ['estrutura_corpo', 'estrutura_pernas'],
+}
+
+# Pre-existing legacy ceilings for non-premium prop pieces from main (never for migrated/armor pieces).
+# Any armor piece has a strict zero-defect ceiling, and any regression on legacy props fails the build.
+LEGACY_AUDIT_CEILINGS = {
+    'nonmanifold': {'flecha': 40, 'caixa_corpo': 170, 'caixa_frente': 422, 'caixa_tampa': 150,
+                    'estrutura_corpo': 2751, 'estrutura_pernas': 2757},
+    'open': {'flecha': 100, 'caixa_corpo': 382, 'caixa_frente': 402, 'caixa_tampa': 204,
+             'estrutura_corpo': 1828, 'estrutura_pernas': 1326},
+    'flipped': {'caixa_corpo': 1762, 'caixa_frente': 648},
+    'degenerate': {'caixa_frente': 1, 'estrutura_pernas': 2},
+}
+
+
+def verify_glb(path, expect_draco=True):
     """Reads the GLB's JSON chunk and checks that every node the web viewer looks up exists."""
     import json
     import struct
@@ -155,18 +178,12 @@ def verify_glb(path):
     assert not missing, f'missing nodes: {missing}'
     assert mats == CLOTH_SLOTS, f'unexpected materials: {mats}'
     nodes = {n['name']: n for n in doc['nodes']}
-    for parent, child_names in {
-        'asa': [n for n in REQUIRED if n.startswith('asa_')],
-        'ombreira': ['ombreira_lames'],
-        'dorsal': ['dorsal_encaixes'],
-        'perneira': ['perneira_sapata'],
-        'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
-        'estrutura': ['estrutura_corpo', 'estrutura_pernas'],
-    }.items():
+    for parent, child_names in REQUIRED_CHILDREN.items():
         children = {doc['nodes'][i]['name'] for i in nodes[parent]['children']}
         assert set(child_names) <= children, f'{parent} lost children: {set(child_names) - children}'
     primitives = [p for mesh in doc['meshes'] for p in mesh['primitives']]
-    assert all('KHR_draco_mesh_compression' in p['extensions'] for p in primitives), 'uncompressed primitive'
+    if expect_draco:
+        assert all('KHR_draco_mesh_compression' in p.get('extensions', {}) for p in primitives), 'uncompressed primitive'
     assert all('COLOR_0' in p['attributes'] for p in primitives), 'primitive without baked occlusion'
     triangles = sum(doc['accessors'][p['indices']]['count'] // 3 for p in primitives)
     print(f'[verify] {len(names)} nodes, {triangles:,} triangles, materials {sorted(mats)}: OK', flush=True)
@@ -188,6 +205,12 @@ def main():
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
     ap.add_argument('--size', type=int, default=520)
     ap.add_argument('--no-bake', action='store_true', help='skip the Cycles occlusion bake (fast drafts)')
+    ap.add_argument('--deep-audit', action='store_true', help='run full BVH self/coplanar/casting audit during build')
+    ap.add_argument('--strict-audit', action='store_true', help='disable legacy prop ceilings (all defects fail build)')
+    ap.add_argument('--no-draco', action='store_true', help='export uncompressed GLB (for comparison/debug)')
+    ap.add_argument('--draco-pos', type=int, default=16, help='Draco position quantization bits (default 16)')
+    ap.add_argument('--draco-normal', type=int, default=12, help='Draco normal quantization bits (default 12)')
+    ap.add_argument('--draco-color', type=int, default=8, help='Draco color quantization bits (default 8)')
     args = ap.parse_args(argv)
     variant.NAME = args.variant
     print(f'[variant] {variant.NAME}', flush=True)
@@ -228,15 +251,35 @@ def build_and_export(names, out, args):
         total += tris
         print(f'[piece] {n}: {tris} tris in {time.time() - t:.1f}s', flush=True)
     print(f'[total] DETAIL {kit.DETAIL}: {total} tris', flush=True)
-    problems = blend.audit(list(bpy.data.objects))
-    assert not problems, 'mesh audit failed:\n' + '\n'.join(problems)
-    print('[audit] orientation and normals: OK', flush=True)
+    # Two-stage (base + Depsgraph evaluated) geometry & hierarchy audit: critical defects fail build.
+    strict = getattr(args, 'strict_audit', False)
+    deep = getattr(args, 'deep_audit', False)
+    policy = ak_audit.AuditPolicy(
+        legacy_nonmanifold_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['nonmanifold']),
+        legacy_open_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['open']),
+        legacy_flipped_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['flipped']),
+        legacy_degenerate_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['degenerate']),
+        check_bvh=deep,
+        check_self_isect=deep,
+    )
+    req = None if args.only else REQUIRED
+    exp_ch = None if args.only else REQUIRED_CHILDREN
+    rep = ak_audit.audit_scene(list(bpy.data.objects), policy=policy, required=req, expected_children=exp_ch)
+    ak_audit.print_audit_report(rep)
+    assert not rep['critical'], 'mesh/hierarchy audit failed:\n' + '\n'.join(rep['critical'])
     if not args.no_bake:
         bake.bake_groups(bake.groups_for(roots, TOGETHER))
-    blend.export_glb(os.path.abspath(out))
+    use_draco = not getattr(args, 'no_draco', False)
+    blend.export_glb(
+        os.path.abspath(out),
+        draco=use_draco,
+        pos_bits=getattr(args, 'draco_pos', 16),
+        normal_bits=getattr(args, 'draco_normal', 12),
+        color_bits=getattr(args, 'draco_color', 8),
+    )
     print(f'[export] {out} {os.path.getsize(out) / 1e6:.2f} MB', flush=True)
     if not args.only:
-        verify_glb(os.path.abspath(out))
+        verify_glb(os.path.abspath(out), expect_draco=use_draco)
 
 
 if __name__ == '__main__':

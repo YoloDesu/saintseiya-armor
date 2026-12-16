@@ -162,6 +162,12 @@ def _orient_outward(me):
         bmesh.ops.reverse_faces(bm, faces=[bm.faces[i] for i in flip])
     if len(debris):
         bmesh.ops.delete(bm, geom=[bm.faces[i] for i in debris], context='FACES')
+        loose_e = [e for e in bm.edges if not e.link_faces]
+        if loose_e:
+            bmesh.ops.delete(bm, geom=loose_e, context='EDGES')
+        loose_v = [v for v in bm.verts if not v.link_edges]
+        if loose_v:
+            bmesh.ops.delete(bm, geom=loose_v, context='VERTS')
     bm.to_mesh(me)
     bm.free()
 
@@ -200,31 +206,52 @@ def _fix_null_normals(me):
 
 
 def audit(objs):
-    """Mesh defects that show up in the web viewer: parts turned inside out (black in the
-    occlusion bake, back-face dark in three.js) and null corner normals (NaN sparkles)."""
+    """Mesh defects that show up in the web viewer (evaluated via Depsgraph so modifiers and
+    curves are validated too): parts turned inside out and null corner normals."""
     problems = []
+    dg = bpy.context.evaluated_depsgraph_get()
     for ob in objs:
-        if ob.type != 'MESH' or not len(ob.data.polygons):
+        if ob.get('_armor_helper') or ob.type not in ('MESH', 'CURVE'):
             continue
-        me = ob.data
-        nv = len(me.vertices)
-        co = np.empty(nv * 3)
-        me.vertices.foreach_get('co', co)
-        co = co.reshape(-1, 3)
-        e = np.empty(len(me.edges) * 2, np.int64)
-        me.edges.foreach_get('vertices', e)
-        label = _components(nv, e.reshape(-1, 2))
-        me.calc_loop_triangles()
-        tri = np.empty(len(me.loop_triangles) * 3, np.int64)
-        me.loop_triangles.foreach_get('vertices', tri)
-        tri = tri.reshape(-1, 3)
-        vol = _tri_volumes(co, label, tri)
-        comp_vol = np.zeros(nv)
-        np.add.at(comp_vol, label[tri[:, 0]], vol)
-        inverted = int((comp_vol < -1e-9).sum())
-        null = len(_bad_corner_faces(me))
-        if inverted or null:
-            problems.append(f'{ob.name}: {inverted} inverted parts, {null} faces with null normals')
+        use_eval = ob.type == 'CURVE' or bool(len(ob.modifiers))
+        if use_eval:
+            eob = ob.evaluated_get(dg)
+            me = eob.to_mesh()
+        else:
+            eob, me = None, ob.data
+        try:
+            if me is None or not len(me.polygons):
+                continue
+            nv = len(me.vertices)
+            co = np.empty(nv * 3)
+            me.vertices.foreach_get('co', co)
+            co = co.reshape(-1, 3)
+            ne = len(me.edges)
+            e = np.empty(ne * 2, np.int64)
+            me.edges.foreach_get('vertices', e)
+            ev = e.reshape(-1, 2)
+            label = _components(nv, ev)
+            le = np.empty(len(me.loops), np.int64)
+            me.loops.foreach_get('edge_index', le)
+            use = np.bincount(le, minlength=ne)
+            comp_open = np.zeros(nv, np.int64)
+            bnd = np.flatnonzero(use == 1)
+            if len(bnd):
+                np.add.at(comp_open, label[ev[bnd, 0]], 1)
+            me.calc_loop_triangles()
+            tri = np.empty(len(me.loop_triangles) * 3, np.int64)
+            me.loop_triangles.foreach_get('vertices', tri)
+            tri = tri.reshape(-1, 3)
+            vol = _tri_volumes(co, label, tri)
+            comp_vol = np.zeros(nv)
+            np.add.at(comp_vol, label[tri[:, 0]], vol)
+            inverted = int(((comp_open == 0) & (comp_vol < -1e-9)).sum())
+            null = len(_bad_corner_faces(me))
+            if inverted or null:
+                problems.append(f'{ob.name}: {inverted} inverted parts, {null} faces with null normals')
+        finally:
+            if eob is not None:
+                eob.to_mesh_clear()
     return problems
 
 
@@ -243,21 +270,49 @@ def place(ob, M4):
     ob.matrix_local = Matrix(B.tolist())
 
 
-def count_tris(objs):
+def count_tris(objs, evaluated=True):
     n = 0
+    dg = None
     for ob in objs:
+        if ob.get('_armor_helper'):
+            continue
         if ob.type == 'MESH':
-            n += sum(len(p.vertices) - 2 for p in ob.data.polygons)
+            if evaluated and len(ob.modifiers):
+                dg = dg or bpy.context.evaluated_depsgraph_get()
+                eob = ob.evaluated_get(dg)
+                eme = eob.to_mesh()
+                try:
+                    n += sum(len(p.vertices) - 2 for p in eme.polygons)
+                finally:
+                    eob.to_mesh_clear()
+            else:
+                n += sum(len(p.vertices) - 2 for p in ob.data.polygons)
+        elif evaluated and ob.type == 'CURVE':
+            dg = dg or bpy.context.evaluated_depsgraph_get()
+            eob = ob.evaluated_get(dg)
+            eme = eob.to_mesh()
+            try:
+                if eme is not None:
+                    n += sum(len(p.vertices) - 2 for p in eme.polygons)
+            finally:
+                eob.to_mesh_clear()
     return n
 
 
-def export_glb(path, draco=True):
+def export_glb(path, draco=True, pos_bits=16, normal_bits=12, color_bits=8, draco_level=10):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.select_all(action='DESELECT')
+    has_helpers = False
+    for ob in bpy.context.scene.objects:
+        if ob.get('_armor_helper'):
+            has_helpers = True
+            ob.select_set(False)
+        else:
+            ob.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=path,
         export_format='GLB',
-        use_selection=False,
+        use_selection=has_helpers,
         export_apply=True,
         export_yup=True,
         export_texcoords=False,
@@ -266,10 +321,10 @@ def export_glb(path, draco=True):
         export_vertex_color='ACTIVE',
         export_all_vertex_colors=False,
         export_draco_mesh_compression_enable=draco,
-        export_draco_mesh_compression_level=10,
-        export_draco_position_quantization=16,
-        export_draco_normal_quantization=12,  # 10 bits banded the reflections on the polished gold up close
-        export_draco_color_quantization=8,
+        export_draco_mesh_compression_level=int(draco_level),
+        export_draco_position_quantization=int(pos_bits),
+        export_draco_normal_quantization=int(normal_bits),  # 10 bits banded the reflections on the polished gold up close
+        export_draco_color_quantization=int(color_bits),
         export_extras=False,
     )
 

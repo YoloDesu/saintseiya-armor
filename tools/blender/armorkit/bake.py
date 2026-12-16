@@ -147,16 +147,32 @@ def soften_near(me, near, passes=3):
 
 
 def bake_groups(groups, near=0.010, far=0.11, samples=40):
-    """groups: lists of mesh objects baked together (each list in isolation)."""
+    """groups: lists of mesh objects baked together (each list in isolation).
+    Objects carrying live modifiers (Bevel, Solidify, Boolean, Geometry Nodes) or Curve
+    geometry are realized via Depsgraph right before baking so Cycles stores per-vertex
+    COLOR_0 on the exact evaluated vertices exported to GLB."""
+    from . import native
     _setup(samples)
     scn = bpy.context.scene
+    # Realize any modified/curve objects in the bake groups cleanly (helpers stay ignored)
+    dg = bpy.context.evaluated_depsgraph_get()
+    realized_groups = []
+    for group in groups:
+        g = []
+        for o in group:
+            if o.get('_armor_helper'):
+                continue
+            if o.type == 'CURVE' or (o.type == 'MESH' and len(o.modifiers)):
+                o = native.realize_to_mesh(o, depsgraph=dg)
+                dg = bpy.context.evaluated_depsgraph_get()
+            if o.type == 'MESH' and len(o.data.vertices):
+                g.append(o)
+        if g:
+            realized_groups.append(g)
     meshes = [o for o in scn.objects if o.type == 'MESH']
     saved = {o: o.hide_render for o in meshes}
     t0 = time.time()
-    for group in groups:
-        group = [o for o in group if o.type == 'MESH' and len(o.data.vertices)]
-        if not group:
-            continue
+    for group in realized_groups:
         keep = set(group)
         for o in meshes:
             o.hide_render = o not in keep
@@ -192,13 +208,13 @@ def bake_groups(groups, near=0.010, far=0.11, samples=40):
         print(f'[bake] {", ".join(o.name for o in group)[:80]}: {sum(len(o.data.vertices) for o in group):,} verts', flush=True)
     for o, h in saved.items():
         o.hide_render = h
-    print(f'[bake] {len(groups)} groups in {time.time() - t0:.1f}s', flush=True)
+    print(f'[bake] {len(realized_groups)} groups in {time.time() - t0:.1f}s', flush=True)
 
 
 def requantize(objs):
     """Snaps the baked colours back to LEVELS steps (after decimation blended them)."""
     for ob in objs:
-        if ob.type != 'MESH':
+        if ob.type != 'MESH' or ob.get('_armor_helper'):
             continue
         a = ob.data.color_attributes.get(ATTR)
         if a is None:
@@ -209,11 +225,11 @@ def requantize(objs):
 
 
 def groups_for(roots, together=()):
-    """One group per mesh object, except roots named in `together`, which bake as one."""
+    """One group per mesh/curve object, except roots named in `together`, which bake as one."""
     out = []
     for root in roots:
         objs = [root] + list(root.children_recursive)
-        meshes = [o for o in objs if o.type == 'MESH']
+        meshes = [o for o in objs if o.type in ('MESH', 'CURVE') and not o.get('_armor_helper')]
         if root.name in together:
             out.append(meshes)
         else:

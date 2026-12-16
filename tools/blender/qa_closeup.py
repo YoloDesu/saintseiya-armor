@@ -24,7 +24,7 @@ from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import build_sagittarius as build  # noqa: E402
-from armorkit import blend, kit  # noqa: E402
+from armorkit import audit as ak_audit, blend, kit  # noqa: E402
 from sagittarius import variant  # noqa: E402
 
 FORCED = {'on': False}
@@ -55,112 +55,55 @@ def _components(nv, ev):
             return np.unique(parent, return_inverse=True)[1]
 
 
-def diagnose(objs):
-    """Defects per piece: open and non-manifold edges, degenerate and sliver triangles, smooth-shaded
-    folds, intersections between the separate castings of an object and coplanar overlaps
-    (z-fighting) between them."""
-    out = {'tris': 0, 'boundary': 0, 'nonmanifold': 0, 'degenerate': 0, 'slivers': 0, 'folds25': 0,
-           'intersections': 0, 'coplanar_mm2': 0.0, 'pairs': []}
+def diagnose(objs, check_self_isect=True):
+    """Evaluated-geometry (Depsgraph) defects per piece: open and non-manifold edges, loose
+    geometry, degenerate and sliver triangles, flipped/inverted normals, smooth-shaded folds,
+    self-intersections, casting intersections (split into intentional relief seats vs suspicious
+    clashes), and coplanar overlaps (z-fighting)."""
+    out = {'tris': 0, 'boundary': 0, 'nonmanifold': 0, 'flipped': 0, 'loose_verts': 0,
+           'degenerate': 0, 'slivers': 0, 'inverted': 0, 'null_normals': 0, 'folds25': 0,
+           'self_intersections': 0, 'intersections': 0, 'coplanar_mm2': 0.0,
+           'pairs': [], 'suspicious_pairs': [], 'modifiers': []}
+    dg = bpy.context.evaluated_depsgraph_get()
     for ob in objs:
-        if ob.type != 'MESH' or not len(ob.data.polygons):
+        if ob.get('_armor_helper') or ob.type not in ('MESH', 'CURVE'):
             continue
-        me = ob.data
-        nv = len(me.vertices)
-        co = np.empty(nv * 3)
-        me.vertices.foreach_get('co', co)
-        co = (np.array(ob.matrix_world) @ np.c_[co.reshape(-1, 3), np.ones(nv)].T).T[:, :3]
-        me.calc_loop_triangles()
-        nt = len(me.loop_triangles)
-        tri = np.empty(nt * 3, np.int64)
-        me.loop_triangles.foreach_get('vertices', tri)
-        tri = tri.reshape(-1, 3)
-        ne = len(me.edges)
-        ev = np.empty(ne * 2, np.int64)
-        me.edges.foreach_get('vertices', ev)
-        ev = ev.reshape(-1, 2)
-        le = np.empty(len(me.loops), np.int64)
-        me.loops.foreach_get('edge_index', le)
-        use = np.bincount(le, minlength=ne)
-        A, B, C = co[tri[:, 0]], co[tri[:, 1]], co[tri[:, 2]]
-        cr = np.cross(B - A, C - A)
-        area2 = np.linalg.norm(cr, axis=1)
-        fn = cr / np.maximum(area2[:, None], 1e-20)
-        cen = (A + B + C) / 3
-        longest = np.max([np.linalg.norm(B - A, axis=1), np.linalg.norm(C - B, axis=1), np.linalg.norm(A - C, axis=1)], axis=0)
-        out['tris'] += nt
-        out['boundary'] += int((use == 1).sum())
-        out['nonmanifold'] += int((use > 2).sum())
-        out['degenerate'] += int((area2 < 2e-12).sum())
-        out['slivers'] += int((longest ** 2 / np.maximum(area2, 1e-20) > 60).sum())
-        # dihedral across smooth-shaded manifold edges
-        sharp = np.zeros(ne, bool)
-        if me.attributes.get('sharp_edge'):
-            me.attributes['sharp_edge'].data.foreach_get('value', sharp)
-        pn = np.empty(len(me.polygons) * 3)
-        me.polygons.foreach_get('normal', pn)
-        pn = pn.reshape(-1, 3)
-        tot = np.empty(len(me.polygons), np.int64)
-        me.polygons.foreach_get('loop_total', tot)
-        owner = np.repeat(np.arange(len(me.polygons)), tot)
-        order = np.argsort(le, kind='stable')
-        first = np.searchsorted(le[order], np.arange(ne))
-        two = np.flatnonzero((use == 2) & ~sharp)
-        f1, f2 = owner[order][first[two]], owner[order][first[two] + 1]
-        dih = np.degrees(np.arccos(np.clip(np.einsum('ij,ij->i', pn[f1], pn[f2]), -1, 1)))
-        out['folds25'] += int((dih > 25).sum())
-        # castings: connected components, their intersections and coplanar overlaps
-        label = _components(nv, ev)
-        tcomp = label[tri[:, 0]]
-        tpoly = np.empty(nt, np.int64)
-        me.loop_triangles.foreach_get('polygon_index', tpoly)
-        pmat = np.empty(len(me.polygons), np.int64)
-        me.polygons.foreach_get('material_index', pmat)
-        tmat = pmat[tpoly]
-        names = [m.name if m else '-' for m in me.materials]
-        comps = []
-        info = {}
-        for c in range(int(label.max()) + 1):
-            sel = np.flatnonzero(tcomp == c)
-            if len(sel):
-                comps.append((c, sel, cen[sel].min(0), cen[sel].max(0)))
-                mid = cen[sel].mean(0)
-                # material and centre in three.js coordinates (x, y-up, z-front), metres
-                info[c] = (names[int(np.bincount(tmat[sel]).argmax())], (mid[0], mid[2], -mid[1]))
-        trees = {}
-
-        def tree(c, sel):
-            if c not in trees:
-                idx = np.unique(tri[sel])
-                remap = -np.ones(nv, np.int64)
-                remap[idx] = np.arange(len(idx))
-                trees[c] = BVHTree.FromPolygons([tuple(v) for v in co[idx]], remap[tri[sel]].tolist(), all_triangles=True)
-            return trees[c]
-        for i, (ca, sa, la, ha) in enumerate(comps):
-            for cb, sb, lb, hb in comps[i + 1:]:
-                if np.any(ha < lb - 1e-3) or np.any(hb < la - 1e-3):
-                    continue
-                hits = tree(ca, sa).overlap(tree(cb, sb))
-                if hits:
-                    out['intersections'] += len(hits)
-                    out['pairs'].append((len(hits), ob.name, info[ca], info[cb]))
-                for s, (q, sq, lq, hq) in ((sa, (cb, sb, lb, hb)), (sb, (ca, sa, la, ha))):
-                    s = s[np.all((cen[s] > lq - 2e-3) & (cen[s] < hq + 2e-3), axis=1)]
-                    t = tree(q, sq)
-                    for k in s:
-                        loc, nrm, _, _ = t.find_nearest(Vector(cen[k]), 4e-5)
-                        if loc is not None and abs(float(np.dot(fn[k], np.array(nrm)))) > 0.995:
-                            out['coplanar_mm2'] += area2[k] / 2 * 1e6
+        if len(getattr(ob, 'modifiers', ())):
+            out['modifiers'].append((ob.name, [m.type for m in ob.modifiers]))
+        res = ak_audit.audit_object(ob, depsgraph=dg, check_bvh=True, check_self_isect=check_self_isect)
+        ev = res['evaluated']
+        if ev.get('empty_evaluated'):
+            continue
+        out['tris'] += ev['tris']
+        out['boundary'] += ev['unintentional_open_edges']
+        out['nonmanifold'] += ev['nonmanifold_edges']
+        out['flipped'] += ev['flipped_edges']
+        out['loose_verts'] += ev['loose_verts']
+        out['degenerate'] += ev['degenerate_faces']
+        out['slivers'] += ev['slivers']
+        out['inverted'] += ev['inverted_components']
+        out['null_normals'] += ev['null_corner_normals']
+        out['folds25'] += ev['smooth_folds_25']
+        out['self_intersections'] += ev['self_intersections']
+        out['intersections'] += ev['casting_intersections']
+        out['coplanar_mm2'] += ev['coplanar_mm2']
+        for p in ev['relief_seat_pairs'] + ev['suspicious_pairs']:
+            out['pairs'].append((p['hits'], p['obj'], p['a'], p['b']))
+        for p in ev['suspicious_pairs']:
+            out['suspicious_pairs'].append((p['hits'], p['obj'], p['a'], p['b']))
     return out
 
 
 def report(name, d, top=40):
-    """Open and non-manifold edges must be zero. Intersections include the reliefs and rims sunk into
-    their plates on purpose (a casting's union), so read the pairs: a defect is a pair that should
-    not touch (a rim through a shell, an ornament fused into a frame)."""
-    print(f"[qa] {name}: {d['tris']:,} tris | open edges {d['boundary']} | non-manifold {d['nonmanifold']} | "
-          f"degenerate {d['degenerate']} | slivers (aspect > 60) {d['slivers']} | smooth folds > 25 deg {d['folds25']} | "
-          f"intersecting triangle pairs {d['intersections']} in {len(d['pairs'])} pairs of castings | "
-          f"coplanar overlap {d['coplanar_mm2']:.1f} mm2", flush=True)
+    """Open (unintentional) and non-manifold edges must be zero. Intersections include reliefs and
+    rims sunk into their plates on purpose (a casting's union), while `suspicious` highlights
+    same-slot/unexpected overlaps and `self-isect` flags intra-casting self-intersections."""
+    print(f"[qa] {name}: {d['tris']:,} tris | open {d['boundary']} | non-manifold {d['nonmanifold']} | "
+          f"flipped {d.get('flipped', 0)} | looseV {d.get('loose_verts', 0)} | "
+          f"degenerate {d['degenerate']} | slivers (>60) {d['slivers']} | smooth folds >25 deg {d['folds25']} | "
+          f"self-isect {d.get('self_intersections', 0)} | "
+          f"casting isect {d['intersections']} ({len(d['pairs'])} pairs, {len(d.get('suspicious_pairs', []))} suspicious) | "
+          f"coplanar {d['coplanar_mm2']:.1f} mm2", flush=True)
     for hits, ob, (ma, ca), (mb, cb) in sorted(d['pairs'], key=lambda p: -p[0])[:top]:
         print(f"[qa]   {hits:6d}  {ob}: {ma} at ({ca[0]:+.3f}, {ca[1]:+.3f}, {ca[2]:+.3f}) x {mb} at ({cb[0]:+.3f}, {cb[1]:+.3f}, {cb[2]:+.3f})", flush=True)
 
@@ -200,18 +143,47 @@ def _materials(kind):
         m = bpy.data.materials.get(slot)
         if m is None:
             continue
-        bsdf = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-        zebra = kind == 'zebra'
-        bsdf.inputs['Base Color'].default_value = (0.9, 0.9, 0.9, 1) if zebra else col
-        bsdf.inputs['Roughness'].default_value = 0.02 if zebra else rough
-        bsdf.inputs['Metallic'].default_value = 1.0 if zebra or slot not in blend.DIELECTRIC else 0.0
+        m.use_nodes = True
+        nt = m.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        out = nt.nodes.new('ShaderNodeOutputMaterial')
+        bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
+        if kind == 'zebra':
+            bsdf.inputs['Base Color'].default_value = (0.9, 0.9, 0.9, 1)
+            bsdf.inputs['Roughness'].default_value = 0.02
+            bsdf.inputs['Metallic'].default_value = 1.0
+        elif kind == 'clay':
+            bsdf.inputs['Base Color'].default_value = (0.48, 0.48, 0.48, 1)
+            bsdf.inputs['Roughness'].default_value = 0.72
+            bsdf.inputs['Metallic'].default_value = 0.0
+        elif kind == 'wireframe':
+            wf = nt.nodes.new('ShaderNodeWireframe')
+            wf.use_pixel_size = True
+            wf.inputs['Size'].default_value = 1.15
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type = 'RGBA'
+            mix.inputs['A'].default_value = (0.74, 0.76, 0.79, 1)
+            mix.inputs['B'].default_value = (0.02, 0.03, 0.05, 1)
+            nt.links.new(wf.outputs['Fac'], mix.inputs['Factor'])
+            nt.links.new(mix.outputs['Result'], bsdf.inputs['Base Color'])
+            bsdf.inputs['Roughness'].default_value = 0.78
+            bsdf.inputs['Metallic'].default_value = 0.0
+        else:  # studio
+            bsdf.inputs['Base Color'].default_value = col
+            bsdf.inputs['Roughness'].default_value = rough
+            bsdf.inputs['Metallic'].default_value = 0.0 if slot in blend.DIELECTRIC else 1.0
+        nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
 
 
-def shots(objs, prefix, views, size):
+def shots(objs, prefix, views, size, modes=('studio', 'zebra'), box=None):
+    from armorkit import bake
     scn = bpy.context.scene
+    eevee_eng = 'BLENDER_EEVEE'
     for eng in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE'):
         try:
             scn.render.engine = eng
+            eevee_eng = eng
             break
         except TypeError:
             pass
@@ -219,9 +191,12 @@ def shots(objs, prefix, views, size):
     scn.view_settings.view_transform = 'AgX'
     scn.view_settings.exposure = 0.2
     scn.eevee.taa_render_samples = 64
-    pts = [ob.matrix_world @ Vector(c) for ob in objs if ob.type == 'MESH' for c in ob.bound_box]
-    lo = Vector([min(p[i] for p in pts) for i in range(3)])
-    hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    if box is not None:
+        lo, hi = Vector(box[0]), Vector(box[1])
+    else:
+        pts = [ob.matrix_world @ Vector(c) for ob in objs if not ob.get('_armor_helper') and ob.type in ('MESH', 'CURVE') for c in ob.bound_box]
+        lo = Vector([min(p[i] for p in pts) for i in range(3)])
+        hi = Vector([max(p[i] for p in pts) for i in range(3)])
     centre, radius = (lo + hi) / 2, (hi - lo).length / 2
     lights = []
     for loc, s, energy, col in [((2.5, -3.0, 3.5), 2.5, 900, (1, 0.95, 0.85)), ((-3.0, -1.5, 1.5), 3.0, 450, (0.75, 0.85, 1)),
@@ -240,11 +215,31 @@ def shots(objs, prefix, views, size):
     scn.collection.objects.link(cam)
     scn.camera = cam
     files = []
-    for kind in ('studio', 'zebra'):
-        scn.world = _world(kind)
-        _materials(kind)
+    for kind in modes:
+        if kind == 'matcap':
+            scn.render.engine = 'BLENDER_WORKBENCH'
+            scn.display.shading.light = 'MATCAP'
+            scn.display.shading.studio_light = 'ceramic_lightbulb.exr'
+            scn.display.shading.color_type = 'SINGLE'
+            scn.display.shading.single_color = (0.85, 0.85, 0.85)
+            scn.display.shading.show_cavity = True
+            scn.display.shading.cavity_type = 'BOTH'
+            scn.display.shading.background_type = 'VIEWPORT'
+            scn.display.shading.background_color = (0.08, 0.10, 0.14)
+        elif kind == 'wireframe':
+            scn.render.engine = 'CYCLES'
+            gpus = bake._use_gpu()
+            scn.cycles.device = 'GPU' if gpus else 'CPU'
+            scn.cycles.samples = 16
+            scn.cycles.use_denoising = False
+            scn.world = _world('studio')
+            _materials('wireframe')
+        else:
+            scn.render.engine = eevee_eng
+            scn.world = _world('zebra' if kind == 'zebra' else 'studio')
+            _materials(kind)
         for lo_ in lights:
-            lo_.hide_render = kind != 'studio'
+            lo_.hide_render = kind not in ('studio', 'clay', 'wireframe')
         for k, (az, el, zoom) in enumerate(views):
             a, e = math.radians(az), math.radians(el)
             d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
@@ -277,11 +272,13 @@ def main():
     ap.add_argument('--piece', required=True)
     ap.add_argument('--shots')
     ap.add_argument('--views', default='0:8:1,35:15:1,35:15:2.6,80:4:1.8,180:10:1')
+    ap.add_argument('--modes', default='studio,zebra', help='comma-separated: studio,clay,matcap,zebra,wireframe')
     ap.add_argument('--size', default='960x720')
     args = ap.parse_args(argv)
     variant.NAME = args.variant
     kit.premium = _forced
     views = [tuple(float(v) for v in p.split(':')) for p in args.views.split(',')]
+    modes = tuple(m.strip() for m in args.modes.split(',') if m.strip())
     size = tuple(int(v) for v in args.size.split('x'))
     renders = {}
     for label, on in (('padrao', False), ('premium', True)):
@@ -295,7 +292,7 @@ def main():
         report(f'{args.piece} {label}', diagnose(objs))
         if args.shots:
             os.makedirs(args.shots, exist_ok=True)
-            renders[label] = shots(objs, os.path.join(os.path.abspath(args.shots), f'{args.piece}-{label}'), views, size)
+            renders[label] = shots(objs, os.path.join(os.path.abspath(args.shots), f'{args.piece}-{label}'), views, size, modes=modes)
     if args.shots:
         for a, b in zip(renders['padrao'], renders['premium']):
             out = b.replace('-premium-', '-comparado-')
