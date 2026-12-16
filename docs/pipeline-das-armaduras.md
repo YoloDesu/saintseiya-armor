@@ -6,9 +6,9 @@ Estado de referência após o acabamento das peças vestidas de Sagitário clás
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,72 milhões e 20,62 MB. GLB com Draco, posições em 16 bits, normais em 12. |
-| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,46 milhão e 5,04 MB. Reconstruído com `DETAIL` 2,8. |
-| Build no Blender | cerca de 5 min (Ryzen 5 9600X + RX 9070 XT), dos quais 34 s de bake |
+| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,51 milhões e 20,35 MB. GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,43 milhão e 5,00 MB. Reconstruído com `DETAIL` 2,8. |
+| Build no Blender | cerca de 4–5 min (Ryzen 5 9600X + RX 9070 XT), dos quais ~46 s de bake (37 grupos) |
 | Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
 | Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
 | Testes | QA visual com 35 cenas, 17 testes unitários, auditoria de malha no build |
@@ -36,6 +36,7 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | `9652250` | Versões | Clássica e EX em GLBs próprios, seletor Versão no site. |
 | `7e6218b` | Referências | Pasta `referencias/` com um manifesto por armadura. |
 | `ff1b3c5` | Acabamento de close-up | Modo `kit.premium` no peitoral clássico, `qa_closeup.py` e a cena `classica-perto` (seção 4.9). |
+| `31f1f1c` a `a62ddc6` | Lapidação completa da clássica | Todas as 11 peças vestidas em `kit.premium` alinhadas às referências: peitoral em M, braçadeira de bíceps/tríceps, bracelete, elmo de crista curta, luvas sem dedos completas e asas de anjo em arco (seções 4.9 e 4.10). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -129,7 +130,7 @@ Regras que valem para todas as armaduras:
 1. Nenhum manequim, máscara facial ou volume com forma de corpo, nem na forma Objeto.
 2. Toda casca tem a face interna em `inner` (`slab(..., inner='inner')` ou `chased_plate(..., inner='inner')`).
 3. Membros abrem no lado interno: braçadeira com abertura de cerca de 120°, perneira e coxal abertos atrás.
-4. Manoplas com falanges ocas e sem palma.
+4. Manoplas e luvas sempre ocas em `inner`, sem pele nem dedos nus: quando a referência usar **luva sem dedos** (padrão clássico/anime), a casca cobre dorso, palma inteira e base do polegar com mangas proximais curtas e abertas (deixando apenas os dedos de fora, sem modelar dedos humanos); quando a referência tiver dedos blindados (padrão EX), usar falanges metálicas ocas.
 5. Nada de material `dark` em superfícies grandes. Ele fica para detalhes pequenos (enrolamento do arco, anéis de articulação).
 6. Na forma Objeto, a estrutura é uma barda oca: núcleo em `inner` visto pelas frestas, lâminas e placas por cima. Tubos de ligação ficam abertos nas pontas (`tube(..., caps=False)`), sem tampa chata.
 
@@ -155,10 +156,10 @@ Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de a
 
 Sagitário existe em duas versões, cada uma num GLB próprio (`sagittarius-classic.glb` e `sagittarius-ex.glb`, mais as cópias leves), escolhidas no site em **Versão** (`?versao=classica|ex`, padrão EX). A troca acontece no lugar: o site carrega o outro GLB e `ArmorViewer.swapModel` substitui as peças sem mexer na forma, no acabamento, na câmera nem na caixa.
 
-- **Clássica:** o desenho original do anime, pela estátua em tamanho real e pelo modelo 3D de referência. Elmo com crista alta em espinho e asas laterais curvas, ombreiras largas e chatas em camadas com lâminas no braço, gola aberta, penas largas abertas em leque quando vestida, caneleira com quilha até o tornozelo e sapata redonda.
+- **Clássica:** o desenho original do anime, pela estátua em tamanho real (`geral_frente_estatua.png`, `geral_frente_exposicao.jpg`) e pelos modelos 3D de referência (`asas_costas_3d.png`, `luvas_punhos_serrados.png` e vistas 3D). Elmo com crista central em lança menor que as duas asas laterais chanfradas, peitoral com borda inferior em M sutil, ombreiras em camadas com calota lisa do deltoide e braçadeira de bíceps/tríceps, bracelete com bossas esféricas e caneluras, luvas anatômicas sem dedos (palma completa, nós facetados octogonais e mangas proximais abertas), asas de anjo em arco compacto atrás dos ombros com leque côncavo até a panturrilha, caneleira com quilha até o tornozelo e sapata redonda.
 - **EX:** a linha Myth Cloth EX, pelas fotos de produto (seção 4.6).
-- No Blender, `build_sagittarius.py --variant classic|ex` define `sagittarius/variant.py` antes de construir. As peças inteiras que mudam ficam em `sagittarius/classic.py` (elmo, ombreira); diferenças menores são condicionais na própria peça (`variant.classic()`): joelheira, caneleira, sapata, gola, nervuras do abdome e largura das penas. O resto (cinto, saiote, braços, arco, costas, estrutura, caixa) é comum às duas.
-- No site, o que depende da versão fica em `makeModel(detailed, version)`: a escala do elmo e a pose das asas vestidas (`WORN_KEY` em `detailed.ts`).
+- No Blender, `build_sagittarius.py --variant classic|ex` define `sagittarius/variant.py` antes de construir. As peças inteiras que mudam ficam em `sagittarius/classic.py` (elmo, ombreira e braçadeira de bíceps); as demais peças vestidas clássicas usam ramificações dedicadas sob `kit.PREMIUM and variant.classic()` (`torso.py`, `limbs.py`, `wings.py`). O resto (arco, flecha, estrutura, caixa) é comum às duas.
+- No site, o que depende da versão fica em `makeModel(detailed, version)`: a escala do elmo, a pose da braçadeira de bíceps no Centauro (`lamesObjectPose` em `sagittarius.model.ts` e `LamesPose` em `detailed.ts`) e a cinemática das asas (`wingPose` em `detailed.ts`).
 - Uma armadura nova pode ter uma versão só; `VersionId` e o seletor são comuns a todas.
 
 ### 4.7 Reaproveitamento de peças na forma Objeto
@@ -247,6 +248,18 @@ Converta uma peça por vez e faça um commit por peça. A forma e o desenho têm
 8. **Build completo** da versão (ou das duas) e `python tools/qa/glb_diff.py tmp/antes.glb public/models/sagittarius-classic.glb --expect <nó>`: o script falha se outro nó mudou.
 9. **Site:** acrescente em `tools/qa/viewer-shots.mjs` uma cena com `focus: '<peça>'` (como `classica-perto`) e rode o QA inteiro. Para comparar antes e depois no próprio site, siga o passo 5 da seção 8.
 10. **Feche:** testes unitários, a linha da peça na tabela de defeitos acima (antes → depois), a seção 9 (orçamento) e as armadilhas novas na seção 10. Depois faça o commit.
+
+### 4.10 Padrões geométricos reutilizáveis (para as próximas armaduras)
+
+Técnicas consolidadas na lapidação final de Sagitário clássico que se aplicam diretamente às outras onze armaduras:
+
+- **Luvas sem dedos anatômicas (`_statue_glove` em `limbs.py`):** para evitar o aspecto de "canudos soltos dentro de um sino", afine a espessura dorso–palma até a ponte dos nós (~30–32 mm internos), eleve a prega palmar 8–10 mm acima da linha dorsal dos nós (anatomia real da mão) e construa mangas proximais em superelipse facetada (dorso chato chanfrado + palma redonda) quase encostando entre si, com três septos interdigitais internos (`inner`) fechando o vão entre dedos. Afile a raiz embutida da manga (`sv < 0,22`) e limite o avanço interno (`L_in ~ 4–5 mm`) para que o giro dos dedos não vaze lascas nas bordas laterais do indicador e do mindinho.
+- **Facetas nítidas em peças pequenas (nós dos dedos, cristas, gemas):** `lathe(..., seg=8)` com sombreamento suave arredonda os cantos de 45° e vira uma esfera lisa. Para facetas planas e reflexos nítidos na zebra sem quebrar normais, gere anéis poligonais com **micro-chanfros explícitos em cada vértice** (ex.: 3 pontos por quina -> 24 vértices/anel no octógono) e, em quilhas de elmo, use micro-arredondamento de 2–3 passos no fio.
+- **Fundido único multi-material (`Geo(..., fslot=...)`):** em peças com anéis de acabamento ou forro interno (punho da luva + friso, nós octogonais aro + domo, mangas abertas ouro + `trim` + `inner`), atribua slots por face num único sólido fechado manifold em vez de empilhar dois `lathe` concêntricos. Isso elimina interseções internas, reduz sobreposição coplanar e limpa o bake de AO.
+- **Asas e plumagens em arco (`_statue_wing_arm`, `_statue_feather`, `classic_arch` em `wings.py` e `detailed.ts`):**
+  - **Raízes embutidas (`root_tuck`):** nunca apoie penas de cobertura diretamente sobre a face externa do arco — as bases cortadas em `s = 0` aparecem como degraus quadrados em close-up. Afile o início da pena (`sin(...)` em `s < 0,12`), embuta a raiz para dentro do núcleo do arco com um deslocamento gaussiano (`root_tuck * exp(-(s / 0,18)^2)`) e escalone `Z` + inclinação (`shingle` em yaw/pitch) entre penas vizinhas.
+  - **Silhueta de anjo em duas formas:** combine um arco estrutural compacto atrás do ombro (`classic_arch`, espelhado em `wings.py`, `detailed.ts` e `build_sagittarius.py`), ângulos de raiz mais verticais no terço superior e curvatura progressiva na metade inferior (`s^2,65`). Na Montada, a parte superior fica compacta com transição marcada na cintura e leque diagonal aberto até a panturrilha; na forma Objeto, a mesma curvatura vira elevação graciosa nas pontas sem bater no totem.
+- **Peça acoplada a segmento articulado sem criar nó raiz novo (`LamesPose`):** braçadeiras de bíceps/tríceps ou guardas de ombro móveis podem viver como nó filho (`ombreira_lames`) e ser reposicionadas na forma Objeto interpolando translação e quatérnio local (`aimPose` ao longo do úmero em `lamesObjectPose`) pelo canal `draw`, preservando o contrato de nós e a compatibilidade com a versão EX.
 
 ## 5. Materiais e acabamentos
 
@@ -417,6 +430,10 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Quadros por segundo despencando em todas as cenas | Placa de vídeo ocupada (outro programa, Blender aberto) ou navegador frio | Cena de controle e execuções alternadas (seção 8.2). |
 | Beliscão ou entalhe no meio de voluta composta (`chasing.leaf`) | Alças de Bézier cúbicas não colineares na junção interna criam pico de curvatura e o limite de raio comprime a largura do friso | Garantir alças de entrada e saída colineares em cada nó interno da curva. |
 | Arestas abertas em molduras com furo (`slab(..., holes=[...])`) | `kit.offset` de contorno com cantos vivos cruza a si mesmo nos vértices | Definir o laço externo e o furo com `outline(...)` explícito e cantos suavizados (mantém 0 arestas abertas no completo e no leve). |
+| Nós dos dedos ou adornos octogonais parecendo bolinhas lisas | `lathe(..., seg=8)` suaviza os cantos de 45° como cilindro | Construir o anel octogonal com micro-chanfros explícitos em cada quina (24 vértices/anel) em fundido único com `fslot`. |
+| Lasca da raiz da manga do dedo vazando no dorso (indicador/mindinho) | Raiz cilíndrica reta (`L_in` longo) da manga curvada atravessa a curvatura lateral da mão | Encurtar `L_in` (~4,5 mm) e afilar a seção embutida (`sv < 0,22`) para dentro da espessura da casca. |
+| Degraus quadrados no topo do arco da asa em close-up | Penas de cobertura apoiadas sobre a face externa do arco expõem a base chata em `s = 0` | Afilar a raiz da pena e embutir o trecho inicial dentro do núcleo do arco com `root_tuck` e casca frontal/núcleo/traseira fechados. |
+| Peças clonadas de cabeça para baixo ou asa direita invertida em testes no Blender ao vivo | `obj.matrix_local` ainda está desatualizada antes do depsgraph após `blend.place`, e `mirrorPose(M, 'z')` + `sided(-1)` no Three.js equivale a `Mw_z · M` (não `Mw_z · M · Mw_z`) | Chamar `bpy.context.view_layer.update()` (ou copiar `location`/`rotation_euler`/`scale`) e aplicar `diag(1, 1, -1, 1) @ M` ao simular o espelhamento em `z`. |
 
 ## 11. Pendências antes da próxima armadura
 
