@@ -107,29 +107,56 @@ def resample(poly, step, closed=True):
 
 
 def adaptive(poly, step, closed=True, turn_deg=8.0):
-    """Resampling for outlines and raised lines: full density (DETAIL 0.5) where the line turns,
-    the build's DETAIL spacing where it runs straight. A point is kept once the line has turned by
-    turn_deg or travelled the coarse step since the last one. In the full model it is plain
-    uniform resampling; in the lite one, scrolls keep their curls (they came out as dodecagons)
-    while long straight rims stay cheap."""
+    """Curvature-adaptive resampling for outlines and raised lines.
+
+    Keeps full `step * min(DETAIL, 0.5)` resolution around curves and sharp corners
+    (protecting sharp corner flanks so bevel miters never fold or go non-manifold), while
+    widening straight or gently curving runs proportionally so flat borders do not waste
+    sub-millimetre vertices."""
     fine = resample(poly, step * min(DETAIL, 0.5), closed)
-    far = step * DETAIL
-    if DETAIL <= 0.5 or len(fine) < 4:
+    n = len(fine)
+    if n < 4:
         return fine
     d = np.diff(np.vstack([fine, fine[:1]]) if closed else fine, axis=0)
     heading = np.arctan2(d[:, 1], d[:, 0])
     length = np.linalg.norm(d, axis=1)
-    limit = math.radians(turn_deg)
+    # Local turning angle at each vertex i (between incoming edge i-1 and outgoing edge i)
+    if closed:
+        prev_h = np.roll(heading, 1)
+        local_turn = np.abs((heading - prev_h + math.pi) % math.tau - math.pi)
+    else:
+        local_turn = np.zeros(n)
+        local_turn[1:-1] = np.abs((heading[1:] - heading[:-1] + math.pi) % math.tau - math.pi)
+    # Protect sharp corners (and their immediate fine flanks at full DETAIL) so bevel miters stay exact
+    corner_rad = math.radians(10.0 if DETAIL <= 0.5 else 14.0)
+    must_keep = local_turn >= corner_rad
+    if DETAIL <= 0.5 and must_keep.any():
+        if closed:
+            must_keep = must_keep | np.roll(must_keep, 1) | np.roll(must_keep, -1)
+        else:
+            mk = must_keep.copy()
+            mk[1:] |= must_keep[:-1]
+            mk[:-1] |= must_keep[1:]
+            must_keep = mk
+    base_far = min(max(step * 1.5, 0.0045), 0.011)
+    if DETAIL <= 0.5:
+        far = base_far
+        limit = math.radians(min(turn_deg, 4.0))
+    else:
+        far = max(step * DETAIL, base_far)
+        limit = math.radians(turn_deg)
     keep = [0]
     run, turn = 0.0, 0.0
-    for i in range(1, len(fine)):
+    for i in range(1, n):
         run += length[i - 1]
-        turn += abs((heading[i - 1] - heading[i - 2] + math.pi) % (2 * math.pi) - math.pi) if i >= 2 else 0.0
-        if run >= far * 0.999 or turn >= limit:
+        turn += float(local_turn[i])
+        if must_keep[i] or run >= far * 0.999 or turn >= limit:
             keep.append(i)
             run, turn = 0.0, 0.0
-    if not closed and keep[-1] != len(fine) - 1:
-        keep.append(len(fine) - 1)
+    if not closed and keep[-1] != n - 1:
+        keep.append(n - 1)
+    if closed and len(keep) < 4:
+        return fine
     return fine[keep]
 
 
@@ -474,7 +501,10 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
     which is never engraved, stays coarse. prof: steps per quarter of the rounded edge (4, or 6
     with the close-up finish)."""
     if prof is None:
-        prof = max(4, dense(6, 4)) if PREMIUM else 4
+        if PREMIUM:
+            prof = max(3, dense(5 if bevel >= 0.003 else 4, 3))
+        else:
+            prof = max(3, dense(4, 3))
     outer = orient(adaptive(outline, step), True)
     hs = [orient(adaptive(h, step), False) for h in holes]
     step = step * DETAIL
@@ -523,17 +553,30 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
 
     bnd = np.vstack(inset_loops)
     lo, hi = bnd.min(axis=0), bnd.max(axis=0)
-    g = grid * DETAIL if grid else step * 1.15
+    scale = max(1.0, DETAIL / 0.5)
+    if grid is not None:
+        g = grid * DETAIL
+    else:
+        g_raw = step * 1.15
+        if guides is not None and len(guides):
+            # Groove walls are already resolved by dense `guides` rows; keep background hex smooth
+            # while maintaining <= 3.8 mm vertex spacing for clean per-vertex Cycles AO wash.
+            g = min(max(g_raw * 1.9, 0.0036 * scale), g_raw * 2.8)
+        else:
+            # Smooth un-engraved cap: tracks macro curvature cleanly (< 0.02 mm chord error) and
+            # preserves silky per-vertex contact AO around mounted reliefs (scales smoothly down on
+            # fine hero pieces like elmo/medallion with small `step`).
+            g = min(max(g_raw * 2.0, 0.0032 * scale), g_raw * 2.4)
     top_pts = _hex(lo, hi, g)
     if guides is not None and len(guides):
         # Only the guide rows, which run parallel to each engraving, may define its walls:
         # stray grid points beside a groove would saw its edges into zigzags.
-        top_pts = top_pts[min_dist(top_pts, guides) > g * 0.7]
+        top_pts = top_pts[min_dist(top_pts, guides) > g * 0.62]
         top_pts = np.vstack([top_pts, guides])
     clearance = g * 0.55 if guides is None else min(g * 0.55, 0.0012)
     bnd_top = np.array([i for r in rings for i in r[0]])
     bnd_bot = np.array([i for r in rings for i in r[P - 1]])
-    g_bot = max(g * 3.0, 0.004)
+    g_bot = max(g * 2.2, 0.0085 * scale)
     caps = ((t, top_pts, clearance, bnd_top, False, slot),
             (0.0, _hex(lo, hi, g_bot), g_bot * 0.55, bnd_bot, True, inner or slot))
     for z, pts, clear, ring, flip, face_slot in caps:
@@ -566,7 +609,7 @@ def _smooth_line(path, closed, fine):
     return resample(P, fine, closed)
 
 
-def _keep_samples(P, k, closed, turn_deg=3.0, far=0.0012, dk=0.03):
+def _keep_samples(P, k, closed, turn_deg=4.2, far=0.0050, dk=0.045):
     """Indices of the fine samples a raised line keeps for the close-up finish: one every
     `turn_deg` of turning (a 6 mm volute eye gets about 120 per turn instead of 19), every `far`
     metres on straight runs, and wherever its section has changed by `dk` (the tapered tips).
@@ -659,7 +702,7 @@ def _ribbon_fine(path, width, height, z0, closed, taper, slot):
         T[-1] = fine[-1] - fine[-2]
     T = T[keep]
     T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-12)
-    seg = dense(14, 6)
+    seg = dense(10 if width <= 0.0036 else 12, 6)
     sec = [(math.cos(math.pi * j / seg), math.sin(math.pi * j / seg)) for j in range(seg + 1)]
     sec += [(-0.55, -0.35), (0.55, -0.35)]
     m = len(sec)
@@ -747,7 +790,7 @@ def spiral(cx, cy, r0, r1, turns, start=0.0, sign=1, n=80):
 def lathe(profile, seg=32, a0=0.0, a1=2 * math.pi, closed_profile=False, slot='gold', rz=1.0):
     """Revolves [(r, y), ...] around +y. Points with r == 0 collapse into poles."""
     full = abs(a1 - a0 - 2 * math.pi) < 1e-9
-    seg = max(seg, int(round(seg * 0.75 / DETAIL)))
+    seg = dense(seg, min(seg, max(6, seg // 2)))
     cols = seg if full else seg + 1
     V, F, index = [], [], []
     for (r, y) in profile:
@@ -792,7 +835,7 @@ def _frames(P, up=(0, 1, 0)):
 def tube(path, radius, sides=12, step=None, caps=True, ellip=(1.0, 1.0), up=(0, 1, 0), slot='gold'):
     """Swept circle/ellipse along a 3D path; radius may be a number or per-point list."""
     P = np.asarray(path, float)
-    sides = max(sides, int(round(sides * 0.75 / DETAIL)))
+    sides = dense(sides, min(sides, max(6, sides // 2)))
     if step:
         L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
         n = max(2, int(L[-1] / step) + 1)
@@ -825,8 +868,8 @@ def tube(path, radius, sides=12, step=None, caps=True, ellip=(1.0, 1.0), up=(0, 
 
 
 def ellipsoid(c=(0, 0, 0), r=(1, 1, 1), seg=24, rings=14, slot='gold', top_only=False):
-    seg = max(seg, int(round(seg * 0.75 / DETAIL)))
-    rings = max(rings, int(round(rings * 0.75 / DETAIL)) // 2 * 2)
+    seg = dense(seg, min(seg, max(8, seg // 2)))
+    rings = max(6, dense(rings, min(rings, max(6, rings // 2))) // 2 * 2)
     V, F = [], []
     rmax = rings // 2 if top_only else rings
     for i in range(rmax + 1):

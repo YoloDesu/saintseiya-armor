@@ -8,7 +8,9 @@ from .common import outline
 
 def _cast(contour, base, rise, shoulder, masses=(), cuts=(), slot='gold', step=0.0031):
     """Sculpt the face of a casting. Volumes and chase marks share the same continuous skin."""
-    g = slab(contour, t=0.004, bevel=0.0018, step=step, slot=slot)
+    # High-relief sculpting displaces cap vertices vertically into steep hills/cuts; keep an
+    # explicit dense grid tied to `step` rather than using slab()'s coarse flat-plate cap grid.
+    g = slab(contour, t=0.004, bevel=0.0018, step=step, grid=step * 1.15, slot=slot)
     cap = g.V[:, 2] > 0.002
     xy = g.V[cap, :2]
     d = min_dist(xy, resample(contour, step * 0.35))

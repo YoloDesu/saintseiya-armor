@@ -370,7 +370,7 @@ def _build_ankle_wings(parent=None):
     sliver cleanup (slashing ~1,010 slivers & 10 normal-vs-winding errors to ~0)."""
     geos = []
     for k, (L, _ang) in enumerate([(0.13, 20), (0.105, 42), (0.08, 64)]):
-        for g in feather(L, 0.05, curl=0.12, slot='trim' if k == 0 else 'pale', fine=True):
+        for g in feather(L, 0.05, curl=0.12, slot='trim' if k == 0 else 'pale', fine=True, tier='small'):
             g.xform(M(r=(0, 90, 0)))
             g.xform(M(r=(-(58 + k * 12), 0, 0)))
             g.xform(M(r=(0, 5 - 8 * k, 0)))
@@ -385,8 +385,8 @@ def build_boot_hybrid(name='perneira_sapata', parent=None):
     geos = []
     zc, zr = 0.048, 0.128
     base, rise = -0.471, 0.065
-    geos.append(ellipsoid((0.0, base, zc), (0.056, rise, zr), seg=kit.dense(96, 36),
-                          rings=kit.dense(48, 20), top_only=True, slot='gold'))
+    geos.append(ellipsoid((0.0, base, zc), (0.056, rise, zr), seg=kit.dense(56, 28),
+                          rings=kit.dense(28, 14), top_only=True, slot='gold'))
     foot = sym([(0, -0.084), (0.039, -0.057), (0.059, 0.012), (0.055, 0.106),
                 (0.034, 0.161), (0.0, 0.19)])
     sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(
@@ -416,7 +416,7 @@ def build_boot_hybrid(name='perneira_sapata', parent=None):
     geos.append(chased_plate(instep_surface, outline(cap), 0.0078, [], bevel=0.0027,
                              step=0.0034, lift=-0.004, slot='trim'))
     # Upgraded fine=True heel feather (eliminates ~370 slivers on perneira_sapata!)
-    for g in feather(0.07, 0.04, curl=0.1, slot='trim', fine=True):
+    for g in feather(0.07, 0.04, curl=0.1, slot='trim', fine=True, tier='small'):
         geos.append(g.xform(M((0.0, -0.44, -0.055), (-60, 0, 0))))
     geos = [g.xform(M(tuple(-v for v in ANKLE))) for g in geos]
     ob = blend.make_object(name, geos, parent=parent, sharp_deg=38.0)
@@ -443,7 +443,7 @@ def build_greave_rig(name='perneira_rig', include_boot=True):
     _build_solid_beveled_plate(
         'perneira_shell', surf, shell_loop,
         z_outer=T, thickness=T, bevel_w=0.0020,
-        step=0.0048, segments=4, slot='gold', inner_slot='inner',
+        step=0.0065, segments=4, slot='gold', inner_slot='inner',
         parent=root,
     )
     _build_rim_curves(

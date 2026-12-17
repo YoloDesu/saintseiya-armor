@@ -530,7 +530,7 @@ def surface_bezier_curve(name, surf, ctrl_2d, z0=0.0, width=0.0036, height=0.003
 
     if isinstance(profile, str):
         if profile == 'dome':
-            prof_pts = profile_dome(width, height, seg=kit.dense(14, 6))
+            prof_pts = profile_dome(width, height, seg=kit.dense(10 if width <= 0.0036 else 12, 6))
         elif profile == 'leaf':
             prof_pts = profile_leaf(width, height, sink=height * 0.22)
         elif profile == 'chamfer_bar':
@@ -732,8 +732,10 @@ def make_open_surface_object(name, surf, loop_2d, z0=0.0, step=0.003, grid=None,
     quad support ring before `SOLIDIFY` + `BEVEL` eliminates diagonal-triangle sawtooth ripples
     along curved beveled borders in Zebra shading!
     """
-    outer = kit.orient(kit.adaptive(loop_2d, step), True)
     step_s = step * kit.DETAIL
+    # Keep uniform perimeter spacing matching the CDT cap grid so SOLIDIFY + BEVEL modifiers
+    # never encounter acute sliver triangles along long straight segments.
+    outer = kit.orient(kit.resample(loop_2d, step_s, closed=True), True)
     faces = []
     if border_ring > 0.0 and len(outer) >= 6:
         n_, _ = kit.normals_in(outer)

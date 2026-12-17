@@ -193,6 +193,8 @@ def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument('--out')
+    ap.add_argument('--medium', help='optional mid-tier LOD (LOD1) for integrated GPUs / balanced desktop')
+    ap.add_argument('--medium-detail', type=float, default=1.35, help='kit DETAIL of the medium LOD1 copy')
     ap.add_argument('--lite', help='also export a coarser copy for phones and modest GPUs')
     ap.add_argument('--lite-detail', type=float, default=2.8,
                     help='kit DETAIL of the lite copy. It is rebuilt at this tessellation, not decimated: '
@@ -231,6 +233,9 @@ def main():
 
     if args.out:
         build_and_export(names, args.out, args)
+    if args.medium:
+        kit.DETAIL = args.medium_detail
+        build_and_export(names, args.medium, args)
     if args.lite:
         kit.DETAIL = args.lite_detail
         build_and_export(names, args.lite, args)

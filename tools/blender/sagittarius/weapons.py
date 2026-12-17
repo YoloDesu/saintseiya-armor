@@ -50,11 +50,11 @@ def _limb():
     not as a plain grid: grooves cut into a grid came out stair-stepped."""
     stations, centers, widths, depths = np.array(LIMB).T
     marks = _limb_marks()
-    h = min(coarse(0.0012), 0.0045)
+    h = min(coarse(0.0020), 0.0050)
     y0, y1 = stations[0], 0.750  # the last millimetres close in a fan on the point
     ys = np.linspace(y0, y1, max(24, int(round((y1 - y0) / h))) + 1)
-    # The edge rounds over steeply: lines of points at the cosine spacing of the old 150-step ring.
-    step = math.tau / dense(150, 48)
+    # The edge rounds over steeply: lines of points at the cosine spacing of the ring.
+    step = math.tau / dense(110, 44)
     edge_c = [math.cos(k * step) for k in range(1, 40) if math.cos(k * step) > 0.925]
     lines = [np.stack([np.full(len(ys), sx * c * UNIT), ys], axis=1) for c in edge_c for sx in (-1, 1)]
     U = UNIT
@@ -130,7 +130,7 @@ def bow():
 
 
 def arrow():
-    geos = [tube([(0, 0, 0.006), (0, 0, 0.864)], 0.0063, sides=28, step=0.012, slot='gold')]
+    geos = [tube([(0, 0, 0.006), (0, 0, 0.864)], 0.0063, sides=20, step=0.06, slot='gold')]
     # Blade with a central ridge, hooked shoulders and matching facets on its reverse.
     head = outline([(0, -0.022, 1), (0.026, 0.024), (0.044, 0.034, 1), (0.033, 0.076),
                     (0.019, 0.119), (0, 0.176, 1), (-0.019, 0.119), (-0.033, 0.076),
@@ -140,10 +140,10 @@ def arrow():
     marks = [(spline([(s * 0.032, 0.046), (s * 0.023, 0.076), (s * 0.010, 0.119), (0, 0.158)], False, 10),
               0.002, 0.0025) for s in (-1, 1)]
     for sign in (-1, 1):
-        g = chased_plate(face, head, 0.007, marks, bevel=0.002, step=0.0015, slot='trim')
+        g = chased_plate(face, head, 0.007, marks, bevel=0.002, step=0.0026, slot='trim')
         geos.append(g.xform(M(s=(1, 1, sign))).xform(M((0, 0, 0.82), (90, 0, 0))))
     for z, r in [(0.008, 0.010), (0.146, 0.009), (0.752, 0.009), (0.814, 0.014)]:
-        geos.append(lathe([(0.006, -0.008), (r, -0.006), (r, 0.005), (0.006, 0.011)], seg=32,
+        geos.append(lathe([(0.006, -0.008), (r, -0.006), (r, 0.005), (0.006, 0.011)], seg=24,
                           closed_profile=True, slot='trim').xform(M((0, 0, z), (90, 0, 0))))
     vane = outline([(0, 0, 1), (0.021, 0.015, 1), (0.019, 0.043), (0.011, 0.110), (0, 0.131, 1)])
     vane_surf = Surface(lambda x, y: np.stack([x, y, -2.5 * (x - 0.008) ** 2], axis=1))
@@ -151,7 +151,7 @@ def arrow():
                      (0.016 - i * 0.0013, 0.037 + i * 0.011)], False, 6), 0.0014, 0.0015) for i in range(6)]
     for k in range(3):
         rotate = M(r=(0, 0, k * 120)) @ M((0.004, 0, 0.017), (90, 0, 0))
-        cast = chased_plate(vane_surf, vane, 0.005, ribs, bevel=0.0018, step=0.0014)
+        cast = chased_plate(vane_surf, vane, 0.005, ribs, bevel=0.0018, step=0.0026)
         edge = plate_rim(vane_surf, vane, 0.0045, 0.001, 0.0011, 0.0044, 'trim')
         geos += [g.xform(rotate) for g in (cast, edge)]
     return geos

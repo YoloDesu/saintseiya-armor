@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+from armorkit import kit
 from armorkit.kit import (
     FLAT, M, ellipse, ellipsoid, lathe, offset, orient, resample, ribbon, slab, spiral, spline, star, stroke,
     stud_geo, studs, tube,
@@ -33,9 +34,20 @@ def _panel_outline(inset, y0, y1):
 
 
 def _frame(outer, inner_inset, t, slot='trim'):
-    loop = orient(resample(outline(outer, 2), 0.004), True)
-    hole = offset(loop, inner_inset)
-    return slab(loop, holes=[hole], t=t, bevel=min(0.004, t * 0.45), step=0.006, slot=slot)
+    """Clean rectangular/trapezoidal frame built from explicit outer + inner loops (no corner-offset fold)."""
+    pts = [(p[0], p[1]) for p in outer]
+    ys = sorted({p[1] for p in pts})
+    y0, y1 = ys[0], ys[-1]
+    bot = [p[0] for p in pts if abs(p[1] - y0) < 1e-6]
+    top = [p[0] for p in pts if abs(p[1] - y1) < 1e-6]
+    w0_l, w0_r = min(bot) + inner_inset, max(bot) - inner_inset
+    w1_l, w1_r = min(top) + inner_inset, max(top) - inner_inset
+    inner = [(w0_l, y0 + inner_inset, 1), (w0_r, y0 + inner_inset, 1),
+             (w1_r, y1 - inner_inset, 1), (w1_l, y1 - inner_inset, 1)]
+    loop = orient(outline(outer, 2), True)
+    hole = orient(outline(inner, 2), False)
+    with kit.premium(True):
+        return slab(loop, holes=[hole], t=t, bevel=min(0.004, t * 0.45), step=0.008, grid=0.022, slot=slot)
 
 
 def _balls(points, r=0.009, slot='pale', z=0.0):
@@ -63,14 +75,14 @@ def body():
     geos = []
     # plinth with mouldings
     pl = [(-(WB / 2 + 0.028), -(D / 2 + 0.028), 1), ((WB / 2 + 0.028), -(D / 2 + 0.028), 1), ((WB / 2 + 0.028), (D / 2 + 0.028), 1), (-(WB / 2 + 0.028), (D / 2 + 0.028), 1)]
-    plinth = slab(outline(pl, 2), t=BASE, bevel=0.008, step=0.012, slot='gold')
+    plinth = slab(outline(pl, 2), t=BASE, bevel=0.008, step=0.014, grid=0.030, slot='gold')
     ploop = orient(resample(outline(pl, 2), 0.004), True)
     pdeco = [ribbon(offset(ploop, 0.012), 0.004, 0.004, z0=BASE - 0.001, closed=True, slot='trim')]
     for g in [plinth] + pdeco:
         geos.append(g.xform(M((0, 0, 0), (-90, 0, 0))))
     # back panel (decorated face toward -z)
     back = _panel_outline(0.0, BASE, H)
-    bgeos = [slab(outline(back, 2), t=T, bevel=0.006, step=0.012, slot='gold'), _frame(_panel_outline(0.02, BASE + 0.02, H - 0.02), 0.026, 0.01).xform(M((0, 0, T - 0.002)))]
+    bgeos = [slab(outline(back, 2), t=T, bevel=0.006, step=0.014, grid=0.026, slot='gold'), _frame(_panel_outline(0.02, BASE + 0.02, H - 0.02), 0.026, 0.01).xform(M((0, 0, T - 0.002)))]
     bl = orient(resample(outline(_panel_outline(0.06, BASE + 0.06, H - 0.06), 2), 0.004), True)
     bgeos.append(ribbon(bl, 0.004, 0.004, z0=T - 0.001, closed=True, slot='trim'))
     for s in (-1, 1):
@@ -83,7 +95,7 @@ def body():
     # side panels
     for s in (-1, 1):
         side = [(-(D / 2 - 0.002), BASE, 1), ((D / 2 - 0.002), BASE, 1), ((D / 2 - 0.002), H, 1), (-(D / 2 - 0.002), H, 1)]
-        sg = [slab(outline(side, 2), t=T, bevel=0.006, step=0.012, slot='gold')]
+        sg = [slab(outline(side, 2), t=T, bevel=0.006, step=0.014, grid=0.026, slot='gold')]
         inner = [(-(D / 2 - 0.03), BASE + 0.03, 1), ((D / 2 - 0.03), BASE + 0.03, 1), ((D / 2 - 0.03), H - 0.03, 1), (-(D / 2 - 0.03), H - 0.03, 1)]
         sg.append(_frame(inner, 0.022, 0.01).xform(M((0, 0, T - 0.002))))
         cx = 0.0
@@ -157,7 +169,7 @@ def lid():
     d = D / 2 + 0.024
     LT = 0.05
     top = [(-w, -d, 1), (w, -d, 1), (w, d, 1), (-w, d, 1)]
-    parts = [slab(outline(top, 2), t=LT, bevel=0.01, step=0.012, slot='gold')]
+    parts = [slab(outline(top, 2), t=LT, bevel=0.01, step=0.014, grid=0.026, slot='gold')]
     loop = orient(resample(outline(top, 2), 0.004), True)
     parts.append(ribbon(offset(loop, 0.016), 0.0045, 0.0045, z0=LT - 0.001, closed=True, slot='trim'))
     inner = [(-w + 0.06, -d + 0.06, 1), (w - 0.06, -d + 0.06, 1), (w - 0.06, d - 0.06, 1), (-w + 0.06, d - 0.06, 1)]
@@ -185,7 +197,7 @@ def front():
     geos = []
     y0, y1 = BASE, H - 0.004
     door = _panel_outline(0.024, y0, y1)
-    parts = [slab(outline(door, 2), t=T, bevel=0.006, step=0.01, slot='gold')]
+    parts = [slab(outline(door, 2), t=T, bevel=0.006, step=0.012, grid=0.014, slot='gold')]
     fr = _panel_outline(0.04, y0 + 0.018, y1 - 0.02)
     parts.append(_frame(fr, 0.03, 0.014).xform(M((0, 0, T - 0.002))))
     fl = orient(resample(outline(fr, 2), 0.004), True)

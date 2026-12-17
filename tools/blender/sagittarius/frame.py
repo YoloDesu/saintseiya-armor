@@ -39,9 +39,9 @@ def barrel_r(x):
 
 def _barrel():
     """Hollow-looking core: dark inner metal seen only between the lames and under the belly."""
-    xs = np.linspace(BARREL_X[0], BARREL_X[-1], 94)
+    xs = np.linspace(BARREL_X[0], BARREL_X[-1], 44)
     prof = [(r * 0.97, x) for x, r in zip(xs, barrel_r(xs))]
-    g = lathe(prof, seg=64, rz=0.86, slot='inner')
+    g = lathe(prof, seg=36, rz=0.86, slot='inner')
     return g.xform(M((0.0, BODY_Y, 0.0), (0, 0, -90)))
 
 
@@ -78,7 +78,7 @@ def _waist():
     """Segmented waist joining the horse to the human torso: dark core and three gold lames."""
     path = np.array([(0.19, 1.09, 0), (0.25, 1.19, 0), (0.29, 1.27, 0), (0.3, 1.33, 0), (0.3, 1.46, 0)])
     radii = [0.166, 0.151, 0.134, 0.124, 0.118]
-    geos = [tube(path, [r * 0.94 for r in radii], sides=40, ellip=(0.85, 1), caps=False, slot='inner')]
+    geos = [tube(path, [r * 0.94 for r in radii], sides=28, ellip=(0.85, 1), caps=False, slot='inner')]
     L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
     for k, t in enumerate((0.16, 0.38, 0.6)):
         d = t * L[-1]
@@ -87,10 +87,10 @@ def _waist():
         tan = path[min(len(path) - 1, int(np.searchsorted(L, d)))] - path[max(0, int(np.searchsorted(L, d)) - 1)]
         F = aim_matrix(c, c - tan, front=(1, 0, 0))
         band = lathe([(r - 0.006, -0.03), (r + 0.004, -0.028), (r + 0.011, -0.010), (r + 0.012, 0.016),
-                      (r + 0.006, 0.030), (r - 0.006, 0.030)], seg=72, closed_profile=True, rz=0.88, slot='gold')
+                      (r + 0.006, 0.030), (r - 0.006, 0.030)], seg=48, closed_profile=True, rz=0.88, slot='gold')
         geos.append(band.xform(F))
         rim = lathe([(r + 0.010, 0.020), (r + 0.016, 0.024), (r + 0.012, 0.031), (r + 0.006, 0.028)],
-                    seg=72, closed_profile=True, rz=0.88, slot='trim')
+                    seg=48, closed_profile=True, rz=0.88, slot='trim')
         geos.append(rim.xform(F))
     return geos
 
@@ -297,7 +297,7 @@ def _hoof(p, feathered=True):
                             step=0.0024, slot='trim').xform(M(p)))
     if feathered:
         for k, ang in enumerate((-150, -125)):
-            for fg in feather(0.09 - 0.015 * k, 0.04, curl=0.15, slot='pale', barbs=False):
+            for fg in feather(0.09 - 0.015 * k, 0.04, curl=0.15, slot='pale', barbs=False, tier='small'):
                 out.append(fg.xform(M((p[0] - 0.03, p[1] + 0.08, p[2] + (k - 0.5) * 0.02), (0, 0, ang - 90))))
     return out
 
@@ -350,7 +350,7 @@ def parts():
     plumes = [(0.60, -148, 0.0), (0.52, -134, -0.022), (0.50, -160, 0.022), (0.42, -124, 0.03),
               (0.40, -170, -0.03), (0.33, -116, -0.012), (0.31, -178, 0.012)]
     for k, (L, ang, z) in enumerate(plumes):
-        for g in feather(L, 0.078 - 0.003 * k, curl=0.2, slot='pale' if k % 2 == 0 else 'gold'):
+        for g in feather(L, 0.078 - 0.003 * k, curl=0.2, slot='pale' if k % 2 == 0 else 'gold', tier='small'):
             tail.append(g.xform(M((-0.90, 1.17 - k * 0.012, z), (0, 0, ang - 90))))
     tail.append(lathe([(0.0, -0.03), (0.04, -0.025), (0.045, 0.0), (0.035, 0.025), (0.0, 0.03)], seg=24, slot='trim').xform(M((-0.905, 1.17, 0.0), (0, 0, 90))))
     return {'corpo': body, 'pernas': legs, 'cauda': tail}

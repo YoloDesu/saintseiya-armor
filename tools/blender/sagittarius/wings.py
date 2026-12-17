@@ -98,35 +98,52 @@ FEATHERS = 10
 SECONDARIES = 7
 
 
-def _vane_section(barbs):
-    """Place columns on both walls and floors of each chased line. The
-    underside has its own profile. Keep the two shared edges single."""
-    def half(grooves, count):
-        samples = np.sin(np.linspace(0, math.pi / 2, dense(count, 12)))
-        if barbs:
+def _vane_section(barbs, tier='primary'):
+    """Place exact columns on both walls and floor knees of every chased groove while keeping
+    smooth inter-groove spans lean. All visible wing feathers (`primary`, `secondary`, `covert`)
+    preserve full 6-column groove profiles on BOTH faces (rear coverts show their `-z` face from
+    behind); only `small` ankle/hoof/tail tufts omit hidden underside groove columns."""
+    upper_cols = (-0.034, -0.024, -0.013, 0.013, 0.024, 0.034)
+    lower_cols = (-0.032, -0.022, -0.012, 0.012, 0.022, 0.032)
+
+    def half(grooves, count, cols):
+        samples = np.sin(np.linspace(0, math.pi / 2, dense(count, max(8, count // 2))))
+        if barbs and grooves:
             for x in grooves:
                 samples = samples[np.abs(samples - x) > 0.044]
-                samples = np.r_[samples, x + np.array([-0.034, -0.024, -0.013, 0.013, 0.024, 0.034])]
+                samples = np.r_[samples, x + np.array(cols)]
         # Do not stack columns within one 16-bit position step at the lip.
         return np.sort(samples[(samples < 0.996) | (samples == 1)])
-    upper = half([0.34, 0.52, 0.70], 27)
-    lower = half([0.40, 0.62], 20)
+
+    if tier == 'small':
+        upper = half([0.34, 0.52, 0.70] if barbs else [], 10, (-0.033, -0.015, 0.015, 0.033))
+        lower = half([], 8, ())
+    elif tier == 'covert':
+        upper = half([0.34, 0.52, 0.70], 13, upper_cols)
+        lower = half([0.40, 0.62], 11, lower_cols)
+    else:
+        upper = half([0.34, 0.52, 0.70], 17, upper_cols)
+        lower = half([0.40, 0.62], 13, lower_cols)
     u = np.r_[upper[:0:-1], -upper, -lower[-2:0:-1], lower[:-1]]
     return u[None, :], (np.arange(len(u)) < 2 * len(upper) - 1)[None, :]
 
 
-def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True, fine=False):
+def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True, fine=False, tier='primary'):
     """Polished cast blade feather, as on the collectible figure: lens-shaped section with a raised
     spine, a bevelled facet along both edges and (barbs=True) an engraved line between them.
     Thin crisp edges, a narrow root and a long pointed tip curling back by `curl`."""
-    stations = dense(max(90, int(L / 0.0022)), 40)
-    section = dense(104, 48)
+    if tier == 'small':
+        stations = dense(max(24 if not barbs else 34, int(L / 0.011)), 18)
+        section = dense(38 if not barbs else 48, 22)
+    else:
+        stations = dense(max(48, int(L / 0.0085)), 26)
+        section = dense(68, 34)
     s = np.linspace(0, 1, stations)[:, None]
     a = np.linspace(0, math.tau, section, endpoint=False)[None, :]
     u = np.broadcast_to(np.cos(a), (stations, section))
     top = np.sin(a) >= 0
     if fine:
-        section_u, top = _vane_section(barbs)
+        section_u, top = _vane_section(barbs, tier=tier)
         section = section_u.size
         # Smaller intervals at the ends, where the width changes fastest.
         s = s - 0.76 * np.sin(math.tau * s) / math.tau
@@ -185,14 +202,20 @@ def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True, fine=False):
     return [Geo(vertices, faces, slot)]
 
 
-def _statue_feather(L, w, curl=0.14, cup=0.026, slot='gold', barbs=True, tip_power=0.46, root_tuck=0.0):
+def _statue_feather(L, w, curl=0.14, cup=0.026, slot='gold', barbs=True, tip_power=0.46,
+                    root_tuck=0.0, tier='primary'):
     """Sculpted classic angel-wing feather (asas_costas_3d.png & geral_costas_modelo3d.png):
     full, ribbon-like sculpted angel plume with a smoothly tapered quill root (tucking cleanly
     inside the shoulder arch when root_tuck != 0 so zero blunt quill butts ever show), lush
     shingled upper blade, and a sweeping concave lower half ending in a broad beveled point.
     Preserves _vane_section and the 1.004 L tip pole for 0 Draco degenerate triangles."""
-    stations = dense(max(78, int(L / 0.0038)), 36)
-    section_u, top = _vane_section(barbs)
+    if tier == 'covert':
+        stations = dense(max(32, int(L / 0.0125)), 20)
+    elif tier == 'secondary':
+        stations = dense(max(40, int(L / 0.0110)), 22)
+    else:
+        stations = dense(max(48, int(L / 0.0105)), 24)
+    section_u, top = _vane_section(barbs, tier=tier)
     section = section_u.size
     s = np.linspace(0, 1, stations)[:, None]
     s = s - 0.72 * np.sin(math.tau * s) / math.tau
@@ -286,7 +309,7 @@ def secondary(i):
         w = (0.084, 0.088, 0.090, 0.092, 0.088, 0.084, 0.078)[i]
         curl = (0.030, 0.042, 0.056, 0.075, 0.100, 0.165, 0.210)[i]
         slot = 'gold' if i % 2 else 'trim'
-        return _statue_feather(L, w, curl=curl, cup=0.020, slot=slot)
+        return _statue_feather(L, w, curl=curl, cup=0.020, slot=slot, tier='secondary')
     L = 0.3 + 0.28 * t
     return feather(L, 0.10, curl=0.095, slot='gold' if i % 2 else 'trim', fine=kit.PREMIUM)
 
@@ -368,7 +391,7 @@ def _statue_wing_arm():
     for u, Lc, wc, ang_c, curl_c, dz, rtuck, px_c, yaw, sl in rear_cov:
         px, py, pz = classic_arch(u)
         for g in _statue_feather(Lc, wc, curl=curl_c, cup=0.018, slot=sl, barbs=True,
-                                 tip_power=0.44, root_tuck=rtuck):
+                                 tip_power=0.44, root_tuck=rtuck, tier='covert'):
             geos.append(g.xform(M((px, py - 0.012, pz + dz), (px_c, yaw, ang_c - 90))))
 
     # Front upper covert mantle (6 shingle-tilted sculpted feathers tucking smoothly INSIDE
@@ -384,7 +407,7 @@ def _statue_wing_arm():
     for u, Lc, wc, ang_c, curl_c, dz, rtuck, yaw, sl in front_cov:
         px, py, pz = classic_arch(u)
         for g in _statue_feather(Lc, wc, curl=curl_c, cup=0.018, slot=sl, barbs=True,
-                                 tip_power=0.44, root_tuck=rtuck):
+                                 tip_power=0.44, root_tuck=rtuck, tier='covert'):
             geos.append(g.xform(M((px, py - 0.012, pz + dz), (2.2, yaw, ang_c - 90))))
     return geos
 
@@ -461,7 +484,7 @@ def wing_arm():
             x = base + span * t
             ang = -100 + 40 * t
             for g in feather(L, 0.075 if row == 0 else 0.06, curl=0.08, slot='gold' if (k + row) % 2 else 'pale',
-                             barbs=row == 0, fine=fine):
+                             barbs=row == 0, fine=fine, tier='covert'):
                 depth = zoff - 0.003 * k
                 if fine:
                     # Bury the quill under the beam, including the full height

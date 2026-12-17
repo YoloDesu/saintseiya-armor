@@ -6,11 +6,11 @@ Estado de referência após o acabamento das peças vestidas de Sagitário clás
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica com 10,46 milhões e 20,27 MB (após PoC híbrida da perneira). GLB com Draco, posições em 16 bits, normais em 12. |
-| Modelo leve | EX com 1,41 milhão de triângulos e 5,1 MB. Clássica com 1,49 milhão e 5,12 MB. Reconstruído com `DETAIL` 2,8. |
-| Build no Blender | cerca de 4–5 min (Ryzen 5 9600X + RX 9070 XT), dos quais ~46 s de bake (37 grupos) |
-| Carga no site | cerca de 1,3 s até o palco ficar pronto (servidor local) |
-| Desempenho | 180 quadros/s na RX 9070 XT, girando a câmera |
+| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica otimizada (tesselação adaptativa) com **3,60 milhões de triângulos e 8,97 MiB (9,40 MB)** (`-65,6%` sobre os `10,46M` anteriores, sem perda visual perceptível). GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo médio / leve | Clássica intermediária (`--medium`, `DETAIL 1,35`): 1,38 milhão e 4,60 MiB. Clássica leve (`DETAIL 2,8`): **1,03 milhão e 3,80 MiB (3,98 MB)**. EX leve: 1,41 milhão e 5,1 MB. |
+| Build no Blender | cerca de **1m20s** (geometria + ~21 s de bake GPU em 37 grupos na RX 9070 XT) para o completo; ~2m24s gerando os 3 LODs juntos |
+| Carga no site | cerca de **0,6–0,7 s** warm até o palco ficar pronto (`viewer-shots.mjs` / `perf-benchmark.mjs`) |
+| Desempenho | 180 quadros/s até 1440p e **135 fps (Montada) / 128 fps (Objeto) em 4K HiDPI (`3840×2160`)** na RX 9070 XT |
 | Testes | QA visual com 35 cenas, 17 testes unitários, auditoria de malha no build |
 
 ## 1. O que se buscou
@@ -38,6 +38,7 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | `ff1b3c5` | Acabamento de close-up | Modo `kit.premium` no peitoral clássico, `qa_closeup.py` e a cena `classica-perto` (seção 4.9). |
 | `31f1f1c` a `a62ddc6` | Lapidação completa da clássica | Todas as 11 peças vestidas em `kit.premium` alinhadas às referências: peitoral em M, braçadeira de bíceps/tríceps, bracelete, elmo de crista curta, luvas sem dedos completas e asas de anjo em arco (seções 4.9 e 4.10). |
 | `exp/pipeline-hibrido-blender` | Arquitetura híbrida (Fases 1–5) | Utilitários nativos (`armorkit/native.py`), auditoria em 3 estágios via Depsgraph/GLB (`armorkit/audit.py`), PoC híbrida da `perneira` clássica (`perneira_hybrid.py`) e 6 grupos reutilizáveis de Geometry Nodes (`armorkit/geonodes.py`); veja [`docs/experimento-pipeline-hibrido.md`](experimento-pipeline-hibrido.md). |
+| `exp/pipeline-hibrido-blender` | Otimização adaptativa e LODs | Auditoria de triângulos (`tools/qa/audit_triangles.py`), benchmarks multi-resolução com câmeras idênticas (`tools/qa/perf-benchmark.mjs`), simplificação seletiva adaptativa sem decimação global (`10,46M → 3,60M` tris, `-65,6%`, GLB `19,33 → 8,97 MiB`, 3 tiers LOD com `--medium`), zero perda visual e melhoria de `-75%` em arestas non-manifold pós-Draco; veja [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -58,6 +59,8 @@ tools/blender/
   qa_closeup.py          QA de close-up de uma peça, com e sem kit.premium: medidas e capturas (seção 4.9)
   live.py                iteração ao vivo no Blender aberto, pelo MCP do Blender (seção 8.1)
 tools/qa/viewer-shots.mjs   QA visual do site
+tools/qa/perf-benchmark.mjs Benchmarks de carga, VRAM, frame time multi-resolução e diff visual de câmeras idênticas
+tools/qa/audit_triangles.py Auditoria de triângulos por peça, objeto, categoria de detalhe e arestas planas-curtas
 tools/qa/glb_diff.py        triângulos por nó de dois GLBs: prova que só a peça certa mudou
 src/app/three/       visualizador (cena, materiais, passes, poses)
 src/app/cloths/<signo>/model/  poses, ordem de montagem, adaptador do GLB
@@ -103,10 +106,11 @@ Hoje `chased_plate`, `panel_line`, `chase_depth`, `plate_rim`, `plate_rivets`, `
 
 ### 4.3 Densidade e nitidez
 
-- `DETAIL` (variável `ARMOR_DETAIL`, padrão 0,5) multiplica todos os passos em espaço de folha. Menor é mais denso.
-- Contagens e espaçamentos fixos (estações e seção das penas, loft do arco, guias dos sulcos) passam por `kit.dense(n)` e `kit.coarse(passo)`: valem exatamente o número original em `DETAIL` 0,5 e afinam em builds mais grossos. Toda densidade nova deve passar por um deles, senão o modelo leve não diminui.
-- O topo das placas é triangulado com densidade cheia. A face interna, que nunca recebe entalhe, fica até 3× mais esparsa.
-- Os entalhes são sulcos usinados: fundo levemente arredondado e paredes íngremes (perfil em `chase_depth`). Fileiras de pontos-guia paralelas ao traço definem as paredes; os pontos da grade hexagonal perto de um sulco são removidos, senão a parede fica serrilhada.
+- `DETAIL` (variável `ARMOR_DETAIL`, padrão 0,5) multiplica todos os passos em espaço de folha. Menor é mais denso. O build suporta três níveis procedurais sem decimação: `--out` (`0,5`), `--medium` (`1,35`) e `--lite` (`2,8`).
+- Contagens e espaçamentos fixos (estações e seção das penas, loft do arco, guias dos sulcos) passam por `kit.dense(n)` e `kit.coarse(passo)`: valem exatamente o número original em `DETAIL` 0,5 e afinam em builds mais grossos. Toda densidade nova deve passar por um deles, senão os modelos médio e leve não diminuem.
+- Contornos usam amostragem adaptativa à curvatura (`kit.adaptive`) inclusive no completo, protegendo cantos vivos (`>= 10°`) e flancos adjacentes para manter os miters do chanfro intactos. O topo liso das placas escala suavemente (`min(max(g_raw·2,0; 3,2 mm); g_raw·2,4)`) para equilibrar curvatura e lavagem de AO por vértice; a face interna (`g_bot`) fica em `>= 8,5 mm`. Altos-relevos esculpidos (`relief._cast`) passam `grid` explícito.
+- Os entalhes são sulcos usinados: fundo levemente arredondado e paredes íngremes (perfil em `chase_depth`). Nove fileiras de pontos-guia paralelas ao traço definem as paredes (`±0,42`, `±0,72`, `±1,02`, `±1,45`) com passo longitudinal estritamente menor que o limite de inversão de Delaunay (`dx < 2·dy_min`), evitando serrilhado diagonal; os pontos da grade hexagonal perto de um sulco são removidos.
+- Penas usam tiers por papel (`primary`, `secondary`, `covert`, `small`), mantendo as 6 colunas de sulco nas duas faces em todas as penas visíveis da asa e economizando longitudinalmente e no verso oculto das penas pequenas.
 - Valores que funcionaram nesta escala (metros):
 
 | Elemento | Faixa |
@@ -380,11 +384,11 @@ O número do `viewer-shots.mjs` depende do que mais usa a placa de vídeo. Neste
 
 ## 9. Orçamento
 
-Na versão clássica, a contagem de triângulos por conjunto após o acabamento inclui os filhos articulados.
+Na versão clássica (após tesselação adaptativa e simplificação seletiva; relatório completo em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md)), a contagem de triângulos single-side por conjunto inclui os filhos articulados (`3,60M` no total, abaixo dos `10,46M` anteriores):
 
-| Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 647.134 | 633.514 | 238.882 | 184.962 | 488.870 | 376.492 | 260.780 | 60.616 | 334.848 | 525.766 | 1.845.842 |
+| Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa | Arco | Flecha | Estrutura | Caixa |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 157.206 | 165.654 | 60.960 | 75.232 | 186.150 | 80.076 | 72.406 | 37.590 | 86.468 | 285.540 | 491.374 | 178.940 | 29.198 | 1.324.570 | 372.313 |
 
 Orçamento de referência da EX
 
@@ -450,6 +454,10 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Curva com Geometry Nodes exporta sem material no GLB (`export_apply=True`) | `io_scene_gltf2` lê `curve.materials` em vez de `eval_me.materials` quando a curva ainda não foi convertida em malha | Sincronizar os materiais do GN e dos objetos instanciados para `ob.data.materials` (já feito em `geonodes.apply_geonodes`) ou realizar antes do bake. |
 | Vértice dispara para `10^12 m` em `SOLIDIFY` + `BEVEL` sobre placa curva triangulada | `BevelModifier(miter_outer='MITER_ARC')` no Blender 5.2 diverge em arestas de borda quase colineares | Usar `miter_outer='MITER_SHARP'` e `loop_slide=False` nessas bordas ou construir a placa base em quads. |
 | Friso em `GeometryNodeCurveToMesh` virado de lado em relação à normal da superfície | Em `CurveToMesh`, o eixo **`+X`** do perfil 2D alinha com `Curve Normal` (oposto ao `+Y` do `bevel_object` tradicional) | Construir perfis de GN com a crista em `+X` e largura lateral em `±Y` (padrão de `geonodes.py`). |
+| Sulco usinado com zigue-zague diagonal (`estrutura`, abdome, `arco`) | Passo longitudinal das `groove_guides` maior ou igual a `2·dy_min` faz o círculo circunscrito de Delaunay engolir a fileira vizinha e inverter a aresta através do fundo do sulco | Manter o passo longitudinal estritamente abaixo de `2·dy_min` (`0,52·w < 0,60·w` para 9 fileiras). |
+| Alto-relevo esculpido facetado ao ampliar a grade padrão de `slab()` | `relief._cast()` desloca os vértices da tampa em até 30 mm sem `guides` | Passar `grid=step*1.15` explícito em `_cast()` para preservar a malha de escultura sem encarecer placas lisas. |
+| Arestas non-manifold ao aplicar `SOLIDIFY + BEVEL` sobre contorno adaptativo | Segmentos retos longos ao lado de grade CDT fina criam triângulos rasos pinçados pelo `BevelModifier` | Manter perímetro uniforme (`resample`) em `native.make_open_surface_object`. |
+| Canais das coberturas traseiras da asa suavizados vistos por trás | Omissão das colunas de sulco na face `-z` (`lower`) em `tier='covert'` | Preservar as 6 colunas de sulco em `upper` e `lower` para `primary`, `secondary` e `covert`; omitir `lower` só em `small` (cauda/tornozelo/casco). |
 
 ## 11. Pendências antes da próxima armadura
 

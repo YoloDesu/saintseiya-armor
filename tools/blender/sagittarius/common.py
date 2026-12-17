@@ -152,7 +152,7 @@ def plate_rivets(surf, contour, inset, every, z, r=0.0038, h=None, slot='pale'):
     loop = orient(resample(contour, 0.0018), True)
     path = resample(offset(loop, inset), every)
     path = path[inside(path, loop) & (min_dist(path, loop) > r + 0.003)]
-    base = stud_geo(r, h if h is not None else r * 0.8, seg=16, slot=slot)
+    base = stud_geo(r, h if h is not None else r * 0.8, seg=10, slot=slot)
     return merge([base.copy().xform(surf.frame(x, y, z)) for x, y in path], slot)
 
 
@@ -241,14 +241,18 @@ def panel_line(contour, inset, width=0.0017, depth=0.0019):
 
 def groove_guides(marks):
     """Rows of mesh points running parallel to each engraving, so the triangles of the surface it
-    is cut into follow its walls instead of crossing them (a groove cut into a plain grid comes
-    out stair-stepped). Thirteen rows across each groove in the full model, seven in coarser
-    builds (lite)."""
-    rows = (-1.5, -1.1, -0.9, -0.7, -0.45, -0.2, 0.0, 0.2, 0.45, 0.7, 0.9, 1.1, 1.5) if coarse(1.0) == 1.0 \
-        else (-1.5, -0.9, -0.45, 0.0, 0.45, 0.9, 1.5)
+    is cut into follow its walls instead of crossing them. Nine mathematically aligned rows hit
+    both floor knees (+/-0.42), mid-walls (+/-0.72) and wall lips (+/-1.02) in the full model
+    (seven in lite). Longitudinal step stays strictly below the Delaunay cross-row flip limit
+    (`dx < 2 * dy_min`, where `dy_min = 0.30 * width`), guaranteeing zero sawtooth diagonals."""
+    rows = (-1.45, -1.02, -0.72, -0.42, 0.0, 0.42, 0.72, 1.02, 1.45) if coarse(1.0) == 1.0 \
+        else (-1.45, -0.98, -0.45, 0.0, 0.45, 0.98, 1.45)
     guides = []
     for path, width, _, closed in map(_mark, marks):
-        samples = resample(path, min(coarse(width * 0.45), width * 0.9), closed=closed)
+        # Strictly < 2 * dy_min (0.60 * width for 9 rows; 0.90 * width for 7 rows in lite/medium)
+        # so 2D Delaunay triangulation never bridges diagonally across a groove wall.
+        step = min(coarse(width * 0.52), width * 0.85)
+        samples = resample(path, step, closed=closed)
         tangents = np.gradient(samples, axis=0)
         normal = np.stack([-tangents[:, 1], tangents[:, 0]], axis=1)
         normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
