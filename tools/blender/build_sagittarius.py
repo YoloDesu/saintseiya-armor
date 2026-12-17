@@ -19,7 +19,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from armorkit import audit as ak_audit, bake, blend, kit  # noqa: E402
+from armorkit import audit as ak_audit, bake, blend, kit, lod as ak_lod  # noqa: E402
 from armorkit.kit import M  # noqa: E402
 from sagittarius import box, classic, frame, head, limbs, perneira_hybrid, torso, variant, weapons, wings  # noqa: E402
 
@@ -192,14 +192,7 @@ def verify_glb(path, expect_draco=True):
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out')
-    ap.add_argument('--medium', help='optional mid-tier LOD (LOD1) for integrated GPUs / balanced desktop')
-    ap.add_argument('--medium-detail', type=float, default=1.35, help='kit DETAIL of the medium LOD1 copy')
-    ap.add_argument('--lite', help='also export a coarser copy for phones and modest GPUs')
-    ap.add_argument('--lite-detail', type=float, default=2.8,
-                    help='kit DETAIL of the lite copy. It is rebuilt at this tessellation, not decimated: '
-                         'Decimate bent the normals 30-45 degrees off the faces and the gold showed it as '
-                         'melted reflections (see docs/auditoria-renderizacao-sagitario.md, G2)')
+    ak_lod.add_lod_arguments(ap)
     ap.add_argument('--variant', choices=variant.NAMES, default='ex',
                     help='version of the cloth: Myth Cloth EX (default) or the classic anime design')
     ap.add_argument('--only')
@@ -209,11 +202,9 @@ def main():
     ap.add_argument('--no-bake', action='store_true', help='skip the Cycles occlusion bake (fast drafts)')
     ap.add_argument('--deep-audit', action='store_true', help='run full BVH self/coplanar/casting audit during build')
     ap.add_argument('--strict-audit', action='store_true', help='disable legacy prop ceilings (all defects fail build)')
-    ap.add_argument('--no-draco', action='store_true', help='export uncompressed GLB (for comparison/debug)')
-    ap.add_argument('--draco-pos', type=int, default=16, help='Draco position quantization bits (default 16)')
-    ap.add_argument('--draco-normal', type=int, default=12, help='Draco normal quantization bits (default 12)')
-    ap.add_argument('--draco-color', type=int, default=8, help='Draco color quantization bits (default 8)')
     args = ap.parse_args(argv)
+    if args.detail is not None:
+        kit.DETAIL = args.detail
     variant.NAME = args.variant
     print(f'[variant] {variant.NAME}', flush=True)
     names = args.only.split(',') if args.only else list(PIECES)
@@ -232,16 +223,16 @@ def main():
             blend.render_views(objs, os.path.join(args.preview, n), views, args.size)
 
     if args.out:
-        build_and_export(names, args.out, args)
+        build_and_export(names, args.out, args, lod_id='lod0')
     if args.medium:
         kit.DETAIL = args.medium_detail
-        build_and_export(names, args.medium, args)
+        build_and_export(names, args.medium, args, lod_id='lod1')
     if args.lite:
         kit.DETAIL = args.lite_detail
-        build_and_export(names, args.lite, args)
+        build_and_export(names, args.lite, args, lod_id='lod2')
 
 
-def build_and_export(names, out, args):
+def build_and_export(names, out, args, *, lod_id=None):
     """Builds the pieces at the kit's current DETAIL, audits, bakes, exports and verifies."""
     import bpy
     blend.reset()
@@ -282,9 +273,12 @@ def build_and_export(names, out, args):
         normal_bits=getattr(args, 'draco_normal', 12),
         color_bits=getattr(args, 'draco_color', 8),
     )
-    print(f'[export] {out} {os.path.getsize(out) / 1e6:.2f} MB', flush=True)
+    out_size = os.path.getsize(out)
+    print(f'[export] {out} {out_size / 1e6:.2f} MB', flush=True)
     if not args.only:
         verify_glb(os.path.abspath(out), expect_draco=use_draco)
+        if lod_id and use_draco:
+            ak_lod.check_lod_budget(lod_id, total, out_size, enforce=getattr(args, 'enforce_budget', False))
 
 
 if __name__ == '__main__':

@@ -141,6 +141,26 @@ A auditoria instrumentada (`tools/qa/audit_triangles.py`) interceptou cada const
 
 **Por que a topologia pós-Draco melhorou drasticamente?** A eliminação de arestas submilimétricas (`< 0,5 mm`) reduziu colapsos induzidos pela quantização Draco de 16 bits (`q = 0,006–0,027 mm`), derrubando faces degeneradas em `-85,7%`, zerando normais nulas (`4 → 0`) e cortando desvios `N-vs-wind` em `-75,0%`.
 
+### 4.1 Classificação Forense em 3 Vias (Pré-Exportação vs. GLB Sem Draco vs. GLB Draco 16 bits)
+
+Para separar com certeza matemática características intencionais, defeitos legados pré-existentes e artefatos da exportação/compressão, todos os nós com ocorrências não nulas foram comparados em três estágios (`Blender Stage 1+2` → `GLB float32 sem Draco` → `GLB Draco 16 bits`):
+
+| Nó | Stage 1+2 (`nm`/`op`/`dg`) | GLB Sem Draco (`nm`/`op`/`dg`) | GLB Draco 16b (`nm`/`realOpen`/`dracoSeam`/`dg`) | Origem Classificada | Impacto Visual |
+| --- | --- | --- | --- | --- | --- |
+| **11 peças vestidas** (`elmo`, `peitoral`, `dorsal*`, `cinturao`, `saiote`, `ombreira*`, `bracelete`, `manopla`, `coxal`, `perneira*`) + **19 nós `asa_*`** | `0` / `0` / `0` | `0` / `0` / `0` | `0` / `0` / `39` / `2` (`peitoral` trim) | **0 non-manifold e 0 buracos reais**; 39 `dracoSeam` (`peitoral` 7, `coxal` 4, `perneira` 28) somem a `2,5–5q`; 2 `degen` Draco na ponta fina do friso `peitoral` | **Zero** (`zeroN=0`, `0 fireflies`, validado em macro) |
+| `arco` | `0` / `0` / `0` | `0` / `0` / `0` | `0` / `0` / `0` / `17` (`8` colaps. + `9` colin.) | **100% quantização Draco** (`q=0,023 mm`): `9` colineares na tampa interna oculta no punho (`y=±0,055`) + `8` no leque da ponta aguda (`y=±0,750`) | **Zero** (área `0,000 mm²`, `zeroN=0`) |
+| `flecha` | `0` / `0` / `0` | `0` / `0` / `0` | `0` / `0` / `0` / `4` (`4` colaps.) | **100% quantização Draco** (`q=0,015 mm`) na base simétrica das aletas (`trim`) | **Zero** (área `0,000 mm²`, `zeroN=0`) |
+| `estrutura_corpo` | `549` / `639` / `0` | `549` / `639` / `0` | `549` / `639` / `7.660` / `7` | `549 nm` + `639 realOpen` **legados pré-exportação** (sem `kit.premium`); `7.660 dracoSeam` = desvio de quantização entre primitivas `gold`/`inner`; `7 degen` = Draco (`q=0,022 mm`) | **Zero artefato em render** (`close-estrutura` limpo, `0 fireflies`) |
+| `estrutura_pernas` | `781` / `403` / `0` | `781` / `403` / `0` | `781` / `403` / `2.426` / `18` | `781 nm` + `403 realOpen` **legados pré-exportação**; `2.426 dracoSeam` = costura `gold`/`inner` Draco; `18 degen` = Draco (`q=0,027 mm`, antes eram `362` e `4 zeroN`) | **Zero artefato em render** (`zeroN=0`) |
+| `caixa_corpo` | `116` / `18` / `0` | `95` / `10` / `0` | `103` / `10` / `0` / `18` | `95 nm` + `10 realOpen` **legados** (`ribbon(offset)` no plinto); `+8 nm` + `18 degen` = colapso Draco (`q=0,013 mm`) em cantos retos de friso `trim` | **Zero artefato em render** (`caixa-frente` limpo) |
+| `caixa_frente` | `34` / `80` / `0` | `34` / `80` / `0` | `34` / `78` / `2` / `0` | `34 nm` + `78–80 realOpen` **legados pré-exportação** (relevo/frisos sem `kit.premium`); `0 degen` | **Zero** (superior ao baseline após correção de `_frame()`) |
+| `caixa_tampa` | `79` / `48` / `0` | `80` / `48` / `0` | `96` / `48` / `0` / `2` | `80 nm` + `48 realOpen` **legados** (estrela `pale` e borda sem `kit.premium`); `+16 nm` + `2 degen` = colapso Draco (`q=0,011 mm`) na quina do friso `trim` | **Zero artefato em render** |
+
+**Síntese da diferenciação (Exportação vs. Legado vs. Intencional):**
+- **Intencional (não é defeito):** (a) as `573.513` `open_edges` brutas antes da solda — são separações normais do glTF 2.0 por slot de material e costuras de normais; (b) interseções de assentamento de relevos (`gold × trim/pale/gem`) embutidos `0,5–1,5 mm` nas placas; (c) cascas abertas com slot `inner` para armadura vazia; (d) 43 nós independentes com pivôs articulados.
+- **Introduzido pela exportação/Draco 16 bits:** (a) **100% das 68 faces degeneradas** (`0` no Blender e `0` sem Draco; todas de área `0,000 mm²`, descartadas na GPU e com `0` normais nulas); (b) **10.127 falsos positivos `dracoSeam`** em costuras `gold`/`inner` porque o Draco quantiza cada primitiva glTF em seu próprio bounding box (deslocamento de `0,011–0,035 mm` > `0,010 mm` do limiar fixo de solda — agora classificado separadamente em `tools/qa/glb_geometry_audit.py` como `realOpen` vs. `dracoSeam`); (c) **24 arestas non-manifold** (`1,5%`) em cantos retos de friso `trim` de `caixa_tampa` (`+16`) e `caixa_corpo` (`+8`).
+- **Legado pré-exportação (não-premium):** **98,5% (`1.539 / 1.563`) das arestas non-manifold** e **100% das `1.180` aberturas reais** pertencem exclusivamente aos 5 objetos prop ainda fora de `kit.premium` (`estrutura_corpo`, `estrutura_pernas`, `caixa_corpo`, `caixa_frente`, `caixa_tampa`), com impacto visual nulo e candidatos à migração futura a `kit.premium`.
+
 ---
 
 ## 5. Benchmarks no Visualizador Web (Three.js)
@@ -190,6 +210,50 @@ Coletados com `tools/qa/perf-benchmark.mjs` em máquina livre, medindo cada form
 
 *Destaque em 4K HiDPI:* a mediana (`p50`) caiu de `11,0–11,1 ms` para **`5,60 ms`** (metade do tempo de quadro!) e o pico (`max` no Objeto) caiu de `22,30 ms` para **`16,70 ms`**, eliminando completamente os micro-engasgos na 1440p (`176,7 → 180,0 fps`, `max 11,2 → 5,7 ms`).
 
+### 5.3 Anatomia dos Draw Calls e Otimizações Futuras (Preservando Hierarquia e Desmontagem)
+
+A contagem exata de draw calls por quadro fecha até a última chamada (`157 / 167 / 45` no Lite; `302 / 322 / 78` no Full/Medium):
+
+| Componente / Passe | Montada (Lite) | Montada (Full) | Objeto (Full) | Caixa (Full) | Observação |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Armadura — asas (`asa-e` + `asa-d`, `23 × 2`) | 46 | 46 | 46 | 0 | `10` primárias + `7` secundárias + `3` arco + `3` raiz por lado (**37,4%** da armadura) |
+| Armadura — demais peças vestidas + armas | 77 | 77 | 75 | 0 | `ombreira` `14`, `perneira` `12`, `coxal` `8`, `bracelete` `8`, `manopla` `6`, `dorsal` `6` (`4` no Objeto), `arco` `5`, `peitoral`/`elmo`/`saiote`/`cinturao` `4` cada, `flecha` `2` |
+| Estrutura do totem (`estrutura_*`) / Caixa (`caixa_*`) | 0 | 0 | 12 | 11 | `estrutura_corpo` `5`, `estrutura_pernas` `4`, `estrutura_cauda` `3` / `caixa_corpo` `4`, `caixa_frente` `4`, `caixa_tampa` `3` |
+| Pedestal do Santuário (`pedestal.glb`) | 16 | 16 | 16 | 16 | Base de mármore + friso + 12 nós individuais de signos + aura |
+| Palco (`sky.dome`, `sky.stars`, `glow`, `cosmo`) | 4 | 4 | 4 | 4 | 2 opacos + 2 transparentes/pontos |
+| Pós-processamento (`UnrealBloomPass` + `OutputPass`) | 14 | 14 | 14 | 14 | Pirâmide mipmap de bloom + composição final |
+| **Pré-passe `GTAOPass` (Normal+Depth da cena opaca + 4 passes AO/Denoise/Blend)** | **0** | **+145** | **+155** | **+33** | **Responde por ~48% dos draw calls e dobra `frameTriangles` (`2× visibleTris`)** |
+| **Total de Draw Calls por quadro** | **157** | **302** | **322** | **78** | **72–77 materiais PBR ativos por peça (`MaterialBank` clona 6 slots por `owner`)** |
+
+**Otimizações futuras de draw calls (sem tocar nos 43 nós nem quebrar desmontagem/animação):**
+1. **Compartilhamento de materiais em `MaterialBank` (`72 → 6` materiais PBR ativos, `-92%` trocas de estado):** manter apenas 6 materiais compartilhados para todas as peças não selecionadas e alternar para um par destacado apenas na única peça selecionada (ou via `onBeforeRender`).
+2. **GTAO em meia resolução (`0,5×`):** corta `75%` da VRAM e fillrate do GTAO em 4K (`~160 MB → ~40 MB`) mantendo suavidade visual idêntica após o filtro Poisson.
+3. **`THREE.BatchedMesh` para as 34 penas articuladas (`-64` draw calls em Full, `-21%` do total):** todas as 10 primárias + 7 secundárias por asa usam apenas `gold` e `trim`; com `BatchedMesh` (WebGL2) cada pena preserva sua matriz individual controlada por `wingPose()`, caindo de `34` para `2` draw calls por passe.
+4. **Fusão multi-slot por atributo de vértice (`aSlot` + LUT de 6 slots no shader):** cada peça rígida sem filhos articulados (`peitoral`, `elmo`, `saiote`, `cinturao`, `coxal`, `bracelete`, `manopla`) passa de `3–4` para `1` draw call — mantendo os 43 nós independentes, pivôs, raycast e explosão 100% intactos (`302 → ~140` calls em Full).
+5. **Consolidação dos 11 signos inativos do pedestal (`-24` draw calls em Full):** apenas o signo ativo precisa de nó/emissivo separado.
+
+### 5.4 Condições Confirmadas dos Benchmarks
+
+Todas as medições de `tools/qa/perf-benchmark.mjs` foram auditadas diretamente no código (`src/app/app.ts`, `src/app/three/armor-viewer.ts`, `src/app/three/gltf.ts`) e validadas em execução real no Edge headless (ANGLE D3D11, RX 9070 XT):
+
+- **Resolução interna, `stageScale` e `devicePixelRatio`:**
+  - O layout usa grade base `LANDSCAPE = 1728 × 995` (`stageScale = Math.min(w / 1728, h / 995)`, canvas CSS `1769 × 995` em 16:9).
+  - O `pixelRatio` interno é `pr = Math.min(prCap, Math.max(0.75, devicePixelRatio * stageScale))`, com `prCap = 2.5` (Full/Medium) e `prCap = 1.75` (Lite).
+
+| Preset | Janela (`CSS`) | `dpr` | `stageScale` | `pr` efetivo (Full / Lite) | `drawingBuffer` (Full / Lite) | GTAO | ShadowMap | MSAA |
+| --- | --- | ---: | ---: | --- | --- | --- | ---: | ---: |
+| `720p` | `1280×720` | `1` | `0,7236` | `0,75` / `0,75` (piso `0,75`) | `1326×746` / `1326×746` (`+7,3%` px) | Full / off | `4096²` / `2048²` | `4×` HalfFloat |
+| `1080p` | `1920×1080` | `1` | `1,0854` | `1,0854` / `1,0854` | `1920×1080` / `1920×1080` | Full / off | `4096²` / `2048²` | `4×` HalfFloat |
+| `1440p` | `2560×1440` | `1` | `1,4472` | `1,4472` / `1,4472` | `2560×1440` / `2560×1440` | Full / off | `4096²` / `2048²` | `4×` HalfFloat |
+| `4k_hidpi` | `1920×1080` | `2` | `1,0854` | **`2,1709` / `1,75` (teto Lite)** | **`3840×2160` (`8,29 Mpx`) / `3095×1741` (`5,39 Mpx`)** | Full / off | `4096²` / `2048²` | `4×` HalfFloat |
+
+- **Governador dinâmico de resolução:** só reduz `prCap` (em passos de `15%`, piso `1,75`) se o FPS médio cair abaixo de `45 fps` em janela de `3 s` após `4 s` de estabilização. Não foi acionado em nenhuma medição.
+- **VSync e limite de FPS (`180 Hz`):** embora o navegador headless seja aberto com `--disable-gpu-vsync`, no Windows o `requestAnimationFrame` do Chromium/DWM permanece cadenciado pela taxa do monitor (`180 Hz` → `5,556 ms`/quadro). Assim, `5,56 ms` (`180 fps`) em `720p–1440p` significa tempo real de GPU **abaixo de 5,56 ms**, e em `4K HiDPI` os quadros quantizam em múltiplos de vblank (`5,6 ms`, `11,2 ms`, `16,7 ms`) — a queda da mediana `p50` de `11,0` para `5,6 ms` comprova que a maior parte dos quadros 4K agora cabe dentro de 1 único vblank.
+- **Tempos de carregamento Cold vs. Warm (confirmados para LOD0 Full `montada`):**
+  - **Cold (processo de navegador recém-iniciado, `cacheDisabled: true`):** **`2.261–2.451 ms`** (`domInteractive 91 ms`, fetch GLB `14–28 ms`, fetch `draco_decoder.wasm` `9 ms`, `pedestal.glb` iniciado em `t=1.073 ms`) — dominado por bootstrap frio do processo GPU/ANGLE D3D11, compilação inicial do WASM/Web Worker do Draco, geração do PMREM e compilação dos shaders PBR.
+  - **Warm sem cache HTTP (mesmo processo de navegador, `cacheDisabled: true`, como em `objeto`/`caixa` do `perf-benchmark.mjs`):** **`671–805 ms`** (`domInteractive 16 ms`, fetch GLB `12–26 ms`, decode+upload Draco ~`500 ms`).
+  - **Warm com cache HTTP ativo (revisita real):** **`725 ms`** (`domInteractive 12 ms`, fetch GLB `9,4 ms` em cache) — confirma que em ambiente local o tempo warm restante é essencialmente descompressão Draco + upload dos buffers WebGL, e não rede.
+
 ---
 
 ## 6. Comparações Visuais com Câmeras Idênticas e Lições de QA
@@ -220,10 +284,29 @@ A primeira versão da otimização (`2,79M` tris) passou em **100%** das auditor
 
 ---
 
-## 7. Recomendações de LOD para o Visualizador Web
+## 7. Padrão Reutilizável de 3 Perfis LOD (`tools/blender/armorkit/lod.py`)
 
-| Nível | `DETAIL` | Tris | GLB | VRAM 1080p | Uso Recomendado |
-| --- | ---: | ---: | ---: | ---: | --- |
-| **LOD0 Full** | `0,5` | `3,60M` | `8,97 MiB` | `376 MB` | Desktop com GPU dedicada e inspeção macro de close-up (zero perda perceptível) |
-| **LOD1 Medium** | `1,35` | `1,38M` | `4,60 MiB` | `314 MB` | Notebooks/GPUs integradas ou carga progressiva instantânea (`467 ms`) antes de promover para LOD0 |
-| **LOD2 Lite** | `2,8` | `1,03M` | `3,80 MiB` | `193 MB` | Dispositivos móveis e ambientes de baixa VRAM (`< 200 MB`, `180 fps` em 4K) |
+Os três perfis procedurais foram formalizados no módulo compartilhado [`tools/blender/armorkit/lod.py`](../tools/blender/armorkit/lod.py) e integrados ao CLI de `build_sagittarius.py` (`add_lod_arguments` e `check_lod_budget`), servindo de contrato padrão para todas as próximas 11 Armaduras de Ouro (sempre reconstruídas parametricamente por `kit.DETAIL`, nunca por decimação global):
+
+| Perfil | Constante | `DETAIL` | Sufixo | Draco (`pos`/`norm`/`col`) | Baseline Sagitário | Teto Padrão (Armadura Completa) | Uso Alvo |
+| --- | --- | ---: | --- | :---: | --- | --- | --- |
+| **LOD0 Full** | `lod.LOD0` | `0,50` | *(nenhum)* | `16 / 12 / 8` (lvl `10`) | `3,60M` tris · `8,97 MiB` · `376 MB` VRAM | `<= 4,20M` tris · `<= 11,0 MiB` · `<= 420 MB` VRAM 1080p | Desktop GPU dedicada e inspeção macro (zero perda visual) |
+| **LOD1 Medium** | `lod.LOD1` | `1,35` | `-medium` | `16 / 12 / 8` (lvl `10`) | `1,38M` tris · `4,60 MiB` · `314 MB` VRAM | `<= 1,65M` tris · `<= 5,5 MiB` · `<= 350 MB` VRAM 1080p | Notebooks / iGPU ou carga progressiva instantânea antes do LOD0 |
+| **LOD2 Lite** | `lod.LOD2` | `2,80` | `-lite` | `16 / 12 / 8` (lvl `10`) | `1,03M` tris · `3,80 MiB` · `193 MB` VRAM | `<= 1,20M` tris · `<= 4,5 MiB` · `<= 220 MB` VRAM 1080p | Celulares e GPUs de baixa VRAM (`< 220 MB`, sem GTAO) |
+
+Para validar automaticamente o orçamento durante qualquer build futuro, passe `--enforce-budget`.
+
+---
+
+## 8. Novo Baseline Oficial e Critérios de Regressão
+
+Este estado (`3,60M` tris LOD0 / `1,38M` LOD1 / `1,03M` LOD2, `c0f3131`) passa a ser o **baseline oficial de performance e integridade geométrica** do projeto. A partir daqui, o foco principal retorna à **fidelidade artística, proporções, detalhes escultóricos e acabamento**, respeitando os seguintes critérios objetivos de regressão:
+
+| Categoria | Critério Obrigatório (Gate) |
+| --- | --- |
+| **Orçamento geométrico (LOD0 / LOD1 / LOD2)** | Não ultrapassar o teto de `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris; `11,0` / `5,5` / `4,5 MiB` GLB Draco); em modificações pontuais de Sagitário, não regredir `> +10%` na peça alterada sem justificativa visual documentada. |
+| **Auditoria Stage 1+2 (Base + Depsgraph)** | **`CRITICAL = 0`** obrigatório no build; peças vestidas/migradas a `kit.premium` com **`0` non-manifold, `0` aberturas não intencionais, `0` vértices soltos, `0` degenerados, `0` normais nulas/invertidas**; peças legadas nunca acima do teto histórico. |
+| **Auditoria Stage 3 (GLB pós-Draco)** | **`0` normais nulas, `0` arestas invertidas (`flipped`), `0` componentes invertidos, `0` vértices soltos** em todos os nós; **`0` non-manifold e `0` `realOpen`** em todas as peças vestidas e armas; `degenerate_tris` apenas de área zero pós-Draco (nunca aumentar em peças já zeradas sem inspeção). |
+| **Hierarquia e contrato web** | `verify_glb()` OK (`43` nós em Sagitário, pivôs articulados preservados, `COLOR_0` + Draco em 100% das primitivas, `npm test` `17/17`). |
+| **Desempenho web (RX 9070 XT, máquina livre)** | `180 fps` (`<= 5,8 ms` p95) até `1440p`; `>= 120 fps` (`<= 8,3 ms` mean) em `4K HiDPI` LOD0; carga warm `<= 850 ms` (LOD0) / `<= 550 ms` (LOD1/LOD2); VRAM `1080p <= 420 MB` (LOD0) / `<= 220 MB` (LOD2). |
+| **Qualidade visual (prioridade absoluta)** | Inspeção visual obrigatória lado a lado em Blender MCP (estúdio, zebra, wireframe) e no visualizador (`viewer-shots.mjs`: **`0 fireflies`**, `0` erros de página; `perf-benchmark.mjs`: inspeção direta das câmeras idênticas). Nenhuma otimização pode introduzir serrilhado de sulco, facetas em relevo ou suavização de penas. |

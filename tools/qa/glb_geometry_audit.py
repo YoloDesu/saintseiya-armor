@@ -97,6 +97,16 @@ def main():
         dots = np.einsum('tcj,tj->tc', corner_n, fn)
         against = int(((dots < -0.2) & (area2 >= 2e-12)[:, None]).sum())
 
+        q_m = extent / (2 ** args.qbits - 1) if extent else 0.0
+        # Separate real open holes from Draco per-primitive quantization offsets between material slots
+        # (a shared vertex between e.g. gold and inner can shift by up to ~2.5-5x quant step).
+        if info['open_edges'] > 0:
+            quant_weld_dist = max(1e-5, q_m * 5.0)
+            wider_open, _ = ak_audit._post_weld_open_edges(me, dist=quant_weld_dist)
+            real_open = min(info['open_edges'], wider_open)
+        else:
+            real_open = 0
+
         mats = sorted({m.name for m in me.materials if m})
         row = {
             'node': ob.name,
@@ -105,6 +115,8 @@ def main():
             'tris': n_tri,
             'open_edges': info.get('split_seam_edges', info['open_edges']),
             'welded_open_edges': info['open_edges'],
+            'real_open_edges': real_open,
+            'draco_seam_open_edges': max(0, info['open_edges'] - real_open),
             'nonmanifold_edges': info['nonmanifold_edges'],
             'flipped_edges': info['flipped_edges'],
             'loose_verts': info['loose_verts'],
@@ -113,7 +125,7 @@ def main():
             'zero_normals': zero_normals,
             'normal_vs_winding': against,
             'extent_m': round(extent, 4),
-            'quant_step_mm': round(extent / (2 ** args.qbits - 1) * 1000, 4),
+            'quant_step_mm': round(q_m * 1000, 4),
         }
         rows.append(row)
 
@@ -127,14 +139,16 @@ def main():
             critical.append(f"{ob.name}: {row['zero_normals']} zero_normals in GLB")
         if row['inverted_components']:
             critical.append(f"{ob.name}: {row['inverted_components']} inverted_components in GLB")
-        if row['welded_open_edges']:
-            warnings.append(f"{ob.name}: {row['welded_open_edges']} post-weld open edges in GLB")
+        if row['real_open_edges']:
+            warnings.append(f"{ob.name}: {row['real_open_edges']} real post-weld open edges in GLB")
+        if row['draco_seam_open_edges']:
+            warnings.append(f"{ob.name}: {row['draco_seam_open_edges']} Draco material-seam quant offsets (not holes)")
         if row['degenerate_tris']:
             warnings.append(f"{ob.name}: {row['degenerate_tris']} post-Draco degenerate tris")
 
-        print(f"{ob.name:28s} {n_tri:>9,} tris  wOpen {row['welded_open_edges']:>5,}  "
-              f"nonman {row['nonmanifold_edges']:>4,}  flip {row['flipped_edges']:>4,}  "
-              f"degen {row['degenerate_tris']:>4,}  zeroN {zero_normals:>3,}  "
+        print(f"{ob.name:28s} {n_tri:>9,} tris  realOpen {row['real_open_edges']:>4,}  "
+              f"dracoSeam {row['draco_seam_open_edges']:>5,}  nonman {row['nonmanifold_edges']:>4,}  "
+              f"flip {row['flipped_edges']:>4,}  degen {row['degenerate_tris']:>4,}  zeroN {zero_normals:>3,}  "
               f"N-vs-wind {against:>6,}  q {row['quant_step_mm']:.3f} mm", flush=True)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -142,8 +156,9 @@ def main():
         json.dump(rows, fh, indent=1)
     tot = {
         k: sum(r[k] for r in rows)
-        for k in ('tris', 'open_edges', 'welded_open_edges', 'nonmanifold_edges', 'flipped_edges',
-                  'loose_verts', 'degenerate_tris', 'inverted_components', 'zero_normals', 'normal_vs_winding')
+        for k in ('tris', 'open_edges', 'welded_open_edges', 'real_open_edges', 'draco_seam_open_edges',
+                  'nonmanifold_edges', 'flipped_edges', 'loose_verts', 'degenerate_tris',
+                  'inverted_components', 'zero_normals', 'normal_vs_winding')
     }
     print('[total]', tot, flush=True)
     if warnings:

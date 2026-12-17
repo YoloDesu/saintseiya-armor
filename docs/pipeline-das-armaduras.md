@@ -48,6 +48,7 @@ O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente 
 tools/blender/
   armorkit/          genérico, serve a todas as armaduras
     kit.py           geometria em espaço de folha (slab, ribbon, lathe, tube, Surface, DETAIL)
+    lod.py           perfis LOD padrão (LOD0 0.5 / LOD1 1.35 / LOD2 2.8), argumentos CLI e orçamentos
     native.py        utilitários nativos do Blender (Bevel, Solidify, Shrinkwrap, Bézier 3D, BMesh, Boolean)
     geonodes.py      6 grupos reutilizáveis de Geometry Nodes (rebites, frisos, arabescos, distribuição, penas, lames)
     audit.py         auditoria em 3 estágios: base, geometria avaliada (Depsgraph) e GLB exportado
@@ -106,7 +107,7 @@ Hoje `chased_plate`, `panel_line`, `chase_depth`, `plate_rim`, `plate_rivets`, `
 
 ### 4.3 Densidade e nitidez
 
-- `DETAIL` (variável `ARMOR_DETAIL`, padrão 0,5) multiplica todos os passos em espaço de folha. Menor é mais denso. O build suporta três níveis procedurais sem decimação: `--out` (`0,5`), `--medium` (`1,35`) e `--lite` (`2,8`).
+- `DETAIL` (variável `ARMOR_DETAIL`, padrão `0,5`) multiplica todos os passos em espaço de folha. Menor é mais denso. Os três níveis procedurais padrão (sem decimação) são definidos em `armorkit/lod.py` e compartilhados por todas as armaduras: **`LOD0 Full`** (`--out`, `DETAIL 0,5`, teto `<= 4,2M` tris / `11 MiB`), **`LOD1 Medium`** (`--medium`, `DETAIL 1,35`, teto `<= 1,65M` tris / `5,5 MiB`) e **`LOD2 Lite`** (`--lite`, `DETAIL 2,8`, teto `<= 1,20M` tris / `4,5 MiB`); use `--enforce-budget` para travar o build em caso de estouro.
 - Contagens e espaçamentos fixos (estações e seção das penas, loft do arco, guias dos sulcos) passam por `kit.dense(n)` e `kit.coarse(passo)`: valem exatamente o número original em `DETAIL` 0,5 e afinam em builds mais grossos. Toda densidade nova deve passar por um deles, senão os modelos médio e leve não diminuem.
 - Contornos usam amostragem adaptativa à curvatura (`kit.adaptive`) inclusive no completo, protegendo cantos vivos (`>= 10°`) e flancos adjacentes para manter os miters do chanfro intactos. O topo liso das placas escala suavemente (`min(max(g_raw·2,0; 3,2 mm); g_raw·2,4)`) para equilibrar curvatura e lavagem de AO por vértice; a face interna (`g_bot`) fica em `>= 8,5 mm`. Altos-relevos esculpidos (`relief._cast`) passam `grid` explícito.
 - Os entalhes são sulcos usinados: fundo levemente arredondado e paredes íngremes (perfil em `chase_depth`). Nove fileiras de pontos-guia paralelas ao traço definem as paredes (`±0,42`, `±0,72`, `±1,02`, `±1,45`) com passo longitudinal estritamente menor que o limite de inversão de Delaunay (`dx < 2·dy_min`), evitando serrilhado diagonal; os pontos da grade hexagonal perto de um sulco são removidos.
@@ -410,7 +411,7 @@ Orçamento de referência da EX
 | manopla | 0,08 M |
 | cinturao | 0,06 M |
 
-O teto combinado é de 30 MB para o modelo completo. Ficamos em 19 MB de propósito: com o GTAO a cena é desenhada duas vezes por quadro, e placas de vídeo medianas sentem mais densidade sem ganho visível nesta escala. Para usar a folga, baixe `ARMOR_DETAIL` (0,4 deve dar uns 23 MB) e meça o desempenho de novo. O modelo leve é **reconstruído** com `--lite-detail` (padrão 2,8, cerca de 1,4 milhão de triângulos), nunca decimado: o Decimate entortava as normais 30–45° e o ouro mostrava reflexos derretidos.
+O novo baseline oficial da Clássica é de `3,60M` tris (`8,97 MiB` GLB) no LOD0, `1,38M` (`4,60 MiB`) no LOD1 e `1,03M` (`3,80 MiB`) no LOD2, com tetos padronizados em `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris) e critérios completos de regressão em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). Nunca decime para gerar LODs: o Decimate entorta as normais 30–45° e o ouro mostra reflexos derretidos.
 
 A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: eram 10.317 degenerados e 96 normais nulas no GLB; em 16 bits são 614 e 6, por +0,95 MB.
 
