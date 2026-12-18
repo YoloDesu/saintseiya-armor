@@ -517,9 +517,9 @@ export class ArmorViewer {
     this.composer.setSize(w, h);
     this.bloom.resolution.set(w * pr * 0.5, h * pr * 0.5);
     this.camera.aspect = w / h;
-    // keep the cloth centred in the free area between the side panels
+    // keep the cloth centred in the free stage between the header/rail and the bottom dock
     const portrait = h > w;
-    this.camera.setViewOffset(w, h, portrait ? 0 : -44, portrait ? h * 0.075 : 38, w, h);
+    this.camera.setViewOffset(w, h, 0, portrait ? h * 0.025 : 32, w, h);
     this.camera.updateProjectionMatrix();
     this.cosmo.setScale(h * pr, FOV);
   }

@@ -1,66 +1,56 @@
-/* ---------- portrait phones: a taller 760×1500 stage with stacked panels ----------
+/* ---------- portrait phones: a taller 760×1500 stage ----------
    Same anchoring as the landscape stage: + var(--dx) centres, + var(--rx) hugs the right edge,
-   + var(--by) hugs the bottom, so tall phones fill the screen instead of letterboxing. */
-#stage[data-layout='portrait'] nav,
-#stage[data-layout='portrait'] .tech-link,
-#stage[data-layout='portrait'] .hint,
-#stage[data-layout='portrait'] .foot-left,
-#stage[data-layout='portrait'] .credit,
-#stage[data-layout='portrait'] .site-header > .sep,
-#stage[data-layout='portrait'] .selector h2 { display: none; }
+   + var(--by) hugs the bottom. The title and the dial share the top, the view rail runs under the
+   title, and the dock wraps to two rows at the bottom. */
+#stage[data-layout='portrait'] .ring-caption,
+#stage[data-layout='portrait'] .dock-sep,
+#stage[data-layout='portrait'] .util span { display: none; }
 
-#stage[data-layout='portrait'] .brand { left: 28px; top: 30px; }
-#stage[data-layout='portrait'] .brand-mark { width: 44px; height: 44px; }
-#stage[data-layout='portrait'] .brand-text b { font-size: 19px; }
+#stage[data-layout='portrait'] .brand { left: 28px; top: 32px; }
+#stage[data-layout='portrait'] .brand-mark { width: 40px; height: 40px; }
+#stage[data-layout='portrait'] .brand-text b { font-size: 18px; }
 #stage[data-layout='portrait'] .brand-text span { font-size: 10px; }
-#stage[data-layout='portrait'] .help { left: calc(412px + var(--rx)); top: 36px; transform: scale(1.2); }
-#stage[data-layout='portrait'] .lang { left: calc(462px + var(--rx)); top: 36px; }
+#stage[data-layout='portrait'] .utils { right: 24px; top: 34px; gap: 18px; }
+#stage[data-layout='portrait'] .util { height: 40px; width: 40px; justify-content: center; }
+#stage[data-layout='portrait'] .util svg { width: 22px; height: 22px; }
+#stage[data-layout='portrait'] .lang { padding-left: 16px; }
 #stage[data-layout='portrait'] .lang button { font-size: 13px; padding: 6px 7px; }
-#stage[data-layout='portrait'] .cta-wrap { left: calc(556px + var(--rx)); top: 22px; width: 180px; height: 56px; }
-#stage[data-layout='portrait'] .cta { font-size: 13px; padding-left: 20px; }
-#stage[data-layout='portrait'] .share-menu { left: calc(532px + var(--rx)); top: 86px; }
+#stage[data-layout='portrait'] .share-menu { top: 50px; width: 230px; }
+#stage[data-layout='portrait'] .share-menu button { font-size: 15px; padding: 13px 14px; }
 
-#stage[data-layout='portrait'] .crumb { left: 32px; top: 128px; font-size: 13px; }
-#stage[data-layout='portrait'] .kicker { left: 32px; top: 156px; font-size: 13px; }
-#stage[data-layout='portrait'] .hero h1 { left: 29px; top: 176px; font-size: 64px; }
-#stage[data-layout='portrait'] .dossier-btn { left: 32px; top: 262px; height: 40px; font-size: 13px; }
-#stage[data-layout='portrait'] .stats { left: calc(400px + var(--rx)); top: 254px; gap: 26px; }
-#stage[data-layout='portrait'] .stats dt { font-size: 11px; }
-#stage[data-layout='portrait'] .stats dd { font-size: 32px; }
+#stage[data-layout='portrait'] .hero-glyph { left: -6px; top: 82px; font-size: 230px; }
+#stage[data-layout='portrait'] .kicker { left: 32px; top: 138px; font-size: 12px; }
+#stage[data-layout='portrait'] .hero h1 { left: 29px; top: 156px; font-size: 58px; }
+#stage[data-layout='portrait'] .guardian { left: 32px; top: 228px; font-size: 16px; }
+#stage[data-layout='portrait'] .meta { left: 32px; top: 260px; gap: 22px; }
+#stage[data-layout='portrait'] .meta dt { font-size: 11px; }
+#stage[data-layout='portrait'] .meta dd { font-size: 21px; }
+#stage[data-layout='portrait'] .dossier-link { left: 32px; top: 298px; font-size: 12px; }
 
-#stage[data-layout='portrait'] .view-tools { left: 24px; right: auto; top: 324px; gap: 6px; }
-#stage[data-layout='portrait'] .view-tools button { width: 48px; height: 48px; }
+#stage[data-layout='portrait'] .selector { right: 20px; top: 116px; bottom: auto; transform: scale(0.89); transform-origin: top right; }
+
+#stage[data-layout='portrait'] .rail { left: 24px; right: auto; top: 348px; transform: none; flex-direction: row; padding: 5px; border-radius: 28px; }
+#stage[data-layout='portrait'] .rail button { width: 46px; height: 46px; }
+#stage[data-layout='portrait'] .rail svg { width: 21px; height: 21px; }
+#stage[data-layout='portrait'] .rail-sep { width: 1px; height: 24px; margin: 0 4px; }
+#stage[data-layout='portrait'] .rail [data-tip]:hover::after,
+#stage[data-layout='portrait'] .rail [data-tip]:focus-visible::after { left: 50%; right: auto; top: calc(100% + 10px); transform: translateX(-50%); }
 #stage[data-layout='portrait'] .loading { left: 0; top: calc(520px + var(--by) / 2); width: var(--stage-w); }
 
-#stage[data-layout='portrait'] .explode-btn { left: calc(380px + var(--dx)); top: calc(1002px + var(--by)); height: 34px; font-size: 13px; }
-#stage[data-layout='portrait'] .mode-context { left: calc(24px + var(--dx)); top: calc(1050px + var(--by)); width: 712px; }
-#stage[data-layout='portrait'] .mode-context strong { font-size: 20px; }
-#stage[data-layout='portrait'] .mode-context .chips { font-size: 12px; }
-#stage[data-layout='portrait'] .mode-context span:last-child { font-size: 15px; }
-#stage[data-layout='portrait'] .forms { left: calc(24px + var(--dx)); top: calc(1150px + var(--by)); width: 712px; gap: 8px; }
-#stage[data-layout='portrait'] .form-card { height: 66px; grid-template-columns: 70px 1fr; }
-#stage[data-layout='portrait'] .form-card img { width: 70px; height: 46px; }
-#stage[data-layout='portrait'] .form-card b { font-size: 12px; }
-#stage[data-layout='portrait'] .form-card small { font-size: 12px; }
-
-#stage[data-layout='portrait'] .finish { left: calc(24px + var(--dx)); top: calc(1236px + var(--by)); width: 712px; height: 118px; }
-#stage[data-layout='portrait'] .finish h2 { font-size: 12px; }
-#stage[data-layout='portrait'] .finish .swatches { gap: 12px; }
-#stage[data-layout='portrait'] .sw { width: 52px; height: 44px; }
-#stage[data-layout='portrait'] .finish .next { left: 300px; top: 56px; }
-#stage[data-layout='portrait'] .finish-name { left: 350px; top: 60px; font-size: 15px; color: var(--ink-2); }
-
-#stage[data-layout='portrait'] .selector { left: calc(24px + var(--dx)); top: calc(1372px + var(--by)); width: 712px; }
-#stage[data-layout='portrait'] .selector ul { margin-top: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
-#stage[data-layout='portrait'] .selector li { flex: 0 0 190px; }
-#stage[data-layout='portrait'] .ctab { height: 60px; grid-template-columns: 70px 1fr; }
-#stage[data-layout='portrait'] .ctab .thumb img { width: 70px; height: 40px; }
-#stage[data-layout='portrait'] .ctab b { font-size: 12px; }
-#stage[data-layout='portrait'] .ctab small { font-size: 11px; }
-/* under the tool row, over the night sky: the marble plinth below is too bright to read it on */
-#stage[data-layout='portrait'] .touch-hint {
-  display: block; left: 24px; top: 386px; text-align: left;
-  font-size: 11px; letter-spacing: 0.2em; color: var(--grey-2); pointer-events: none;
-  text-shadow: 0 1px 8px rgba(5, 8, 15, 0.95);
+#stage[data-layout='portrait'] .coach { top: calc(1214px + var(--by)); font-size: 12.5px; color: rgba(195, 206, 219, 0.68); }
+#stage[data-layout='portrait'] .status { top: calc(1248px + var(--by)); font-size: 18px; }
+#stage[data-layout='portrait'] .dock {
+  left: 24px; right: 24px; transform: none; top: calc(1286px + var(--by)); height: auto;
+  flex-wrap: wrap; justify-content: space-between; gap: 10px 8px; padding: 8px 10px 10px; border-radius: 28px;
 }
+#stage[data-layout='portrait'] .forms { flex: 1 0 100%; padding-bottom: 10px; border-bottom: 1px solid rgba(59, 80, 112, 0.35); }
+#stage[data-layout='portrait'] .form-card { flex: 1; height: 50px; padding: 0 8px; font-size: 12.5px; letter-spacing: 0.14em; border-radius: 25px; }
+#stage[data-layout='portrait'] .explode-btn { height: 46px; font-size: 12.5px; }
+#stage[data-layout='portrait'] .explode-btn svg { width: 15px; height: 15px; }
+#stage[data-layout='portrait'] .swatches { gap: 14px; padding-right: 10px; }
+#stage[data-layout='portrait'] .sw { width: 30px; height: 30px; }
+
+#stage[data-layout='portrait'] .credit { left: 0; right: 0; bottom: 22px; justify-content: center; }
+#stage[data-layout='portrait'] .credit b { font-size: 10.5px; }
+#stage[data-layout='portrait'] .credit span { font-size: 12px; }
 #stage[data-layout='portrait'] .hotspot-card { width: 300px; }

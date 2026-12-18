@@ -11,6 +11,8 @@
 //   - the cloth is actually drawn (enough warm pixels in the frame).
 // SHOT_GL=swiftshader forces software rendering when no GPU is available.
 // SHOT_ONLY=name,name runs only those shots (e.g. SHOT_ONLY=classica-perto,classica-montada).
+// A shot may set `viewport` ({ width, height, dpr, mobile }) to emulate a phone; `click` finds a
+// control by its visible text or its aria-label.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -33,7 +35,7 @@ const SHOTS = [
   { name: 'envelhecido', form: 'montada', finish: 'envelhecido', keys: ZOOM },
   { name: 'anime', form: 'objeto', finish: 'anime', keys: ['+', '+'] },
   // technical drawing (cyan ink on navy): no gold to measure
-  { name: 'desenho-tecnico', form: 'montada', click: 'detalhes técnicos', keys: ['+', '+'], minCloth: 0 },
+  { name: 'desenho-tecnico', form: 'montada', click: 'desenho técnico', keys: ['+', '+'], minCloth: 0 },
   { name: 'leve-objeto', form: 'objeto', lod: 'lite', keys: ['+', '+'] },
   { name: 'leve-montada', form: 'montada', lod: 'lite', keys: ZOOM },
   // the classic peitoral up close: the proof of concept of the close-up finish (kit.premium)
@@ -52,6 +54,9 @@ const SHOTS = [
   { name: 'classica-objeto-costas', form: 'objeto', keys: ['+', ...Array(14).fill('ArrowLeft')] },
   // the page itself, controls included (finish card)
   { name: 'interface', form: 'objeto', ui: true, minCloth: 0 },
+  { name: 'interface-montada', form: 'montada', ui: true, minCloth: 0 },
+  // a phone held upright: the portrait layout (390 x 844 CSS px at 3x)
+  { name: 'interface-retrato', form: 'objeto', ui: true, minCloth: 0, viewport: { width: 390, height: 844, dpr: 3, mobile: true } },
 ];
 
 const BROWSERS = [
@@ -122,11 +127,14 @@ try {
   });
   const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
   await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+  const DESKTOP = { width: 1600, height: 1000, dpr: 1, mobile: false };
 
   const only = process.env.SHOT_ONLY?.split(',').map((s) => s.trim()).filter(Boolean);
   for (const shot of only ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS) {
     pageErrors.length = 0;
+    const vp = shot.viewport ?? DESKTOP;
+    await send('Emulation.setDeviceMetricsOverride', { width: vp.width, height: vp.height, deviceScaleFactor: vp.dpr ?? 1, mobile: !!vp.mobile });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: !!vp.mobile });
     const q = new URLSearchParams({ forma: shot.form, lod: shot.lod ?? 'full', intro: '0' });
     if (shot.finish) q.set('acabamento', shot.finish);
     // focus: frame one piece with the debug panel's "focar componente" (?debug=1)
@@ -146,7 +154,8 @@ try {
     await evaluate(`document.querySelector('dialog.notice[open]')?.close()`);
     await sleep(2500);
     if (shot.click) {
-      const clicked = await evaluate(`(() => { const b = [...document.querySelectorAll('button, a, [role=button]')].find((e) => e.textContent.toLowerCase().includes(${JSON.stringify(shot.click)})); b?.click(); return !!b; })()`);
+      // a control by its visible text or its accessible name (icon buttons)
+      const clicked = await evaluate(`(() => { const want = ${JSON.stringify(shot.click)}; const b = [...document.querySelectorAll('button, a, [role=button]')].find((e) => (e.textContent + ' ' + (e.getAttribute('aria-label') || '')).toLowerCase().includes(want)); b?.click(); return !!b; })()`);
       if (!clicked) failures.push(`${shot.name}: no control labelled "${shot.click}"`);
       await sleep(shot.clickWait ?? 1500);
     }

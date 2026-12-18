@@ -1,11 +1,16 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { CosmoAudio } from '../../core/audio/cosmo-audio';
 import { I18n, type Lang } from '../../core/i18n/i18n';
 import { UiActions } from '../../shared/ui-actions';
 
+/** The brand on the left and three quiet utilities on the right: about, share and language. */
 @Component({
   selector: 'app-site-header',
-  host: { class: 'site-header' },
+  host: {
+    class: 'site-header',
+    '(document:pointerdown)': 'onDocDown($event)',
+    '(document:keydown.escape)': 'menu.set(false)',
+  },
   template: `
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
@@ -15,42 +20,31 @@ import { UiActions } from '../../shared/ui-actions';
       <div class="brand-text"><b>{{ i18n.t('brand') }}</b><span>{{ i18n.t('brandSub') }}</span></div>
     </div>
 
-    <nav [attr.aria-label]="i18n.t('navCloths')">
-      <a class="on" href="#selector" style="left:calc(600px + var(--dx))">{{ i18n.t('navCloths') }}</a>
-      <button type="button" class="soon" style="left:calc(736px + var(--dx))" [attr.data-tip]="i18n.t('soon')" aria-disabled="true">{{ i18n.t('navSaints') }}</button>
-      <button type="button" class="houses-trigger" style="left:calc(858px + var(--dx))" popovertarget="houses" (click)="audio.tick()">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M2 9l10-6 10 6z" /></svg>
-        <span>{{ i18n.t('navHouses') }}</span>
+    <div class="utils">
+      <button class="util" type="button" popovertarget="about" [attr.aria-label]="i18n.t('navAbout')" (click)="audio.tick()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.2" /></svg>
+        <span>{{ i18n.t('navAbout') }}</span>
       </button>
-      <button type="button" style="left:calc(1052px + var(--dx))" popovertarget="about" (click)="audio.tick()">{{ i18n.t('navAbout') }}</button>
-    </nav>
-
-    <button class="help" type="button" popovertarget="camera-help" [attr.aria-label]="i18n.t('help')" [attr.data-tip]="i18n.t('help')" (click)="audio.tick()">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 8.5a2.6 2.6 0 1 1 4.5 1.8L12 12v2M12 17v.2" /></svg>
-    </button>
-    <i class="sep"></i>
-
-    <span class="cta-wrap">
-      <button class="cta" type="button" aria-haspopup="menu" [attr.aria-expanded]="menu()" (click)="toggleMenu()">
-        <svg class="cta-star" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l3.8 15.2L43 24l-15.2 4.8L24 44l-3.8-15.2L5 24l15.2-4.8z" /></svg>
-        <span>{{ i18n.t('share') }}</span>
-        <svg class="caret" viewBox="0 0 14 10" aria-hidden="true"><path d="M2 3l5 4.5L12 3" /></svg>
-      </button>
-    </span>
-    @if (menu()) {
-      <div class="share-menu" role="menu">
-        <button role="menuitem" type="button" (click)="pick('copy')">{{ i18n.t('shareCopy') }}</button>
-        <button role="menuitem" type="button" (click)="pick('x')">{{ i18n.t('shareX') }}</button>
-        @if (canShare) {
-          <button role="menuitem" type="button" (click)="pick('native')">{{ i18n.t('shareNative') }}</button>
+      <span class="share-wrap" #shareWrap>
+        <button class="util" type="button" aria-haspopup="menu" [attr.aria-expanded]="menu()" [attr.aria-label]="i18n.t('share')" (click)="toggleMenu()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="18.5" r="2.5" /><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" /></svg>
+          <span>{{ i18n.t('share') }}</span>
+        </button>
+        @if (menu()) {
+          <div class="share-menu" role="menu">
+            <button role="menuitem" type="button" (click)="pick('copy')">{{ i18n.t('shareCopy') }}</button>
+            <button role="menuitem" type="button" (click)="pick('x')">{{ i18n.t('shareX') }}</button>
+            @if (canShare) {
+              <button role="menuitem" type="button" (click)="pick('native')">{{ i18n.t('shareNative') }}</button>
+            }
+          </div>
+        }
+      </span>
+      <div class="lang" role="group" [attr.aria-label]="i18n.t('language')">
+        @for (l of langs; track l) {
+          <button type="button" [class.on]="i18n.lang() === l" [attr.aria-pressed]="i18n.lang() === l" (click)="setLang(l)">{{ l.toUpperCase() }}</button>
         }
       </div>
-    }
-
-    <div class="lang" role="group" [attr.aria-label]="i18n.t('language')">
-      @for (l of langs; track l) {
-        <button type="button" [class.on]="i18n.lang() === l" [attr.aria-pressed]="i18n.lang() === l" (click)="setLang(l)">{{ l.toUpperCase() }}</button>
-      }
     </div>
   `,
 })
@@ -58,9 +52,16 @@ export class SiteHeader {
   protected readonly i18n = inject(I18n);
   protected readonly audio = inject(CosmoAudio);
   private readonly ui = inject(UiActions);
+  private readonly shareWrap = viewChild<ElementRef<HTMLElement>>('shareWrap');
   protected readonly menu = signal(false);
   protected readonly langs: Lang[] = ['pt', 'en'];
   protected readonly canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+
+  protected onDocDown(e: PointerEvent) {
+    if (this.menu() && !this.shareWrap()?.nativeElement.contains(e.target as Node)) {
+      this.menu.set(false);
+    }
+  }
 
   toggleMenu() {
     this.audio.tick();

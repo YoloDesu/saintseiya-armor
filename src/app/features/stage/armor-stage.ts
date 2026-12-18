@@ -3,11 +3,18 @@ import { BOX_INFO } from '../../cloths/sagittarius/sagittarius.info';
 import { CosmoAudio } from '../../core/audio/cosmo-audio';
 import { I18n } from '../../core/i18n/i18n';
 import { ClothContext } from '../../core/state/cloth-context';
-import { type FormId, ViewerState } from '../../core/state/viewer-state';
+import { FINISHES, type FinishId, type FormId, ViewerState } from '../../core/state/viewer-state';
 import { UiActions } from '../../shared/ui-actions';
 import type { ArmorViewer, ScreenPoint } from '../../three/armor-viewer';
 
-const GLYPH: Record<FormId, string> = { box: '▣', object: '♐︎', worn: '♙' };
+const FINISH_NAMES: Record<FinishId, { pt: string; en: string }> = {
+  classic: { pt: 'Ouro Clássico', en: 'Classic Gold' },
+  polished: { pt: 'Ouro Polido', en: 'Polished Gold' },
+  antique: { pt: 'Ouro Envelhecido', en: 'Aged Gold' },
+  anime: { pt: 'Traço de Anime', en: 'Anime Ink' },
+};
+/** How long the camera hint stays up when nobody touches the cloth. */
+const COACH_MS = 9000;
 
 @Component({
   selector: 'app-armor-stage',
@@ -26,33 +33,36 @@ const GLYPH: Record<FormId, string> = { box: '▣', object: '♐︎', worn: '♙
       </div>
     }
 
-    <div class="view-tools" role="group" [attr.aria-label]="i18n.t('viewerTools')">
+    <!-- the view: one slim rail on the right edge; zoom stays on the wheel, the pinch and the keys -->
+    <div class="rail" role="toolbar" aria-orientation="vertical" [attr.aria-label]="i18n.t('viewerTools')">
       <button class="cosmo-btn" type="button" [disabled]="!state.ready()" [attr.aria-label]="i18n.t('raiseCosmo')"
         [attr.data-tip]="i18n.t('raiseCosmo')" (click)="raiseCosmo()">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v3M8 12v3M1 8h3M12 8h3M3.2 3.2l2.1 2.1M10.7 10.7l2.1 2.1M3.2 12.8l2.1-2.1M10.7 5.3l2.1-2.1" /><circle cx="8" cy="8" r="1.6" /></svg>
       </button>
-      <i class="tools-sep" aria-hidden="true"></i>
-      <button type="button" [attr.aria-label]="i18n.t('zoomOut')" [attr.data-tip]="i18n.t('zoomOut')" (click)="tool('zoomOut')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="M7 10h6M15 15l6 6" /></svg>
-      </button>
-      <button type="button" [attr.aria-label]="i18n.t('zoomIn')" [attr.data-tip]="i18n.t('zoomIn')" (click)="tool('zoomIn')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="M7 10h6M10 7v6M15 15l6 6" /></svg>
+      <i class="rail-sep" aria-hidden="true"></i>
+      <button type="button" [attr.aria-pressed]="state.autoRotate()" [attr.aria-label]="i18n.t('rotate')" [attr.data-tip]="i18n.t('rotate')" (click)="tool('rotate')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7a8 8 0 0 1 14 0M19 3v4h-4M19 17a8 8 0 0 1-14 0M5 21v-4h4M12 8v8" /></svg>
       </button>
       <button type="button" [attr.aria-label]="i18n.t('resetView')" [attr.data-tip]="i18n.t('resetView')" (click)="tool('reset')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9a8 8 0 1 0 1 7M19 3v6h-6" /></svg>
       </button>
-      <button type="button" [attr.aria-pressed]="state.autoRotate()" [attr.aria-label]="i18n.t('rotate')" [attr.data-tip]="i18n.t('rotate')" (click)="tool('rotate')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7a8 8 0 0 1 14 0M19 3v4h-4M19 17a8 8 0 0 1-14 0M5 21v-4h4M12 8v8" /></svg>
+      <button type="button" [attr.aria-pressed]="state.pins()" [attr.aria-label]="state.pins() ? i18n.t('partsHide') : i18n.t('parts')"
+        [attr.data-tip]="state.pins() ? i18n.t('partsHide') : i18n.t('parts')" (click)="tool('pins')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="12" r="3.5" /><circle cx="6.5" cy="12" r=".6" /><path d="M13 9h8M13 15h5" /></svg>
       </button>
-      <button type="button" [attr.aria-pressed]="state.sound()" [attr.aria-label]="state.sound() ? i18n.t('soundOn') : i18n.t('soundOff')"
+      <button type="button" [attr.aria-pressed]="state.blueprint()" [attr.aria-label]="state.blueprint() ? i18n.t('techHide') : i18n.t('techDetails')"
+        [attr.data-tip]="state.blueprint() ? i18n.t('techHide') : i18n.t('techDetails')" (click)="tool('blueprint')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.5 7.5 21zM7 12.5l2 2M10 9.5l1.5 1.5M13 6.5l2 2" /></svg>
+      </button>
+      <button type="button" class="sound-btn" [class.muted]="!state.sound()" [attr.aria-pressed]="state.sound()" [attr.aria-label]="state.sound() ? i18n.t('soundOn') : i18n.t('soundOff')"
         [attr.data-tip]="state.sound() ? i18n.t('soundOn') : i18n.t('soundOff')" (click)="tool('sound')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" />
           @if (state.sound()) { <path d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14" /> } @else { <path d="m16 9 5 6m0-6-5 6" /> }
         </svg>
       </button>
-      <button type="button" [attr.aria-pressed]="state.pins()" [attr.aria-label]="state.pins() ? i18n.t('partsHide') : i18n.t('parts')"
-        [attr.data-tip]="state.pins() ? i18n.t('partsHide') : i18n.t('parts')" (click)="tool('pins')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="12" r="3.5" /><circle cx="6.5" cy="12" r=".6" /><path d="M13 9h8M13 15h5" /></svg>
+      <i class="rail-sep" aria-hidden="true"></i>
+      <button type="button" popovertarget="camera-help" [attr.aria-label]="i18n.t('help')" [attr.data-tip]="i18n.t('help')" (click)="audio.tick()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 8.5a2.6 2.6 0 1 1 4.5 1.8L12 12v2M12 17v.2" /></svg>
       </button>
     </div>
 
@@ -90,35 +100,31 @@ const GLYPH: Record<FormId, string> = { box: '▣', object: '♐︎', worn: '♙
       </div>
     }
 
-    <button class="explode-btn" type="button" [class.on]="state.exploded()" [attr.aria-pressed]="state.exploded()" (click)="toggleExplode()">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 6 2 2m0 3V2h3M10 6l4-4m0 3V2h-3M6 10l-4 4m0-3v3h3M10 10l4 4m0-3v3h-3" /></svg>
-      <span>{{ state.exploded() ? i18n.t('assemble') : i18n.t('explode') }}</span>
-    </button>
-    <div class="mode-context" aria-live="polite">
-      <strong>{{ status() }}</strong>
-      <span class="chips">{{ chips() }}</span>
-      <span>{{ context() }}</span>
+    <!-- one line about the current form, and one dock for everything the visitor changes on the cloth -->
+    <p class="status" aria-live="polite">{{ status() }}</p>
+    <div class="dock">
+      <div class="forms" role="radiogroup" [attr.aria-label]="i18n.t('formsLabel')">
+        @for (f of ctx.info().forms; track f.id) {
+          <button type="button" role="radio" class="form-card" [attr.aria-checked]="state.form() === f.id" [attr.data-tip]="i18n.x(f.sub)"
+            (click)="setForm(f.id)">{{ i18n.x(f.title) }}</button>
+        }
+      </div>
+      <i class="dock-sep" aria-hidden="true"></i>
+      <button class="explode-btn" type="button" [class.on]="state.exploded()" [attr.aria-pressed]="state.exploded()" (click)="toggleExplode()">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 6 2 2m0 3V2h3M10 6l4-4m0 3V2h-3M6 10l-4 4m0-3v3h3M10 10l4 4m0-3v3h-3" /></svg>
+        <span>{{ state.exploded() ? i18n.t('assemble') : i18n.t('explode') }}</span>
+      </button>
+      <i class="dock-sep" aria-hidden="true"></i>
+      <div class="swatches" role="radiogroup" [attr.aria-label]="i18n.t('finish')">
+        @for (f of finishes; track f) {
+          <button type="button" role="radio" [class]="'sw sw-' + f" [attr.aria-checked]="state.finish() === f"
+            [attr.aria-label]="i18n.x(finishNames[f])" [attr.data-tip]="i18n.x(finishNames[f])" (click)="setFinish(f)"></button>
+        }
+      </div>
     </div>
 
-    <div class="forms" role="radiogroup" [attr.aria-label]="i18n.t('formsLabel')">
-      @for (f of ctx.info().forms; track f.id) {
-        <button type="button" role="radio" class="form-card" [attr.aria-checked]="state.form() === f.id" (click)="setForm(f.id)">
-          @if (thumbs()[f.id]; as src) {
-            <img [src]="src" alt="" width="220" height="100" />
-          } @else {
-            <span class="form-glyph" aria-hidden="true">{{ glyph[f.id] }}</span>
-          }
-          <b>{{ i18n.x(f.title) }}</b>
-          <small>{{ i18n.x(f.sub) }}</small>
-        </button>
-      }
-    </div>
-
-    <div class="hint" aria-hidden="true">
-      <svg viewBox="0 0 14.5 12"><path d="M1 3.2H9.6C13.4 3.2 14.1 6 13.9 7.5 13.6 10.4 9.2 11.2 6.6 11 4.1 10.8 1.6 10.4.6 9.4M4.3 0V3.2" /><circle cx="7.3" cy="8" r="1.1" /></svg>
-      <span>@for (l of hintLines(); track $index) {<span>{{ l }}</span>}</span>
-    </div>
-    <p class="touch-hint">{{ i18n.t('touchHint') }}</p>
+    <!-- how to move the camera, only until the visitor has done it once -->
+    <p class="coach" [class.gone]="!coach()" aria-hidden="true">{{ coachText }}</p>
   `,
 })
 export class ArmorStage {
@@ -126,27 +132,31 @@ export class ArmorStage {
   protected readonly state = inject(ViewerState);
   protected readonly ctx = inject(ClothContext);
   protected readonly ui = inject(UiActions);
-  private readonly audio = inject(CosmoAudio);
+  protected readonly audio = inject(CosmoAudio);
   private readonly gl = viewChild.required<ElementRef<HTMLCanvasElement>>('gl');
-  private readonly host = inject(ElementRef<HTMLElement>);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private viewer: ArmorViewer | null = null;
   private readonly viewerReady = signal(false);
   private raf = 0;
+  private coachTimer = 0;
   private readonly points = new Map<string, ScreenPoint>();
 
-  protected readonly glyph = GLYPH;
+  protected readonly finishes = FINISHES;
+  protected readonly finishNames = FINISH_NAMES;
   protected readonly cardPos = signal({ x: 0, y: 0 });
-  protected readonly thumbs = this.state.formThumbs;
   protected readonly pinList = computed(() => [...this.ctx.pieces(), BOX_INFO]);
-  protected readonly hintLines = computed(() => this.i18n.t('dragHint').split('|'));
   protected readonly status = computed(() => this.i18n.x(this.state.exploded() ? this.ctx.info().exploded.status : this.ctx.form().status));
-  protected readonly context = computed(() => this.i18n.x(this.state.exploded() ? this.ctx.info().exploded.context : this.ctx.form().context));
-  protected readonly chips = computed(() => this.ctx.form().chips.map((c) => this.i18n.x(c)).join(' · '));
+  protected readonly coach = signal(true);
+  private readonly touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  protected get coachText() {
+    return this.i18n.t(this.touch ? 'coachTouch' : 'coach');
+  }
 
   constructor() {
     afterNextRender(() => void this.boot());
     inject(DestroyRef).onDestroy(() => {
       cancelAnimationFrame(this.raf);
+      clearTimeout(this.coachTimer);
       this.viewer?.dispose();
     });
 
@@ -205,6 +215,11 @@ export class ArmorStage {
       this.state.ready.set(true);
       this.viewerReady.set(true);
       this.loop();
+      const dismiss = () => this.coach.set(false);
+      canvas.addEventListener('pointerdown', dismiss, { once: true });
+      canvas.addEventListener('wheel', dismiss, { once: true, passive: true });
+      canvas.addEventListener('keydown', dismiss, { once: true });
+      this.coachTimer = window.setTimeout(dismiss, COACH_MS);
     } catch (e) {
       console.error(e);
       this.state.failed.set(true);
@@ -230,11 +245,15 @@ export class ArmorStage {
     if (sel) {
       const p = this.points.get(sel);
       if (p) {
-        // keep the card between the left column and the cloth list, whatever the stage width
+        // keep the card clear of the title, the rail, the zodiac ring and the dock
         const { w, h } = this.state.stageSize();
-        const right = p.x + 28 + 270 < w - 658;
-        const x = Math.min(Math.max(right ? p.x + 28 : p.x - 298, 380), w - 628);
-        const y = Math.min(Math.max(p.y - 60, 120), h - 435);
+        const portrait = this.state.layout() === 'portrait';
+        const cardW = portrait ? 300 : 270;
+        const y = Math.min(Math.max(p.y - 60, portrait ? 420 : 120), h - (portrait ? 480 : 380));
+        const rightMargin = portrait ? 24 : y > h - 500 ? 274 : 112;
+        const maxX = w - rightMargin - cardW;
+        const right = p.x + 28 <= maxX;
+        const x = Math.min(Math.max(right ? p.x + 28 : p.x - cardW - 28, portrait ? 24 : 330), maxX);
         const cur = this.cardPos();
         if (Math.abs(cur.x - x) > 0.5 || Math.abs(cur.y - y) > 0.5) this.cardPos.set({ x, y });
       }
@@ -263,11 +282,16 @@ export class ArmorStage {
     this.state.exploded.update((v) => !v);
   }
 
-  protected tool(kind: 'zoomOut' | 'zoomIn' | 'reset' | 'rotate' | 'sound' | 'pins') {
+  protected setFinish(f: FinishId) {
+    if (f === this.state.finish()) return;
+    this.audio.tick();
+    this.state.finish.set(f);
+  }
+
+  protected tool(kind: 'reset' | 'rotate' | 'sound' | 'pins' | 'blueprint') {
     if (kind !== 'sound') this.audio.tick();
     switch (kind) {
-      case 'zoomOut': this.viewer?.zoom(-1); break;
-      case 'zoomIn': this.viewer?.zoom(1); break;
+      case 'blueprint': this.state.blueprint.update((v) => !v); break;
       case 'reset': this.viewer?.resetView(); break;
       case 'rotate': this.state.autoRotate.update((v) => !v); break;
       case 'sound':

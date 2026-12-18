@@ -20,62 +20,33 @@
 #stage[data-ready] #gl { opacity: 1; }
 
 
-/* ---------- header ---------- */
-.brand { position: absolute; left: 35px; top: 24px; z-index: 3; display: flex; gap: 14px; align-items: center; }
-.brand-mark { width: 40px; height: 40px; fill: var(--gold); filter: drop-shadow(0 0 8px rgba(232, 184, 74, 0.45)); }
+/* ---------- header: the brand, and three quiet utilities on the right ---------- */
+.brand { position: absolute; left: 40px; top: 30px; z-index: 3; display: flex; gap: 14px; align-items: center; }
+.brand-mark { width: 34px; height: 34px; fill: var(--gold); filter: drop-shadow(0 0 8px rgba(232, 184, 74, 0.45)); }
 .brand-mark .notch { fill: var(--bg-1); }
 .brand-text { display: flex; flex-direction: column; line-height: 1; }
-.brand-text b { font-stretch: 125%; font-weight: 800; font-size: 17px; letter-spacing: 0.42em; }
-.brand-text span { font-weight: 500; font-size: 9.5px; letter-spacing: 0.42em; margin-top: 7px; color: var(--ink-2); }
+.brand-text b { font-stretch: 125%; font-weight: 800; font-size: 15px; letter-spacing: 0.42em; }
+.brand-text span { font-weight: 500; font-size: 8.5px; letter-spacing: 0.42em; margin-top: 7px; color: var(--grey); }
 
-nav { position: absolute; inset: 0 auto auto 0; z-index: 3; }
-nav > a, nav > button {
-  position: absolute; top: 24px; z-index: 3;
-  font-size: 11.5px; font-stretch: 108%; font-weight: 500; letter-spacing: 0.12em;
-  color: var(--ink-2); white-space: nowrap; text-decoration: none; line-height: 1.2;
-}
-nav > a.on { color: var(--ink); }
-nav > a.on::after { content: ''; position: absolute; left: 50%; top: 40px; width: 26px; height: 2px; margin-left: -13px; background: var(--gold); }
-nav > a:hover, nav > button:hover { color: var(--gold-bright); }
-nav > .soon { color: var(--grey-2); cursor: default; }
-nav > .soon:hover { color: var(--grey); }
-nav > .houses-trigger {
-  top: 10px; height: 44px; padding: 0 22px; display: flex; align-items: center; gap: 10px;
-  background: linear-gradient(180deg, #16243b, #0d1626); color: var(--gold-bright); font-weight: 600;
-  border: 1px solid rgba(232, 184, 74, 0.35);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
-}
-nav > .houses-trigger svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; }
-nav > .houses-trigger:hover { color: var(--ink); border-color: var(--gold); }
-
-.help { position: absolute; left: calc(1329px + var(--rx)); top: 28px; z-index: 3; width: 26px; height: 26px; }
-.help svg { width: 26px; height: 26px; fill: none; stroke: var(--ink-2); stroke-width: 1.7; }
-.help:hover svg { stroke: var(--gold-bright); }
-.site-header > .sep { position: absolute; left: calc(1387px + var(--rx)); top: 26px; width: 1px; height: 30px; background: var(--line-2); z-index: 3; }
-
-.cta-wrap { position: absolute; left: calc(1500px + var(--rx)); top: 17px; width: 204px; height: 50px; z-index: 4; filter: drop-shadow(0 6px 14px rgba(232, 184, 74, 0.25)); }
-.cta {
-  width: 100%; height: 100%; display: flex; align-items: center; padding-left: 22px;
-  background: linear-gradient(180deg, #f3c862, #dca43a); color: #1a1205;
-  font-size: 11px; font-stretch: 108%; font-weight: 600; letter-spacing: 0.1em;
-  clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 24px);
-}
-.cta:hover { background: linear-gradient(180deg, #ffdd85, #ebb54a); }
-.cta-star { width: 18px; height: 18px; margin-right: 14px; fill: #1a1205; }
-.cta .caret { width: 11px; height: 8px; margin-left: 16px; fill: none; stroke: #1a1205; stroke-width: 1.6; }
+.utils { position: absolute; right: 40px; top: 32px; z-index: 4; display: flex; align-items: center; gap: 26px; }
+.util { display: flex; align-items: center; gap: 9px; height: 30px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.22em; color: var(--ink-2); transition: color 0.2s; }
+.util svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.util:hover, .util[aria-expanded='true'] { color: var(--gold-bright); }
+.share-wrap { position: relative; }
 .share-menu {
-  position: absolute; left: calc(1500px + var(--rx)); top: 74px; width: 204px; z-index: 6; padding: 6px;
-  background: rgba(10, 17, 30, 0.97); border: 1px solid var(--line-2); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+  position: absolute; right: 0; top: 40px; width: 200px; z-index: 6; padding: 6px;
+  background: rgba(10, 17, 30, 0.97); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
 }
-.share-menu button { display: block; width: 100%; padding: 10px 12px; text-align: left; font-size: 12px; letter-spacing: 0.04em; color: var(--ink-2); }
+.share-menu button { display: block; width: 100%; padding: 10px 12px; border-radius: 8px; text-align: left; font-size: 12px; letter-spacing: 0.04em; color: var(--ink-2); }
 .share-menu button:hover { background: rgba(232, 184, 74, 0.1); color: var(--gold-bright); }
 
-.lang { position: absolute; left: calc(1416px + var(--rx)); top: 30px; z-index: 3; display: flex; gap: 6px; }
-.lang button { padding: 4px 5px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.18em; color: var(--grey); position: relative; }
+.lang { display: flex; gap: 2px; padding-left: 22px; border-left: 1px solid var(--line-2); }
+.lang button { padding: 4px 5px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.18em; color: var(--grey-2); position: relative; }
 .lang button.on { color: var(--ink); }
-.lang button.on::after { content: ''; position: absolute; left: 4px; right: 6px; bottom: -6px; height: 2px; background: var(--gold); }
+.lang button.on::after { content: ''; position: absolute; left: 5px; right: 7px; bottom: -5px; height: 1px; background: var(--gold); }
 .lang button:hover { color: var(--gold-bright); }
 
-.credit { text-shadow: 0 1px 8px rgba(5, 8, 15, 0.95); position: absolute; left: calc(1410px + var(--rx)); top: calc(928px + var(--by)); width: 290px; z-index: 3; display: flex; flex-direction: column; gap: 6px; }
-.credit b { font-size: 10px; font-weight: 600; letter-spacing: 0.3em; color: var(--ink-2); }
+/* the fan-project credit, small, bottom left */
+.credit { position: absolute; left: 40px; bottom: 30px; z-index: 3; display: flex; gap: 12px; align-items: baseline; text-shadow: 0 1px 8px rgba(5, 8, 15, 0.95); }
+.credit b { font-size: 9.5px; font-weight: 600; letter-spacing: 0.3em; color: var(--ink-2); }
 .credit span { font-size: 10.5px; letter-spacing: 0.02em; color: var(--grey); }
