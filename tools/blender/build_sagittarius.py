@@ -1,10 +1,10 @@
-"""Builds the detailed Sagittarius Gold Cloth and exports it as a Draco-compressed GLB.
+"""Builds the detailed classic Sagittarius Gold Cloth and exports it as a Draco-compressed GLB.
 
     blender -b --factory-startup -P tools/blender/build_sagittarius.py -- \
-        --variant ex --out public/models/sagittarius-ex.glb [--only peitoral,asa] [--preview DIR]
+        --out public/models/sagittarius-classic.glb [--only peitoral,asa] [--preview DIR]
 
---variant picks the version of the cloth: ex (Myth Cloth EX, the default) or classic (the original
-anime design); see sagittarius/variant.py.
+The classic (the original anime design) is the only version; the Myth Cloth EX was removed on
+2026-12-17 (its last build is in git history, commit 727cf71).
 
 Each piece is exported as a root node named after the piece (left-side pieces only: the web
 viewer mirrors them for the right side). Wing feathers are separate child nodes so the viewer
@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 
 from armorkit import audit as ak_audit, bake, blend, kit, lod as ak_lod  # noqa: E402
 from armorkit.kit import M  # noqa: E402
-from sagittarius import box, classic, frame, head, limbs, perneira_hybrid, torso, variant, weapons, wings  # noqa: E402
+from sagittarius import box, classic, frame, limbs, perneira_hybrid, torso, weapons, wings  # noqa: E402
 
 
 def wing(name='asa'):
@@ -36,7 +36,7 @@ def wing(name='asa'):
         f = blend.make_object(f'{name}_sec{i}', wings.secondary(i), parent=root)
         t = i / (wings.SECONDARIES - 1)
         blend.place(f, M((0.04 + 0.36 * t, -0.03, 0.012 + 0.004 * i), (0, 0, -100 + 60 * t - 90)))
-    if kit.PREMIUM and variant.classic():
+    if kit.PREMIUM:
         # Preview pose matching the classic angel-wing worn stance (detailed.ts wingPose)
         worn_phi = (-87.5, -83.5, -79.5, -75.0, -70.5, -66.0, -65.0, -64.5, -64.5, -65.0)
         worn_sec = (-88.5, -85.5, -82.0, -77.5, -72.0, -62.5, -53.0)
@@ -70,14 +70,13 @@ def back_plate():
 
 
 def shoulder():
-    src = classic if variant.classic() else wings
-    root = blend.make_object('ombreira', src.shoulder())
-    blend.make_object('ombreira_lames', src.shoulder_lames(), parent=root)
+    root = blend.make_object('ombreira', classic.shoulder())
+    blend.make_object('ombreira_lames', classic.shoulder_lames(), parent=root)
     return root
 
 
 def greave():
-    if variant.classic() and kit.PREMIUM:
+    if kit.PREMIUM:
         return perneira_hybrid.build_greave_object('perneira')
     root = blend.make_object('perneira', limbs.greave())
     foot = blend.make_object('perneira_sapata', limbs.boot(), parent=root)
@@ -88,13 +87,13 @@ def greave():
 def closeup(builder):
     """Scope the finish to one whole assembly, including its articulated children."""
     def build():
-        with kit.premium(variant.classic()):
+        with kit.premium(True):
             return builder()
     return build
 
 
 PIECES = {
-    'elmo': closeup(lambda: blend.make_object('elmo', (classic if variant.classic() else head).helmet())),
+    'elmo': closeup(lambda: blend.make_object('elmo', classic.helmet())),
     'peitoral': closeup(lambda: blend.make_object('peitoral', torso.chest())),
     'dorsal': closeup(lambda: back_plate()),
     'cinturao': closeup(lambda: blend.make_object('cinturao', torso.belt())),
@@ -193,8 +192,6 @@ def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
     ak_lod.add_lod_arguments(ap)
-    ap.add_argument('--variant', choices=variant.NAMES, default='ex',
-                    help='version of the cloth: Myth Cloth EX (default) or the classic anime design')
     ap.add_argument('--only')
     ap.add_argument('--preview')
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
@@ -205,8 +202,6 @@ def main():
     args = ap.parse_args(argv)
     if args.detail is not None:
         kit.DETAIL = args.detail
-    variant.NAME = args.variant
-    print(f'[variant] {variant.NAME}', flush=True)
     names = args.only.split(',') if args.only else list(PIECES)
     views = [tuple(float(v) for v in p.split(':')) for p in args.views.split(',')]
 

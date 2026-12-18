@@ -1,6 +1,6 @@
 # Sagitário: referências
 
-Duas versões, escolhidas no site em **Versão** (`?versao=classica|ex`) e construídas com `build_sagittarius.py --variant classic|ex`. As decisões de motivo tiradas destas imagens estão na seção 4.6 de [`docs/pipeline-das-armaduras.md`](../../docs/pipeline-das-armaduras.md).
+O site e o build têm só a versão **clássica** (`classica/`). A versão EX saiu do site e do build em 17/12/2026 (último estado no commit `727cf71`); as fotos dela ficam em `ex/` só como arquivo, sem uso na modelagem atual. As decisões de motivo tiradas destas imagens estão na seção 4.6 de [`docs/pipeline-das-armaduras.md`](../../docs/pipeline-das-armaduras.md).
 
 ## Clássica (`classica/`)
 
@@ -17,9 +17,9 @@ O desenho original do anime.
 | `asas_costas_3d.png` | Vista traseira de modelo 3D com asas de anjo abertas em arco estreito nos ombros e penas longas em leque diagonal até a panturrilha | Enviada pelo usuário | Silhueta em arco arredondado de anjo das asas clássicas, camadas de coberturas e leque separado das primárias |
 | `luvas_punhos_serrados.png` | Close de luva sem dedos (punho cerrado) mostrando cobertura completa da mão, nós dos dedos facetados e base aberta das falanges com apenas os dedos para fora | Enviada pelo usuário | Desenho da manopla/luva clássica: luva cobrindo dorso, palma e base dos dedos/polegar, com nós facetados e aberturas curtas deixando apenas os dedos para fora |
 
-## EX (`ex/`)
+## EX (`ex/`, arquivada)
 
-A linha Myth Cloth EX. Fotos de produto da Bandai/Tamashii Nations da figura de Sagitário com o Seiya, enviadas pelo usuário. Só a armadura interessa; o personagem não é modelado.
+A linha Myth Cloth EX, fora do escopo desde 17/12/2026: não use estas imagens para decidir a clássica. Fotos de produto da Bandai/Tamashii Nations da figura de Sagitário com o Seiya, enviadas pelo usuário. Só a armadura interessa; o personagem não é modelado.
 
 | Arquivo | O que mostra | Decide |
 | --- | --- | --- |
@@ -33,5 +33,4 @@ A linha Myth Cloth EX. Fotos de produto da Bandai/Tamashii Nations da figura de 
 
 ## Ainda sem referência própria
 
-- **EX:** emblema do peito, saiote, braceletes, manoplas e arco aparecem pequenos nestas fotos. Closes dessas peças ajudariam a terminar a versão EX, que ainda usa a geometria da clássica nelas.
 - **Totem (forma Objeto):** nenhuma imagem do anime ou da figura montada como centauro. A pose atual segue o arqueiro clássico de memória.

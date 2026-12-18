@@ -2,7 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { CosmoAudio } from '../../core/audio/cosmo-audio';
 import { I18n } from '../../core/i18n/i18n';
 import { ClothContext } from '../../core/state/cloth-context';
-import { FINISHES, type FinishId, VERSIONS, type VersionId, ViewerState } from '../../core/state/viewer-state';
+import { FINISHES, type FinishId, ViewerState } from '../../core/state/viewer-state';
 import { UiActions } from '../../shared/ui-actions';
 
 const FINISH_NAMES: Record<FinishId, { pt: string; en: string }> = {
@@ -10,17 +10,6 @@ const FINISH_NAMES: Record<FinishId, { pt: string; en: string }> = {
   polished: { pt: 'Ouro Polido', en: 'Polished Gold' },
   antique: { pt: 'Ouro Envelhecido', en: 'Aged Gold' },
   anime: { pt: 'Traço de Anime', en: 'Anime Ink' },
-};
-
-const VERSION_NAMES: Record<VersionId, { label: { pt: string; en: string }; tip: { pt: string; en: string } }> = {
-  classic: {
-    label: { pt: 'CLÁSSICA', en: 'CLASSIC' },
-    tip: { pt: 'Myth Cloth clássica: o desenho original do anime', en: 'Classic Myth Cloth: the original anime design' },
-  },
-  ex: {
-    label: { pt: 'EX', en: 'EX' },
-    tip: { pt: 'Myth Cloth EX: o desenho revisto da linha EX', en: 'Myth Cloth EX: the revised design of the EX line' },
-  },
 };
 
 @Component({
@@ -48,16 +37,6 @@ const VERSION_NAMES: Record<VersionId, { label: { pt: string; en: string }; tip:
       {{ state.blueprint() ? i18n.t('techHide') : i18n.t('techDetails') }}
     </button>
 
-    <section class="version card" [attr.aria-label]="i18n.t('version')" [attr.aria-busy]="state.swapping()">
-      <h2>{{ i18n.t('version') }}</h2>
-      <div class="seg" role="radiogroup" [attr.aria-label]="i18n.t('version')">
-        @for (v of versions; track v) {
-          <button type="button" role="radio" [attr.aria-checked]="state.version() === v" [attr.data-tip]="i18n.x(versionNames[v].tip)"
-            [disabled]="state.swapping() || state.transitioning()" (click)="setVersion(v)">{{ i18n.x(versionNames[v].label) }}</button>
-        }
-      </div>
-    </section>
-
     <section class="finish card" [attr.aria-label]="i18n.t('finish')">
       <h2>{{ i18n.t('finish') }}</h2>
       <div class="swatches" role="radiogroup" [attr.aria-label]="i18n.t('finish')">
@@ -83,8 +62,6 @@ export class HeroPanel {
   protected readonly audio = inject(CosmoAudio);
   protected readonly finishes = FINISHES;
   protected readonly names = FINISH_NAMES;
-  protected readonly versions = VERSIONS;
-  protected readonly versionNames = VERSION_NAMES;
   protected readonly info = computed(() => this.ctx.info());
   protected readonly footLines = computed(() => this.i18n.t('footLeft').split('|'));
   protected readonly height = computed(() => {
@@ -96,12 +73,6 @@ export class HeroPanel {
   setFinish(f: FinishId) {
     this.audio.tick();
     this.state.finish.set(f);
-  }
-
-  setVersion(v: VersionId) {
-    if (v === this.state.version()) return;
-    this.audio.tick();
-    this.state.version.set(v);
   }
 
   next() {

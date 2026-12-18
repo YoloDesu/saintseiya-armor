@@ -242,31 +242,6 @@ export class ArmorViewer {
     this.computeOffsets();
   }
 
-  /**
-   * Replaces the pieces with another version of the same cloth (classic or EX), in place: the
-   * form, finish, exploded view, camera and Pandora box stay as they are.
-   */
-  swapModel(model: ClothModel) {
-    for (const r of this.pieces) {
-      this.scene.remove(r.built.root);
-      this.bank.release(r.built.root);
-    }
-    this.pickables = this.pickables.filter((o) => o.userData['piece'] === BOX_PIECE);
-    this.pieces = [];
-    this.model = model;
-    this.buildPieces(model);
-    const form = this.pending ?? this.form;
-    for (const r of this.pieces) {
-      r.base = this.poseFor(r.model, form);
-      r.off.copy(this.offsets[form].get(r.model.id)!);
-    }
-    this.ch = { ...model.channels[form] };
-    this.chTarget = { ...this.ch };
-    this.placePieces(form === 'box' ? 0 : this.explode);
-    this.reportHeight();
-    this.thumbTimer = 0.6;
-  }
-
   private boxPose(): Pose {
     const h = this.box?.heart ?? new THREE.Vector3(0, 0.41, 0);
     return { p: h.clone(), q: new THREE.Quaternion(), s: new THREE.Vector3(0.02, 0.02, 0.02), hidden: true };

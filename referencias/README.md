@@ -8,7 +8,7 @@ Fotos e capturas que definem como cada armadura deve ficar. Elas são a fonte da
 referencias/
   <armadura>/            uma pasta por armadura, com o slug do site (sagitario, leao, ...)
     README.md            manifesto: o que cada imagem mostra, de onde veio e para que serve
-    <versao>/            uma pasta por versão da armadura (classica, ex)
+    <versao>/            uma pasta por versão da armadura (classica; ex/ em Sagitário só como arquivo)
       <peca>_<vista>[_<detalhe>].<ext>
 ```
 

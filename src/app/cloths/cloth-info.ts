@@ -1,7 +1,6 @@
 // UI-side description of a cloth (no three.js here, so it ships in the initial bundle).
 import type { Txt } from '../core/i18n/i18n';
 import type { ClothId, FormId } from '../core/state/viewer-state';
-import type { VersionId } from '../core/state/viewer-state';
 import type { ClothModel } from '../three/model';
 
 export type DossierTab = 'overview' | 'forms' | 'pieces' | 'bearers' | 'legend';
@@ -46,5 +45,5 @@ export interface ClothMeta {
   /** Constellation stars (0..1) and the lines that join them, drawn in the backdrop. */
   constellation?: { stars: Array<[number, number]>; lines: Array<[number, number]> };
   info?: ClothInfo;
-  model?: (version: VersionId) => Promise<ClothModel>;
+  model?: () => Promise<ClothModel>;
 }

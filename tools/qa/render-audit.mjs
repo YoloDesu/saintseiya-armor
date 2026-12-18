@@ -6,7 +6,7 @@
 //
 // plan.json:
 //   { "size": [1600, 1000],
-//     "shots": [ { "name": "asa", "form": "objeto", "lod": "full", "version": "ex",          // version: ex or classica
+//     "shots": [ { "name": "asa", "form": "objeto", "lod": "full",
 //                  "camera": { "position": [x, y, z], "target": [x, y, z] },
 //                  "base": { "shadowMap": true },                 // applied to every variant
 //                  "variants": { "padrao": {}, "sem-sombra": { "shadowMap": false } },
@@ -96,7 +96,7 @@ try {
   let loaded = '';
   let defaultCamera = null;
   for (const shot of plan.shots) {
-    const q = new URLSearchParams({ forma: shot.form ?? 'objeto', lod: shot.lod ?? 'full', versao: shot.version ?? 'ex', intro: '0', debug: '1' });
+    const q = new URLSearchParams({ forma: shot.form ?? 'objeto', lod: shot.lod ?? 'full', intro: '0', debug: '1' });
     if (shot.finish) q.set('acabamento', shot.finish);
     if (q.toString() !== loaded) {
       loaded = q.toString();

@@ -19,13 +19,12 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 function parseArgs(argv) {
-  const out = { label: 'run', out: 'tmp/opt-bench/run', lod: 'full', version: 'classica', compare: '', modelOverride: '' };
+  const out = { label: 'run', out: 'tmp/opt-bench/run', lod: 'full', compare: '', modelOverride: '' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--label') out.label = argv[++i];
     else if (k === '--out') out.out = argv[++i];
     else if (k === '--lod') out.lod = argv[++i];
-    else if (k === '--version') out.version = argv[++i];
     else if (k === '--compare') out.compare = argv[++i];
     else if (k === '--model-override') out.modelOverride = argv[++i];
   }
@@ -71,7 +70,7 @@ const mime = {
 const server = createServer(async (req, res) => {
   const file = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
   const base = file.startsWith('models/') ? 'public' : 'dist/saintseiya-armor/browser';
-  const targetPath = (args.modelOverride && /^models\/sagittarius-(classic|ex)(-lite)?\.glb$/.test(file))
+  const targetPath = (args.modelOverride && /^models\/sagittarius-classic(-lite)?\.glb$/.test(file))
     ? path.resolve(args.modelOverride)
     : path.join(base, file);
   try {
@@ -140,7 +139,7 @@ try {
 
   async function openForm(form, width = 1920, height = 1080, dpr = 1) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false });
-    const q = new URLSearchParams({ forma: form, lod: args.lod, versao: args.version, intro: '0', debug: '1' });
+    const q = new URLSearchParams({ forma: form, lod: args.lod, intro: '0', debug: '1' });
     const url = `http://127.0.0.1:${server.address().port}/?${q}`;
     const tNav = Date.now();
     await send('Page.navigate', { url });
@@ -284,7 +283,6 @@ try {
   const report = {
     label: args.label,
     lod: args.lod,
-    version: args.version,
     timestamp: new Date().toISOString(),
     load: {},
     forms: {},

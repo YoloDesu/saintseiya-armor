@@ -1,7 +1,6 @@
 """The classic Sagittarius Gold Cloth: the original anime design, as on the life-size statue and
-the game model used as references before the Myth Cloth EX pass. Only the pieces whose shape
-differs between the two versions live here; build_sagittarius.py picks them when
---variant classic is given (see variant.py). Smaller differences are switched inline."""
+the game model used as references. The helmet and the pauldron with its lames live here; the
+other pieces are in torso.py, limbs.py and wings.py."""
 import math
 import numpy as np
 

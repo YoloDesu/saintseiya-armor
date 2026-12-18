@@ -4,16 +4,15 @@
 import * as THREE from 'three';
 import { loadScene } from '../../../three/gltf';
 import { DEG } from '../../../three/kit/geometry';
-import type { VersionId } from '../../../core/state/viewer-state';
 import type { BoxParts, BuiltPiece, Channels, PieceModel } from '../../../three/model';
 import { BOW } from './pieces';
 
-/** One GLB per version of the cloth (build_sagittarius.py --variant), each with a lite copy. */
-export const modelUrl = (version: VersionId, lite: boolean) => `models/sagittarius-${version}${lite ? '-lite' : ''}.glb`;
+/** The classic cloth's GLB (build_sagittarius.py) and its lite copy. */
+export const modelUrl = (lite: boolean) => `models/sagittarius-classic${lite ? '-lite' : ''}.glb`;
 export const FEATHERS = 10;
 export const SECONDARIES = 7;
 
-/** The loaded GLB the pieces are cloned from: one version at a time. */
+/** The loaded GLB the pieces are cloned from. */
 let scene: THREE.Object3D | null = null;
 let sceneUrl: string | null = null;
 
@@ -28,13 +27,13 @@ export function wantsLite(): boolean {
   return coarse || weak;
 }
 
-export function pickModelUrl(version: VersionId = 'ex'): string {
-  return modelUrl(version, wantsLite());
+export function pickModelUrl(): string {
+  return modelUrl(wantsLite());
 }
 
 /**
- * Loads a version's GLB (dropping the previous version's scene); resolves false, and the model
- * falls back on the procedural pieces, when neither the chosen nor the full copy loads.
+ * Loads the GLB; resolves false, and the model falls back on the procedural pieces, when neither
+ * the chosen nor the full copy loads.
  */
 export async function loadDetailed(url = pickModelUrl()): Promise<boolean> {
   if (scene && sceneUrl === url) return true;
@@ -72,20 +71,11 @@ const CLASSIC_WORN_SEC_PHI = [-88.5, -85.5, -82.0, -77.5, -72.0, -62.5, -53.0];
 const CLASSIC_OBJ_SEC_PHI = [-60.0, -55.0, -49.5, -44.0, -38.5, -30.5, -23.0];
 
 /**
- * The worn pose of each version, the middle key of the wings channel. The EX wears its wings as
- * the figure does: the arm rising behind the shoulder and the long blades hanging along the body
- * with their tips flaring out. The classic rises into a compact rounded angel-wing arch slightly
- * above the shoulders with sculpted separated primaries curving diagonally down-and-out to
- * lower-mid calf (asas_costas_3d.png & geral_costas_modelo3d.png).
+ * The worn pose, the middle key of the wings channel: the wing rises into a compact rounded
+ * angel-wing arch slightly above the shoulders with sculpted separated primaries curving
+ * diagonally down-and-out to lower-mid calf (asas_costas_3d.png & geral_costas_modelo3d.png).
  */
-const WORN_KEY: Record<VersionId, { arm: number; feather: (i: number, t: number) => number; secondary: (i: number, t: number) => number }> = {
-  ex: { arm: 60, feather: (_i, t) => -101 + t * 32, secondary: (_i, t) => -104 + t * 22 },
-  classic: {
-    arm: 0,
-    feather: (i) => CLASSIC_WORN_FEATHER_PHI[i] ?? -68,
-    secondary: (i) => CLASSIC_WORN_SEC_PHI[i] ?? -74,
-  },
-};
+const WORN_ARM = 0;
 
 /** Compact rounded angel-wing arch spine of the classic wing (matches classic_arch in wings.py). */
 const classicArchX = (u: number) => 0.055 + 0.235 * u;
@@ -94,59 +84,36 @@ const classicArchZ = (x: number, y: number) => -0.12 * x * x - 0.025 * Math.max(
 
 /** Fans the feathers along the wing's arm: 0 folded down the back (in the box), WORN_WINGS worn, 1 spread wide. */
 export function wingPose(
-  arm: THREE.Object3D | undefined, feathers: THREE.Object3D[], secondaries: THREE.Object3D[], w: number, version: VersionId = 'ex',
+  arm: THREE.Object3D | undefined, feathers: THREE.Object3D[], secondaries: THREE.Object3D[], w: number,
 ) {
-  const worn = WORN_KEY[version];
-  if (version === 'classic') {
-    const a = key3(w, -82, worn.arm, -8) * DEG;
-    if (arm) arm.rotation.set(0, 0, a);
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const along = (px: number, py: number, out: THREE.Vector3) => out.set(px * ca - py * sa, px * sa + py * ca, out.z);
-    feathers.forEach((f, i) => {
-      const t = i / Math.max(1, feathers.length - 1);
-      const u = 0.06 + 0.90 * t;
-      const px = classicArchX(u);
-      const py = classicArchY(u) - 0.008;
-      along(px, py, f.position);
-      f.position.z = classicArchZ(px, py) - 0.004 - 0.0020 * i;
-      const phi = key3(w, -96 + i * 1.4, worn.feather(i, t), CLASSIC_OBJ_FEATHER_PHI[i] ?? -35);
-      f.rotation.set(0, (i - 4.5) * 1.2 * DEG, (phi - 90) * DEG);
-    });
-    secondaries.forEach((f, i) => {
-      const t = i / Math.max(1, secondaries.length - 1);
-      const u = 0.12 + 0.82 * t;
-      const px = classicArchX(u);
-      const py = classicArchY(u) - 0.006;
-      along(px, py, f.position);
-      f.position.z = classicArchZ(px, py) - 0.018 - 0.0020 * i;
-      const phi = key3(w, -95 + i * 1.6, worn.secondary(i, t), CLASSIC_OBJ_SEC_PHI[i] ?? -42);
-      f.rotation.set(0, (i - 3) * 1.2 * DEG, (phi - 90) * DEG);
-    });
-    return;
-  }
-  const a = key3(w, -52, worn.arm, 36) * DEG;
+  const a = key3(w, -82, WORN_ARM, -8) * DEG;
   if (arm) arm.rotation.set(0, 0, a);
   const ca = Math.cos(a);
   const sa = Math.sin(a);
   const along = (px: number, py: number, out: THREE.Vector3) => out.set(px * ca - py * sa, px * sa + py * ca, out.z);
   feathers.forEach((f, i) => {
     const t = i / Math.max(1, feathers.length - 1);
-    along(0.05 + 0.48 * t, -0.02, f.position);
-    f.position.z = -0.010 * i;
-    const phi = key3(w, -98 + i * 2.2, worn.feather(i, t), -109 + t * 99);
-    f.rotation.set(0, (i - 4.5) * 1.4 * DEG, (phi - 90) * DEG);
+    const u = 0.06 + 0.90 * t;
+    const px = classicArchX(u);
+    const py = classicArchY(u) - 0.008;
+    along(px, py, f.position);
+    f.position.z = classicArchZ(px, py) - 0.004 - 0.0020 * i;
+    const phi = key3(w, -96 + i * 1.4, CLASSIC_WORN_FEATHER_PHI[i] ?? -68, CLASSIC_OBJ_FEATHER_PHI[i] ?? -35);
+    f.rotation.set(0, (i - 4.5) * 1.2 * DEG, (phi - 90) * DEG);
   });
   secondaries.forEach((f, i) => {
     const t = i / Math.max(1, secondaries.length - 1);
-    along(0.04 + 0.36 * t, -0.03, f.position);
-    f.position.z = 0.012 + 0.004 * i;
-    const phi = key3(w, -101 + i * 3, worn.secondary(i, t), -112 + t * 85);
+    const u = 0.12 + 0.82 * t;
+    const px = classicArchX(u);
+    const py = classicArchY(u) - 0.006;
+    along(px, py, f.position);
+    f.position.z = classicArchZ(px, py) - 0.018 - 0.0020 * i;
+    const phi = key3(w, -95 + i * 1.6, CLASSIC_WORN_SEC_PHI[i] ?? -74, CLASSIC_OBJ_SEC_PHI[i] ?? -42);
     f.rotation.set(0, (i - 3) * 1.2 * DEG, (phi - 90) * DEG);
   });
 }
 
-function wing(node: THREE.Object3D, side: 1 | -1, version: VersionId): BuiltPiece {
+function wing(node: THREE.Object3D, side: 1 | -1): BuiltPiece {
   const arm = node.getObjectByName('asa_braco');
   const pick = (prefix: string, n: number) => {
     const out: THREE.Object3D[] = [];
@@ -158,7 +125,7 @@ function wing(node: THREE.Object3D, side: 1 | -1, version: VersionId): BuiltPiec
   };
   const feathers = pick('asa_pena', FEATHERS);
   const secondaries = pick('asa_sec', SECONDARIES);
-  const apply = (ch: Channels) => wingPose(arm, feathers, secondaries, ch.wings, version);
+  const apply = (ch: Channels) => wingPose(arm, feathers, secondaries, ch.wings);
   apply({ wings: 0, draw: 0 });
   return { root: sided(node, side), apply };
 }
@@ -204,13 +171,13 @@ export interface LamesPose {
 
 /** Builder that clones a node of the detailed model, or falls back to the procedural one. */
 export function glbPiece(
-  name: string, side: 1 | -1, fallback: PieceModel['build'], ankle = 0, version: VersionId = 'ex', lamesPose?: LamesPose,
+  name: string, side: 1 | -1, fallback: PieceModel['build'], ankle = 0, lamesPose?: LamesPose,
 ): PieceModel['build'] {
   return (bank, owner) => {
     const node = cloneNode(name);
     if (!node) return fallback(bank, owner);
     bank.adopt(node, owner);
-    if (name === 'asa') return wing(node, side, version);
+    if (name === 'asa') return wing(node, side);
     if (name === 'dorsal') {
       // The wing sockets belong to the worn back plate; on the centaur the plate is the saddle.
       const sockets = node.getObjectByName('dorsal_encaixes');
@@ -223,13 +190,9 @@ export function glbPiece(
       return {
         root,
         apply: ({ draw }) => {
-          if (!lames) return;
-          if (version === 'classic' && lamesPose) {
-            lames.position.copy(lamesPose.p).multiplyScalar(draw);
-            lames.quaternion.copy(idQ).slerp(lamesPose.q, draw);
-          } else {
-            lames.rotation.x = (side === 1 ? -117 : 103) * DEG * draw;
-          }
+          if (!lames || !lamesPose) return;
+          lames.position.copy(lamesPose.p).multiplyScalar(draw);
+          lames.quaternion.copy(idQ).slerp(lamesPose.q, draw);
         },
       };
     }

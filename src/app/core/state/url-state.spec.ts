@@ -2,11 +2,12 @@ import { DEFAULT_CONFIG, readConfig, writeConfig, type UrlConfig } from './url-s
 
 describe('url state', () => {
   it('round-trips a configuration through a shared link', () => {
-    const cfg: UrlConfig = { cloth: 'sagittarius', form: 'worn', finish: 'anime', version: 'classic', exploded: true, lang: 'en' };
-    const url = writeConfig(cfg, 'https://example.test/armaduras/?utm_source=x');
+    const cfg: UrlConfig = { cloth: 'sagittarius', form: 'worn', finish: 'anime', exploded: true, lang: 'en' };
+    const url = writeConfig(cfg, 'https://example.test/armaduras/?utm_source=x&versao=ex');
     expect(url).toContain('forma=montada');
     expect(url).toContain('acabamento=anime');
-    expect(url).toContain('versao=classica');
+    // the sculpt has a single version now: old links with ?versao= are dropped
+    expect(url).not.toContain('versao=');
     expect(url).toContain('utm_source=x');
     expect(readConfig(new URL(url).search)).toEqual(cfg);
   });

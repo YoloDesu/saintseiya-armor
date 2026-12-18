@@ -4,6 +4,8 @@ Dezembro de 2026. Diagnóstico completo das causas de *stutters*, travamentos, c
 
 > **Escopo deste documento:** registro de análise técnica e matriz de decisões arquiteturais (ADRs) para execução futura. Nenhuma otimização abaixo foi aplicada nesta etapa.
 
+> **Nota de 17/12/2026:** a versão EX e a troca de versão no site foram removidas. As medições e propostas abaixo que envolvem `sagittarius-ex*.glb`, `swapVersion` ou o pico duplo da troca ficam como registro histórico.
+
 ---
 
 ## 1. Resumo executivo

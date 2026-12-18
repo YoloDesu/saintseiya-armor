@@ -8,7 +8,6 @@ from armorkit import kit
 from armorkit.kit import M, Surface, ellipse, lathe, ribbon, slab, spiral, spline
 from .common import back_surface, bump, chased_plate, chest_surface, outline, plate_rim, plate_rivets, sym
 from .limbs import _s_scroll
-from . import variant
 from .chasing import leaf
 
 T = 0.0065  # plate thickness
@@ -67,23 +66,6 @@ def _pec_surface():
         P[:, 2] += lump(ax, y - ridge, 0.115, 0, 0.10, 0.050, 0.003, 1.0)
         return P
     return Surface(fn)
-
-
-def _collar_surface():
-    """Sheet (u, v): u runs round the neck from the throat (arc length), v is height. The collar
-    flares out and forward as it rises toward the jaw."""
-    def fn(u, v):
-        th = u / 0.085
-        rise = np.maximum(0, v - 0.13)
-        rx = 0.082 + 0.42 * rise
-        rz = 0.086 + 0.30 * rise
-        return np.stack([rx * np.sin(th), v, 0.018 + rz * np.cos(th)], axis=1)
-    return Surface(fn)
-
-
-# One collar wall (left side), in collar sheet coordinates.
-COLLAR = [(0.024, 0.142, 1), (0.032, 0.170), (0.058, 0.196), (0.094, 0.220), (0.128, 0.236, 1),
-          (0.146, 0.228), (0.146, 0.192, 1), (0.104, 0.166), (0.060, 0.146)]
 
 
 def _statue_collar_surface():
@@ -230,17 +212,6 @@ def _legacy_badge(geos, surf, fine):
         geos.append(_relief(v, surf, w=0.0058, h=0.0058, z=MT + 0.0005, taper=0.08))
     geos.append(surf.wrap(slab(spade, t=0.0065, bevel=0.0026, step=0.0016, slot='trim').xform(M((0, 0, MT - 0.0005)))))
     geos.append(_relief([(0.0, 0.018), (0.0, 0.090)], surf, w=0.0016, h=0.0016, z=MT + 0.0058, taper=0.25))
-    if not variant.classic():
-        # The EX's high collar: a tongue rising from the medallion to the throat, carrying the
-        # oval, and two walls flaring up around the neck to the jaw, meeting in a V over the tongue.
-        tongue = outline(sym([(0, 0.126, 1), (0.017, 0.132), (0.020, 0.196), (0.012, 0.220), (0, 0.226)]))
-        geos.append(surf.wrap(slab(tongue, t=0.016, bevel=0.0035, step=0.0018, slot='gold')))
-        geos.append(plate_rim(surf, tongue, 0.0045, 0.0018, 0.0018, 0.0155, 'trim'))
-        neck = _collar_surface()
-        for s in (1, -1):
-            wall = outline([(x * s, y, *c) for x, y, *c in COLLAR])
-            geos.append(chased_plate(neck, wall, 0.011, [], bevel=0.0034, step=0.0022, inner='inner', panel=0.012))
-            geos.append(plate_rim(neck, wall, 0.0055, 0.0024, 0.0024, 0.0104, 'trim'))
     # the tall oval on the collar, right above the medallion, with a curl like a "6"
     # (close-up finish: it touched the medallion along a 1 mm sliver; seat it 3 mm lower, with the
     # underside that shows through the neck in the inner finish)
@@ -255,7 +226,7 @@ def _legacy_badge(geos, surf, fine):
 
 def chest():
     fine = kit.PREMIUM  # the close-up finish also fixes the fits marked below (classic peitoral)
-    statue = fine and variant.classic()
+    statue = fine
     surf = _statue_chest_surface() if statue else chest_surface(pecs=False)
     if statue:
         # Subtle M-shaped lower chest rim matching geral_frente_estatua.png:
@@ -361,11 +332,6 @@ def chest():
         geos.append(chased_plate(belly, outline(abd), 0.0085, crease, bevel=0.003, step=0.0026,
                                  lift=tuck, inner='inner', panel=0.012))
         geos.append(_border(abd, belly, inset=0.0055, w=0.0018, h=0.0018, z=0.0085 + tuck))
-        # the EX abdomen is segmented: two curved ridges across the plate
-        for y0, half in (() if variant.classic() else ((-0.072, 0.128), (-0.142, 0.112))):
-            ridge = spline([(-half, y0 + 0.012), (-half * 0.5, y0 - 0.006), (0.0, y0 - 0.012),
-                            (half * 0.5, y0 - 0.006), (half, y0 + 0.012)], False, 16)
-            geos.append(_relief(ridge, belly, w=0.0042, h=0.0036, z=0.0085 + tuck, taper=0.1))
     return geos
 
 

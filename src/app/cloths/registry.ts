@@ -18,7 +18,7 @@ export const CLOTHS: ClothMeta[] = [
     id: 'sagittarius', slug: 'sagitario', glyph: '♐', house: 9, roman: 'IX', name: t('SAGITÁRIO', 'SAGITTARIUS'), guardian: t('Aiolos', 'Aiolos'),
     constellation: SAGITTARIUS_SKY,
     info: SAGITTARIUS_INFO,
-    model: (version) => import('./sagittarius/model/sagittarius.model').then((m) => m.loadSagittarius(version)),
+    model: () => import('./sagittarius/model/sagittarius.model').then((m) => m.loadSagittarius()),
   },
   { id: 'capricorn', slug: 'capricornio', glyph: '♑', house: 10, roman: 'X', name: t('CAPRICÓRNIO', 'CAPRICORN'), guardian: t('Shura', 'Shura') },
   { id: 'aquarius', slug: 'aquario', glyph: '♒', house: 11, roman: 'XI', name: t('AQUÁRIO', 'AQUARIUS'), guardian: t('Camus', 'Camus') },

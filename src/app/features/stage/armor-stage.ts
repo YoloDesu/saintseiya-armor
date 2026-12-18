@@ -3,7 +3,7 @@ import { BOX_INFO } from '../../cloths/sagittarius/sagittarius.info';
 import { CosmoAudio } from '../../core/audio/cosmo-audio';
 import { I18n } from '../../core/i18n/i18n';
 import { ClothContext } from '../../core/state/cloth-context';
-import { type FormId, type VersionId, ViewerState } from '../../core/state/viewer-state';
+import { type FormId, ViewerState } from '../../core/state/viewer-state';
 import { UiActions } from '../../shared/ui-actions';
 import type { ArmorViewer, ScreenPoint } from '../../three/armor-viewer';
 
@@ -166,40 +166,16 @@ export class ArmorStage {
       this.state.layout();
       requestAnimationFrame(() => v.resize(scale));
     });
-    // switching between the classic and EX versions swaps the pieces in place
-    effect(() => {
-      const version = this.state.version();
-      if (!this.viewerReady() || version === this.version) return;
-      untracked(() => void this.swapVersion(version));
-    });
     effect(() => {
       const n = this.state.cosmoPulse();
       if (n && this.viewerReady()) untracked(() => this.viewer!.raiseCosmo());
     });
   }
 
-  /** Version the viewer is showing (or loading). */
-  private version: VersionId | null = null;
-
-  private async swapVersion(version: VersionId) {
-    this.version = version;
-    this.state.swapping.set(true);
-    try {
-      const model = await this.ctx.meta().model!(version);
-      // a newer choice may have arrived while this one loaded
-      if (this.version === version && this.viewer) this.viewer.swapModel(model);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      if (this.version === version) this.state.swapping.set(false);
-    }
-  }
-
   private async boot() {
     try {
       const meta = this.ctx.meta();
-      this.version = this.state.version();
-      const [{ ArmorViewer: Viewer }, model] = await Promise.all([import('../../three/armor-viewer'), meta.model!(this.version)]);
+      const [{ ArmorViewer: Viewer }, model] = await Promise.all([import('../../three/armor-viewer'), meta.model!()]);
       const canvas = this.gl().nativeElement;
       this.viewer = new Viewer(canvas, {
         transition: (on) => this.state.transitioning.set(on),

@@ -13,7 +13,7 @@ The user's Blender holds their own file. These helpers never touch it:
     import live
     live.reload()                         # after every edit of the generator code
     live.scene('wip')                     # creates or reuses the scene and shows it
-    root = live.build('peitoral', variant='classic', premium=True, into='v1')
+    root = live.build('peitoral', premium=True, into='v1')
     live.report(root)                     # the qa_closeup.py measures
     live.zebra(True)                      # chrome in a striped world, then MCP look(shading='rendered')
     live.zebra(False)
@@ -94,15 +94,13 @@ def clear(into):
                 bpy.data.meshes.remove(data)
 
 
-def build(piece, variant='classic', premium=None, into='v1'):
+def build(piece, premium=None, into='v1'):
     """Builds one piece of PIECES into collection `into` (replacing what was there). premium:
     True/False forces the close-up finish on or off; None keeps the build's own choice."""
     import build_sagittarius
     from armorkit import kit
-    from sagittarius import variant as variant_module
     _current()
     clear(into)
-    variant_module.NAME = variant
     original = kit.premium
     try:
         if premium is None:

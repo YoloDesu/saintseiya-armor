@@ -4,7 +4,7 @@ cameras under the same lights, in a studio and in a zebra (mirror chrome in a st
 shows folds and breaks in the reflections that the studio hides). See
 docs/pipeline-das-armaduras.md, 4.9.
 
-    blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece peitoral \
+    blender -b --factory-startup -P tools/blender/qa_closeup.py -- --piece peitoral \
         [--shots DIR] [--views 0:8:1,35:15:1,35:15:2.6,80:4:1.8,180:10:1] [--size 960x720]
 
 Views are azimuth:elevation:zoom in degrees (azimuth 0 looks at the front, 90 at the piece's left
@@ -25,7 +25,6 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import build_sagittarius as build  # noqa: E402
 from armorkit import audit as ak_audit, blend, kit  # noqa: E402
-from sagittarius import variant  # noqa: E402
 
 FORCED = {'on': False}
 
@@ -268,14 +267,12 @@ def side_by_side(a, b, out):
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
-    ap.add_argument('--variant', choices=variant.NAMES, default='classic')
     ap.add_argument('--piece', required=True)
     ap.add_argument('--shots')
     ap.add_argument('--views', default='0:8:1,35:15:1,35:15:2.6,80:4:1.8,180:10:1')
     ap.add_argument('--modes', default='studio,zebra', help='comma-separated: studio,clay,matcap,zebra,wireframe')
     ap.add_argument('--size', default='960x720')
     args = ap.parse_args(argv)
-    variant.NAME = args.variant
     kit.premium = _forced
     views = [tuple(float(v) for v in p.split(':')) for p in args.views.split(',')]
     modes = tuple(m.strip() for m in args.modes.split(',') if m.strip())

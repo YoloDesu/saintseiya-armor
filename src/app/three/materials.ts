@@ -268,18 +268,6 @@ export class MaterialBank {
     return root;
   }
 
-  /** Forgets the meshes under `root` (a model being replaced) and frees their GPU buffers. */
-  release(root: THREE.Object3D) {
-    const gone = new Set<THREE.Object3D>();
-    root.traverse((o) => gone.add(o));
-    for (let i = this.entries.length - 1; i >= 0; i--) {
-      const e = this.entries[i];
-      if (!gone.has(e.mesh)) continue;
-      e.mesh.geometry.dispose();
-      this.entries.splice(i, 1);
-    }
-  }
-
   private register(mesh: THREE.Mesh, owner: string, slot: Slot) {
     this.set(owner);
     const outline = new THREE.Mesh(mesh.geometry, this.outlineMat);

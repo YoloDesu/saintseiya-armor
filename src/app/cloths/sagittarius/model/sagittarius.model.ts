@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import type { V3 } from '../../../three/kit/geometry';
 import { DEG, sagittariusGlyph } from '../../../three/kit/geometry';
-import type { VersionId } from '../../../core/state/viewer-state';
 import type { ClothModel, PieceModel } from '../../../three/model';
 import { P, aimPose, basisPose, basisQuatYZ, compose, mirrorPose, type Pose } from '../../../three/pose';
 import { type LamesPose, WORN_WINGS, glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
@@ -102,18 +101,9 @@ export const elbowR = elbowFor(shoulderR, wristR, vec([-1, 0.8, 0.1]));
 const bowUp = vec([0, 1, 0]).addScaledVector(aim, -aim.y).normalize();
 const bowQ = basisQuatYZ(bowUp, aim);
 const arrowQ = bowQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(vec([0, 0, 1]), THREE.MathUtils.degToRad(72)));
-/**
- * The EX's tiara sits low and large on the head, its cheek guards reaching the collar: that
- * empty helmet is worn a little lower and larger than the mannequin's head would carry it.
- * The classic helmet sits on the head as it is.
- */
-const HELMET: Record<VersionId, { scale: number; drop: number }> = { ex: { scale: 1.1, drop: 0.025 }, classic: { scale: 1, drop: 0 } };
-const helmetWorn = (v: VersionId) => P([B.head[0], B.head[1] - HELMET[v].drop, B.head[2]], [0, 0, 0], HELMET[v].scale);
-const helmetObject = (v: VersionId): Pose => ({
-  p: head.clone().addScaledVector(headUp, -HELMET[v].drop),
-  q: basisQuatYZ(headUp, headFwd),
-  s: new THREE.Vector3(1, 1, 1).multiplyScalar(HELMET[v].scale),
-});
+/** The helmet sits on the head as it is. */
+const helmetWorn = P(B.head);
+const helmetObject: Pose = { p: head.clone(), q: basisQuatYZ(headUp, headFwd), s: new THREE.Vector3(1, 1, 1) };
 
 const wingBase = basisPose([0.15, 1.64, -0.09], [-0.32, 0.27, -1], [0.16, 1, 0], 1.12);
 const objectWingL = twisted(wingBase);
@@ -197,17 +187,17 @@ function lamesObjectPose(side: 1 | -1): LamesPose {
   };
 }
 
-/** The cloth's pieces; `detailed` uses the Blender-sculpted GLB of that version (see detailed.ts). */
-export function makeModel(detailed: boolean, version: VersionId = 'ex'): ClothModel {
+/** The cloth's pieces; `detailed` uses the Blender-sculpted GLB (see detailed.ts). */
+export function makeModel(detailed: boolean): ClothModel {
   const g = (name: string, side: 1 | -1, fallback: Build, lames?: LamesPose): Build =>
-    (detailed ? glbPiece(name, side, fallback, 0, version, lames) : fallback);
+    (detailed ? glbPiece(name, side, fallback, 0, lames) : fallback);
   const L = legs(detailed);
   const greave = (side: 1 | -1): Build => {
     const fallback: Build = (bank, owner) => buildGreave(bank, owner, side);
     if (!detailed) return fallback;
     const pose = side === 1 ? L.greaveL : L.greaveR;
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(pose.q.clone().invert());
-    return glbPiece('perneira', side, fallback, Math.atan2(up.z, up.y), version);
+    return glbPiece('perneira', side, fallback, Math.atan2(up.z, up.y));
   };
   const pieces: PieceModel[] = [
     ...pair('perneira', greave, wornL.greave, L.greaveL, L.greaveR, [0.0, -0.2, 0.07], 0),
@@ -243,7 +233,7 @@ export function makeModel(detailed: boolean, version: VersionId = 'ex'): ClothMo
       { L: { worn: [0.35, 0.1, -0.25], object: [0, 0.3, -0.35] }, R: { worn: [-0.35, 0.1, -0.25], object: [0, 0.3, 0.35] } }),
     {
       id: 'elmo', build: g('elmo', 1, buildHelmet), hotspot: [0, 0.2, 0.1], order: 8,
-      poses: { worn: helmetWorn(version), object: helmetObject(version) },
+      poses: { worn: helmetWorn, object: helmetObject },
       explode: { worn: [0, 0.3, 0], object: [0.1, 0.35, 0] },
     },
     {
@@ -287,7 +277,7 @@ export function makeModel(detailed: boolean, version: VersionId = 'ex'): ClothMo
 /** Procedural model (no network); kept for tests and as the fallback. */
 export const SAGITTARIUS_MODEL = makeModel(false);
 
-/** Loads the detailed GLB of a version when available and returns the matching model. */
-export async function loadSagittarius(version: VersionId = 'ex', url = pickModelUrl(version)): Promise<ClothModel> {
-  return makeModel(await loadDetailed(url), version);
+/** Loads the detailed GLB when available and returns the matching model. */
+export async function loadSagittarius(url = pickModelUrl()): Promise<ClothModel> {
+  return makeModel(await loadDetailed(url));
 }

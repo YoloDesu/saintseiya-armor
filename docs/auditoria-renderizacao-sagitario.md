@@ -2,6 +2,8 @@
 
 Dezembro de 2026. Objetivo: separar os artefatos causados pelo renderizador dos problemas reais da malha, sem redesenhar a armadura e sem esconder defeitos limitando o zoom. A primeira rodada só mediu (sem alterar a geometria); a segunda aplicou as correções. A seção 3 traz o estado de cada achado.
 
+> **Nota de 17/12/2026:** esta auditoria foi feita sobre a versão EX, removida do site nesta data. Os comandos abaixo apontam para a clássica; as medições continuam as originais.
+
 ## 1. Ferramentas
 
 **Painel `?debug=1`** (`src/app/three/debug-panel.ts`, carregado só quando o parâmetro está na URL; chunk próprio de ~23 kB). Funciona no build de produção e em desenvolvimento.
@@ -26,7 +28,7 @@ npm run build
 node tools/qa/render-audit.mjs tools/qa/render-audit.sagitario.json tmp/render-audit/completo
 python tools/qa/audit-sheet.py tmp/render-audit/completo saida.png e1-pernas padrao,sem-reflexo,cinza
 python tools/qa/audit-diff.py tmp/render-audit/completo e7-near-objeto near-0.05 near-0.5,near-0.005
-blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit.py -- public/models/sagittarius-ex.glb tmp/render-audit/geometria.json
+blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit.py -- public/models/sagittarius-classic.glb tmp/render-audit/geometria.json
 ```
 
 `render-audit.mjs` abre o site em Edge/Chrome headless, posiciona a câmera, aplica uma variante por vez e captura. A mesma variante capturada duas vezes difere em 0 pixels, então toda diferença medida vem da variável alterada. `glb_geometry_audit.py` só lê o GLB.

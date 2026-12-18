@@ -36,26 +36,21 @@ const SHOTS = [
   { name: 'desenho-tecnico', form: 'montada', click: 'detalhes técnicos', keys: ['+', '+'], minCloth: 0 },
   { name: 'leve-objeto', form: 'objeto', lod: 'lite', keys: ['+', '+'] },
   { name: 'leve-montada', form: 'montada', lod: 'lite', keys: ZOOM },
-  { name: 'classica-objeto', form: 'objeto', version: 'classica', keys: ['+', '+'] },
-  { name: 'classica-montada', form: 'montada', version: 'classica', keys: ZOOM },
   // the classic peitoral up close: the proof of concept of the close-up finish (kit.premium)
-  { name: 'classica-perto', form: 'montada', version: 'classica', focus: 'peitoral', keys: ['ArrowUp'] },
+  { name: 'classica-perto', form: 'montada', focus: 'peitoral', keys: ['ArrowUp'] },
   // The front view hides the outside of the forearm and the back of the glove.
-  { name: 'classica-emblema', form: 'montada', version: 'classica', focus: 'peitoral', keys: ZOOM },
-  { name: 'classica-punho', form: 'montada', version: 'classica', focus: 'bracelete-e', keys: Array(10).fill('ArrowRight') },
-  { name: 'classica-dorso', form: 'montada', version: 'classica', focus: 'manopla-e', keys: Array(11).fill('ArrowRight') },
+  { name: 'classica-emblema', form: 'montada', focus: 'peitoral', keys: ZOOM },
+  { name: 'classica-punho', form: 'montada', focus: 'bracelete-e', keys: Array(10).fill('ArrowRight') },
+  { name: 'classica-dorso', form: 'montada', focus: 'manopla-e', keys: Array(11).fill('ArrowRight') },
   ...['elmo', 'cinturao', 'saiote', 'ombreira-e', 'bracelete-e', 'manopla-e', 'coxal-e', 'perneira-e',
       'dorsal', 'asa-e'].map((focus) => ({
-    name: 'classica-' + focus, form: 'montada', version: 'classica', focus,
+    name: 'classica-' + focus, form: 'montada', focus,
     keys: ['dorsal', 'asa-e'].includes(focus) ? Array(22).fill('ArrowLeft') : [],
   })),
-  { name: 'classica-inteira', form: 'montada', version: 'classica', keys: ['+'] },
-  { name: 'classica-costas', form: 'montada', version: 'classica', keys: ['+', ...Array(32).fill('ArrowLeft')] },
-  { name: 'classica-objeto-costas', form: 'objeto', version: 'classica', keys: ['+', ...Array(14).fill('ArrowLeft')] },
-  { name: 'classica-leve', form: 'montada', version: 'classica', lod: 'lite', keys: ZOOM },
-  // starts on the EX and switches to the classic in the page: the pieces are swapped in place
-  { name: 'troca-versao', form: 'montada', click: 'clássica', clickWait: 7000, keys: ZOOM },
-  // the page itself, controls included (version toggle, finish card)
+  { name: 'classica-inteira', form: 'montada', keys: ['+'] },
+  { name: 'classica-costas', form: 'montada', keys: ['+', ...Array(32).fill('ArrowLeft')] },
+  { name: 'classica-objeto-costas', form: 'objeto', keys: ['+', ...Array(14).fill('ArrowLeft')] },
+  // the page itself, controls included (finish card)
   { name: 'interface', form: 'objeto', ui: true, minCloth: 0 },
 ];
 
@@ -134,7 +129,6 @@ try {
     pageErrors.length = 0;
     const q = new URLSearchParams({ forma: shot.form, lod: shot.lod ?? 'full', intro: '0' });
     if (shot.finish) q.set('acabamento', shot.finish);
-    if (shot.version) q.set('versao', shot.version);
     // focus: frame one piece with the debug panel's "focar componente" (?debug=1)
     if (shot.focus) q.set('debug', '1');
     const started = Date.now();

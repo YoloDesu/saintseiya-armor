@@ -6,12 +6,12 @@ Estado de referência após o acabamento das peças vestidas de Sagitário clás
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | EX com 9,06 milhões de triângulos e 19,1 MB. Clássica otimizada (tesselação adaptativa) com **3,60 milhões de triângulos e 8,97 MiB (9,40 MB)** (`-65,6%` sobre os `10,46M` anteriores, sem perda visual perceptível). GLB com Draco, posições em 16 bits, normais em 12. |
-| Modelo médio / leve | Clássica intermediária (`--medium`, `DETAIL 1,35`): 1,38 milhão e 4,60 MiB. Clássica leve (`DETAIL 2,8`): **1,03 milhão e 3,80 MiB (3,98 MB)**. EX leve: 1,41 milhão e 5,1 MB. |
+| Modelo completo | Clássica otimizada (tesselação adaptativa) com **3,60 milhões de triângulos e 8,97 MiB (9,40 MB)** (`-65,6%` sobre os `10,46M` anteriores, sem perda visual perceptível). GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo médio / leve | Clássica intermediária (`--medium`, `DETAIL 1,35`): 1,38 milhão e 4,60 MiB. Clássica leve (`DETAIL 2,8`): **1,03 milhão e 3,80 MiB (3,98 MB)**. A EX saiu do site em 17/12/2026. |
 | Build no Blender | cerca de **1m20s** (geometria + ~21 s de bake GPU em 37 grupos na RX 9070 XT) para o completo; ~2m24s gerando os 3 LODs juntos |
 | Carga no site | cerca de **0,6–0,7 s** warm até o palco ficar pronto (`viewer-shots.mjs` / `perf-benchmark.mjs`) |
 | Desempenho | 180 quadros/s até 1440p e **135 fps (Montada) / 128 fps (Objeto) em 4K HiDPI (`3840×2160`)** na RX 9070 XT |
-| Testes | QA visual com 35 cenas, 17 testes unitários, auditoria de malha no build |
+| Testes | QA visual com 31 cenas, 17 testes unitários, auditoria de malha no build |
 
 ## 1. O que se buscou
 
@@ -33,7 +33,7 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | `8f27894` a `496f3ab` | Palco | Tela cheia, céu de galáxias em movimento, pedestal grego de mármore com o zodíaco. |
 | `7211939`, `0edc956` | Auditoria | Painel `?debug=1` e auditoria de renderização de Sagitário, com as correções. |
 | `c5740a5` a `4f4742c` | Fidelidade à figura | Tronco, elmo, membros, costas, ombreiras, gola, asas e pernas aproximados da Myth Cloth EX; pose do totem. |
-| `9652250` | Versões | Clássica e EX em GLBs próprios, seletor Versão no site. |
+| `9652250` | Versões | Clássica e EX em GLBs próprios, seletor Versão no site (a EX saiu em 17/12/2026, seção 4.6.1). |
 | `7e6218b` | Referências | Pasta `referencias/` com um manifesto por armadura. |
 | `ff1b3c5` | Acabamento de close-up | Modo `kit.premium` no peitoral clássico, `qa_closeup.py` e a cena `classica-perto` (seção 4.9). |
 | `31f1f1c` a `a62ddc6` | Lapidação completa da clássica | Todas as 11 peças vestidas em `kit.premium` alinhadas às referências: peitoral em M, braçadeira de bíceps/tríceps, bracelete, elmo de crista curta, luvas sem dedos completas e asas de anjo em arco (seções 4.9 e 4.10). |
@@ -161,15 +161,14 @@ As penas em leque ficam só nas asas, nos tornozelos e no peitoral do cavalo.
 
 Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de amador. Para as próximas: chifres e espirais em Áries, chamas e juba em Leão, garras e segmentos em Escorpião, e assim por diante, sempre a partir das referências.
 
-### 4.6.1 Versões: clássica e EX
+### 4.6.1 Versão única: clássica
 
-Sagitário existe em duas versões, cada uma num GLB próprio (`sagittarius-classic.glb` e `sagittarius-ex.glb`, mais as cópias leves), escolhidas no site em **Versão** (`?versao=classica|ex`, padrão EX). A troca acontece no lugar: o site carrega o outro GLB e `ArmorViewer.swapModel` substitui as peças sem mexer na forma, no acabamento, na câmera nem na caixa.
+Sagitário tem uma versão só, a **clássica**: o desenho original do anime, pela estátua em tamanho real (`geral_frente_estatua.png`, `geral_frente_exposicao.jpg`) e pelos modelos 3D de referência (`asas_costas_3d.png`, `luvas_punhos_serrados.png` e vistas 3D). Elmo com crista central em lança menor que as duas asas laterais chanfradas, peitoral com borda inferior em M sutil, ombreiras em camadas com calota lisa do deltoide e braçadeira de bíceps/tríceps, bracelete com bossas esféricas e caneluras, luvas anatômicas sem dedos (palma completa, nós facetados octogonais e mangas proximais abertas), asas de anjo em arco compacto atrás dos ombros com leque côncavo até a panturrilha, caneleira com quilha até o tornozelo e sapata redonda.
 
-- **Clássica:** o desenho original do anime, pela estátua em tamanho real (`geral_frente_estatua.png`, `geral_frente_exposicao.jpg`) e pelos modelos 3D de referência (`asas_costas_3d.png`, `luvas_punhos_serrados.png` e vistas 3D). Elmo com crista central em lança menor que as duas asas laterais chanfradas, peitoral com borda inferior em M sutil, ombreiras em camadas com calota lisa do deltoide e braçadeira de bíceps/tríceps, bracelete com bossas esféricas e caneluras, luvas anatômicas sem dedos (palma completa, nós facetados octogonais e mangas proximais abertas), asas de anjo em arco compacto atrás dos ombros com leque côncavo até a panturrilha, caneleira com quilha até o tornozelo e sapata redonda.
-- **EX:** a linha Myth Cloth EX, pelas fotos de produto (seção 4.6).
-- No Blender, `build_sagittarius.py --variant classic|ex` define `sagittarius/variant.py` antes de construir. As peças inteiras que mudam ficam em `sagittarius/classic.py` (elmo, ombreira e braçadeira de bíceps); as demais peças vestidas clássicas usam ramificações dedicadas sob `kit.PREMIUM and variant.classic()` (`torso.py`, `limbs.py`, `wings.py`). O resto (arco, flecha, estrutura, caixa) é comum às duas.
-- No site, o que depende da versão fica em `makeModel(detailed, version)`: a escala do elmo, a pose da braçadeira de bíceps no Centauro (`lamesObjectPose` em `sagittarius.model.ts` e `LamesPose` em `detailed.ts`) e a cinemática das asas (`wingPose` em `detailed.ts`).
-- Uma armadura nova pode ter uma versão só; `VersionId` e o seletor são comuns a todas.
+- **A EX saiu em 17/12/2026.** De `9652250` a `727cf71` o site também oferecia a Myth Cloth EX, com o seletor **Versão** (`?versao=classica|ex`) e `build_sagittarius.py --variant`. Ela foi removida do site, do build e do código para concentrar o trabalho na clássica. O último estado dela (GLBs, construtores e o seletor) está no commit `727cf71`. Links antigos com `?versao=` abrem a clássica e perdem o parâmetro.
+- No Blender, as peças inteiras da clássica ficam em `sagittarius/classic.py` (elmo, ombreira e braçadeira de bíceps); as demais peças vestidas usam ramificações sob `kit.PREMIUM` (`torso.py`, `limbs.py`, `wings.py`). Arco, flecha, estrutura e caixa não usam o modo.
+- No site, `makeModel(detailed)` define a pose do elmo (no tamanho da cabeça), a pose da braçadeira de bíceps no Centauro (`lamesObjectPose` em `sagittarius.model.ts` e `LamesPose` em `detailed.ts`) e a cinemática das asas (`wingPose` em `detailed.ts`).
+- Uma armadura que um dia tenha duas versões pode recuperar o seletor e a troca no lugar (`ArmorViewer.swapModel`) do commit `9652250`.
 
 ### 4.7 Reaproveitamento de peças na forma Objeto
 
@@ -242,9 +241,9 @@ Depois da compressão, nos 32 nós das peças vestidas revisadas, `glb_geometry_
 
 Converta uma peça por vez e faça um commit por peça. A forma e o desenho têm de continuar os mesmos; o que muda é a tesselação e os encaixes.
 
-1. **Escolha a peça e a versão.** Confira `PIECES` em `build_sagittarius.py`. Para a clássica, use `closeup(builder)`. Se alterar uma peça compartilhada sem condicionar a mudança à versão, reconstrua os dois GLBs.
-2. **Guarde o antes:** `git show HEAD:public/models/sagittarius-classic.glb > tmp/antes.glb` (e o da EX, se ela for mudar). O `tmp/` está fora do git.
-3. **Meça.** Rode `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --variant classic --piece <peça> --shots tmp/qa-<peça>`. O script força o modo na peça inteira, mesmo antes de você ligá-lo no build. A linha `padrao` é o estado atual; a linha `premium` mostra o que o modo resolve sozinho (buracos, arestas não-manifold, lascas, facetas, pontas pinçadas) e o que sobra para corrigir na própria peça. Exemplo medido no cinturão: o modo zerou 12 arestas abertas e 88 não-manifold, mas sobraram 9.681 mm² de sobreposição coplanar, um encaixe da peça a investigar como foi o fundo do medalhão.
+1. **Escolha a peça.** Confira `PIECES` em `build_sagittarius.py` e use `closeup(builder)`.
+2. **Guarde o antes:** `git show HEAD:public/models/sagittarius-classic.glb > tmp/antes.glb`. O `tmp/` está fora do git.
+3. **Meça.** Rode `blender -b --factory-startup -P tools/blender/qa_closeup.py -- --piece <peça> --shots tmp/qa-<peça>`. O script força o modo na peça inteira, mesmo antes de você ligá-lo no build. A linha `padrao` é o estado atual; a linha `premium` mostra o que o modo resolve sozinho (buracos, arestas não-manifold, lascas, facetas, pontas pinçadas) e o que sobra para corrigir na própria peça. Exemplo medido no cinturão: o modo zerou 12 arestas abertas e 88 não-manifold, mas sobraram 9.681 mm² de sobreposição coplanar, um encaixe da peça a investigar como foi o fundo do medalhão.
 4. **Itere** no build de uma peça só (`--only <peça> --preview <pasta> --no-bake`) ou ao vivo no Blender aberto pelo MCP (seção 8.1, cerca de 10 s por reconstrução).
 5. **Ligue o modo no build** envolvendo a entrada da peça em `PIECES` com `closeup`, como em `closeup(shoulder)`.
 6. **Corrija os encaixes da peça**, sempre sob `fine = kit.PREMIUM`, para a versão sem o modo continuar idêntica. Os casos já resolvidos no peitoral servem de molde:
@@ -254,7 +253,7 @@ Converta uma peça por vez e faça um commit por peça. A forma e o desenho têm
    - sulco correndo sob um relevo: `chased_plate(..., keepout=[(caminho, folga)])`;
    - linha reta ou serrilhada nos reflexos: procure vinco na superfície base (`bump` com `p <= 1`, `interp` com nós desiguais) e troque por uma curva sem vinco (`_soft_bump`, em `torso.py`; `interp_c1`, em `common.py`; os dois entram no `armorkit` com a pendência 1 da seção 11). Confirme varrendo as normais da superfície em espaço de folha, como na lição acima.
 7. **Valide** (seção 8, passo 2): arestas abertas e não-manifold em zero, pares de interseção lidos um a um, sobreposição coplanar restante só por dentro, e as capturas lado a lado em `tmp/qa-<peça>` vistas por você, na zebra e no estúdio.
-8. **Build completo** da versão (ou das duas) e `python tools/qa/glb_diff.py tmp/antes.glb public/models/sagittarius-classic.glb --expect <nó>`: o script falha se outro nó mudou.
+8. **Build completo** e `python tools/qa/glb_diff.py tmp/antes.glb public/models/sagittarius-classic.glb --expect <nó>`: o script falha se outro nó mudou.
 9. **Site:** acrescente em `tools/qa/viewer-shots.mjs` uma cena com `focus: '<peça>'` (como `classica-perto`) e rode o QA inteiro. Para comparar antes e depois no próprio site, siga o passo 5 da seção 8.
 10. **Feche:** testes unitários, a linha da peça na tabela de defeitos acima (antes → depois), a seção 9 (orçamento) e as armadilhas novas na seção 10. Depois faça o commit.
 
@@ -359,7 +358,7 @@ import sys; sys.path.insert(0, r'C:/dev/saintseiya-armor/tools/blender')
 import live
 live.reload()
 live.scene('wip')
-root = live.build('peitoral', variant='classic', premium=True, into='v1')   # premium=None segue o build
+root = live.build('peitoral', premium=True, into='v1')   # premium=None segue o build
 live.report(root)            # as mesmas medidas do qa_closeup.py, com os pares de interseção
 live.zebra(True)             # cromo num mundo listrado; depois MCP look(shading='rendered')
 live.zebra(False)
@@ -379,8 +378,8 @@ Ao terminar, remova a cena de trabalho (`bpy.data.scenes.remove`) se o usuário 
 
 ### 8.2 Medir quadros por segundo
 
-O número do `viewer-shots.mjs` depende do que mais usa a placa de vídeo. Neste trabalho, a mesma cena da EX, sem nenhuma mudança, caiu de 180 para 27 quadros/s em execuções seguidas, com um Blender pesado aberto. A primeira cena de uma execução também sai mais lenta (navegador frio).
-- Para comparar dois GLBs, alterne antigo e novo na mesma sessão e inclua uma cena de controle que não mudou (`montada`, da EX). Compare a razão entre a cena medida e a de controle, não o número absoluto.
+O número do `viewer-shots.mjs` depende do que mais usa a placa de vídeo. Neste trabalho, a mesma cena, sem nenhuma mudança, caiu de 180 para 27 quadros/s em execuções seguidas, com um Blender pesado aberto. A primeira cena de uma execução também sai mais lenta (navegador frio).
+- Para comparar dois GLBs, alterne antigo e novo na mesma sessão e inclua uma cena de controle que não mudou (`caixa`, por exemplo, quando a caixa não mudou). Compare a razão entre a cena medida e a de controle, não o número absoluto.
 - O valor de referência é o de uma execução completa com a máquina livre.
 
 ## 9. Orçamento
@@ -390,26 +389,6 @@ Na versão clássica (após tesselação adaptativa e simplificação seletiva; 
 | Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa | Arco | Flecha | Estrutura | Caixa |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 157.206 | 165.654 | 60.960 | 75.232 | 186.150 | 80.076 | 72.406 | 37.590 | 86.468 | 285.540 | 491.374 | 178.940 | 29.198 | 1.324.570 | 372.313 |
-
-Orçamento de referência da EX
-
-| Peça | Triângulos |
-| --- | --- |
-| estrutura (forma Objeto) | 3,60 M |
-| asa (uma, espelhada no site) | 1,69 M |
-| caixa | 0,84 M |
-| peitoral | 0,62 M (clássico com o acabamento de close-up: 0,60 M) |
-| elmo | 0,46 M |
-| perneira | 0,44 M |
-| arco | 0,40 M |
-| saiote | 0,38 M |
-| ombreira | 0,37 M |
-| coxal | 0,32 M |
-| dorsal | 0,27 M |
-| bracelete | 0,17 M |
-| flecha | 0,13 M |
-| manopla | 0,08 M |
-| cinturao | 0,06 M |
 
 O novo baseline oficial da Clássica é de `3,60M` tris (`8,97 MiB` GLB) no LOD0, `1,38M` (`4,60 MiB`) no LOD1 e `1,03M` (`3,80 MiB`) no LOD2, com tetos padronizados em `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris) e critérios completos de regressão em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). Nunca decime para gerar LODs: o Decimate entorta as normais 30–45° e o ouro mostra reflexos derretidos.
 
@@ -467,11 +446,11 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 3. Versionar a exportação de poses e o render de montagem (`tools/qa/export-poses.ts` e `tools/blender/render_assembly.py`).
 4. Estender o QA visual para escolher a armadura pela URL.
 5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (`EXT_meshopt_compression` + `KHR_mesh_quantization`), GTAO em meia resolução, picking acelerado e perfis adaptativos. A análise completa medida e a matriz de decisões (Ondas P0–P3) estão em [`docs/otimizacao-desempenho.md`](otimizacao-desempenho.md).
-6. Levar o acabamento de close-up (seção 4.9) às demais peças e à EX, uma peça por vez, validando com `qa_closeup.py`. Quando todas estiverem convertidas, ligue `kit.PREMIUM` por padrão e remova as condicionais `fine`.
+6. Levar o acabamento de close-up (seção 4.9) às peças que ainda não o usam (arco, flecha, estrutura e caixa), uma peça por vez, validando com `qa_closeup.py`. Quando todas estiverem convertidas, ligue `kit.PREMIUM` por padrão e remova as condicionais `fine`.
 
 ## 12. Checklist de uma nova armadura
 
-1. **Referências.** Reúna o anime (vestimenta e totem) e fotos da figura Myth Cloth EX em `referencias/<armadura>/`, uma subpasta por versão, e registre cada imagem no manifesto. Defina o motivo gravado da constelação.
+1. **Referências.** Reúna o anime (vestimenta e totem), a estátua e fotos de figuras em `referencias/<armadura>/` e registre cada imagem no manifesto. Defina o motivo gravado da constelação.
 2. **Peças e formas.** Liste as peças da vestimenta, o que cada uma vira no totem e o que precisa de estrutura própria na forma Objeto.
 3. **Poses.** Crie `src/app/cloths/<signo>/model/<signo>.model.ts` com as juntas do manequim, as poses Montada e Objeto, os canais e a câmera (Sagitário é o modelo de referência).
 4. **Peças no Blender.** Crie `tools/blender/<signo>/` com superfícies e peças, modelando só o lado esquerdo. Comece pela casca base com `inner`, depois frisos, linhas de painel, camadas, entalhes do motivo e rebites.
