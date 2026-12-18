@@ -337,6 +337,9 @@ def audit_glb(path, *, contract=None, exceptions=None, profile=None, absolute=Fa
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
     objs = [o for o in bpy.data.objects if o not in before]
 
+    # without any compression the GLB must match the evaluated source exactly: borrow its counts
+    compressed = any(p['draco'] for prims in prims_by_node.values() for p in prims)
+    limit_stage = None if compressed else 'evaluated'
     rows = []
     findings = []
     for ob in sorted(objs, key=lambda o: o.name):
@@ -351,7 +354,7 @@ def audit_glb(path, *, contract=None, exceptions=None, profile=None, absolute=Fa
         row = inspect_node(ob, prims, allow_open=ob.name in allowed_open_nodes, decoded=dec)
         rows.append(row)
         findings += ak_policy.evaluate_node(ob.name, 'glb', glb_metrics(row), exceptions=exceptions,
-                                            profile=profile, absolute=absolute)
+                                            profile=profile, absolute=absolute, limit_stage=limit_stage)
         if verbose and not row.get('empty'):
             print(f"{row['node']:28s} {row['tris']:>9,} tris  open {row['open_edges']:>4,}  "
                   f"seam {row['draco_seam_edges']:>5,}  nonman {row['nonmanifold_edges']:>4,}  "
@@ -373,6 +376,7 @@ def audit_glb(path, *, contract=None, exceptions=None, profile=None, absolute=Fa
     return {
         'file': os.path.basename(path),
         'profile': profile,
+        'limits_from': limit_stage or 'glb',
         'absolute': absolute,
         'status': status,
         'status_counts': counts,

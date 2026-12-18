@@ -401,6 +401,15 @@ class Policy(unittest.TestCase):
         self.assertEqual(self.status(186, node='caixa_corpo'), [policy.FAIL])
         self.assertEqual(self.status(186, absolute=True), [policy.FAIL])
 
+    def test_uncompressed_glb_borrows_the_evaluated_counts(self):
+        table = policy.ExceptionTable(['caixa_frente'], [{'node': 'caixa_frente', 'check': 'flipped_edges',
+                                                          'reason': 'legacy', 'limits': {'evaluated': {'lod0': 186}}}])
+        st = lambda v: sorted(f['status'] for f in policy.evaluate_node(
+            'caixa_frente', 'glb', {'flipped_edges': v}, exceptions=table, profile='lod0', limit_stage='evaluated'))
+        self.assertEqual(st(186), [policy.KNOWN_EXCEPTION])
+        self.assertEqual(st(150), [policy.KNOWN_EXCEPTION])  # borrowed: no 'lower it' warning
+        self.assertEqual(st(187), [policy.FAIL])
+
     def test_invalid_tables_are_rejected(self):
         with self.assertRaises(ValueError):
             policy.ExceptionTable(['flecha'], [{'node': 'peitoral', 'check': 'open_edges', 'reason': 'x',

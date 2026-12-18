@@ -96,12 +96,16 @@ def _value(v):
     return None if v is None else (round(float(v), 3) if isinstance(v, float) else int(v))
 
 
-def evaluate_node(node, stage, metrics, *, exceptions=None, profile=None, absolute=False):
+def evaluate_node(node, stage, metrics, *, exceptions=None, profile=None, absolute=False, limit_stage=None):
     """Statuses of every check of one node in one stage.
 
     metrics: {check: measured value, or None when the check did not run}. Missing checks are
-    not part of that stage. Returns a list of finding dicts."""
+    not part of that stage. limit_stage: take the registered counts of another stage (an
+    uncompressed GLB must match the evaluated geometry exactly); borrowed counts never raise the
+    'lower the exception' warning. Returns a list of finding dicts."""
     exceptions = exceptions or ExceptionTable()
+    lim_stage = limit_stage or stage
+    borrowed = lim_stage != stage
     out = []
     for check, (severity, _desc) in CHECKS.items():
         if check not in metrics:
@@ -116,12 +120,12 @@ def evaluate_node(node, stage, metrics, *, exceptions=None, profile=None, absolu
             if bad and severity == WARNING:
                 f['status'] = WARNING
             elif bad:
-                lim, entry = (None, None) if absolute else exceptions.limit(node, check, stage, profile)
+                lim, entry = (None, None) if absolute else exceptions.limit(node, check, lim_stage, profile)
                 if lim is not None and v <= lim:
                     f['status'] = KNOWN_EXCEPTION
                     f['limit'] = lim
-                    f['note'] = entry['reason']
-                    if v < lim:
+                    f['note'] = entry['reason'] + (f' (limits of stage {lim_stage})' if borrowed else '')
+                    if v < lim and not borrowed:
                         out.append(dict(f, status=WARNING, check=check + ':stale_limit', limit=lim,
                                         note=f'measured {v} below the registered {lim}: lower the exception'))
                 else:
@@ -129,7 +133,7 @@ def evaluate_node(node, stage, metrics, *, exceptions=None, profile=None, absolu
                     f['limit'] = lim or 0
                     if lim is not None:
                         f['note'] = f'above the registered exception ({lim})'
-            elif not absolute:
+            elif not absolute and not borrowed:
                 lim, _ = exceptions.limit(node, check, stage, profile)
                 if lim:
                     out.append(dict(f, status=WARNING, check=check + ':stale_limit', limit=lim,

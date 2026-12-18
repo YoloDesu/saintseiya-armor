@@ -4,6 +4,13 @@ Estudo completo de complexidade geométrica, redução seletiva sem decimação 
 
 > **Prioridade absoluta:** zero perda visual perceptível. Nenhuma redução foi aceita apenas por passar nos testes automatizados — todas passaram por inspeção visual lado a lado em Blender MCP (estúdio, zebra e wireframe) e em 9 câmeras determinísticas idênticas no visualizador Three.js.
 
+> **Correções da revisão independente de `727cf71` (17/12/2026).** Este relatório registra o estudo como foi feito; as conclusões abaixo se mostraram categóricas demais e valem as correções:
+> - **Classificação pós-exportação (seção 4.1).** O auditor da época media a orientação antes de soldar os vértices divididos pelo glTF e chamava de costura Draco qualquer borda aberta a até 5 passos de grade, sem provar compressão. Com o auditor corrigido (seção 8.3 do pipeline), o completo tem **23.732 bordas de costura comprovadas** (primitivas comprimidas segundo o próprio fluxo Draco, primitivas diferentes, dentro de meio passo de cada lado), **1.176 aberturas reais**, todas nas cinco peças legadas (`caixa_*`, `estrutura_*`), **186 arestas com orientação trocada em `caixa_frente`** (não zero) e 1.712 arestas não-manifold, das quais 107 a quantização acrescenta em `caixa_corpo` e `caixa_tampa` ao fundir vértices próximos. Os 68 triângulos de área zero são colapsos de quantização. As peças vestidas, a asa, o arco e a flecha seguem sem defeito bloqueante nos três estágios.
+> - **Perda visual zero não se sustenta.** Na câmera `close-elmo`, a crista do arco da asa ganhou dentes escuros maiores (corrigido em `115eeac`: anel de apoio no topo da crista, +23 mil triângulos só em `asa_braco`); a voluta inferior da perneira ficou mais fina e mais curva; as vistas gerais recortam as extremidades e o céu varia entre execuções, então a diferença de pixels não basta.
+> - **Medium.** A opção `--lod medium` do benchmark carregava o completo; as medições do Medium só valem com `--model-override` e o hash conferido (corrigido em `94d90e5`).
+> - **Base do estudo.** Os `10.463.494` triângulos são da etapa intermediária da perneira; `main` tinha `10.507.510`. O Medium tem `871.558` vértices (a tabela dizia `863.758`).
+> - **Estado atual.** Completo com **3.626.759 triângulos e 9,44 MB** depois da correção da crista; médio e leve inalterados. Os critérios de regressão da seção 8 foram substituídos pela política da seção 8.3 de [`pipeline-das-armaduras.md`](pipeline-das-armaduras.md).
+
 ---
 
 ## 1. Resumo Executivo
@@ -305,6 +312,7 @@ Este estado (`3,60M` tris LOD0 / `1,38M` LOD1 / `1,03M` LOD2, `c0f3131`) passa a
 | Categoria | Critério Obrigatório (Gate) |
 | --- | --- |
 | **Orçamento geométrico (LOD0 / LOD1 / LOD2)** | Não ultrapassar o teto de `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris; `11,0` / `5,5` / `4,5 MiB` GLB Draco); em modificações pontuais de Sagitário, não regredir `> +10%` na peça alterada sem justificativa visual documentada. |
+| **Auditoria (substituído, 17/12/2026)** | Os três estágios seguem a política única da seção 8.3 de `pipeline-das-armaduras.md`: PASS, WARNING, FAIL, NOT_CHECKED e KNOWN_EXCEPTION, com exceções exatas por estágio e perfil só para as peças legadas. As duas linhas abaixo ficam como registro histórico e não valem mais. |
 | **Auditoria Stage 1+2 (Base + Depsgraph)** | **`CRITICAL = 0`** obrigatório no build; peças vestidas/migradas a `kit.premium` com **`0` non-manifold, `0` aberturas não intencionais, `0` vértices soltos, `0` degenerados, `0` normais nulas/invertidas**; peças legadas nunca acima do teto histórico. |
 | **Auditoria Stage 3 (GLB pós-Draco)** | **`0` normais nulas, `0` arestas invertidas (`flipped`), `0` componentes invertidos, `0` vértices soltos** em todos os nós; **`0` non-manifold e `0` `realOpen`** em todas as peças vestidas e armas; `degenerate_tris` apenas de área zero pós-Draco (nunca aumentar em peças já zeradas sem inspeção). |
 | **Hierarquia e contrato web** | `verify_glb()` OK (`43` nós em Sagitário, pivôs articulados preservados, `COLOR_0` + Draco em 100% das primitivas, `npm test` `17/17`). |

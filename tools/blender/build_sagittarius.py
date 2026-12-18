@@ -232,11 +232,11 @@ def main():
         build_and_export(names, args.lite, args, lod_id='lod2')
 
 
-def audit_profile(lod_id, use_draco=True):
-    """The LOD profile whose registered exceptions apply, or None for a custom build (another
-    DETAIL, or no Draco for the GLB stage), where no exception applies."""
+def audit_profile(lod_id):
+    """The LOD profile whose registered exceptions apply, or None for a build at another DETAIL,
+    where no exception applies. (An uncompressed GLB uses the evaluated stage's counts.)"""
     prof = ak_lod.LOD_BY_ID.get(lod_id)
-    if prof is None or abs(kit.DETAIL - prof.detail) > 1e-9 or not use_draco:
+    if prof is None or abs(kit.DETAIL - prof.detail) > 1e-9:
         return None
     return lod_id
 
@@ -313,7 +313,7 @@ def build_and_export(names, out, args, *, lod_id=None):
         with open(GLB_CONTRACT, encoding='utf-8') as fh:
             contract = json.load(fh)
     grep = glb_audit.audit_glb(staged, contract=contract, exceptions=exceptions,
-                               profile=audit_profile(lod_id, use_draco), absolute=absolute)
+                               profile=profile, absolute=absolute)
     if contract is False:
         print('[audit:stage3] contract NOT_CHECKED (--only build)', flush=True)
     status = glb_audit.print_glb_report(grep, prefix='[audit:stage3]')
