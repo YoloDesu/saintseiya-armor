@@ -21,7 +21,9 @@ Nothing is modified. Per mesh node it measures, on the glTF data itself:
 Deep BVH checks do not run on the GLB and are reported as NOT_CHECKED.
 
 It also compares the node graph with the armor's contract (glb_contract.json): node names,
-parents, children, translation, rotation (quaternions, q == -q), scale and materials per node.
+parents, children, translation, rotation (quaternions, q == -q), scale and materials per node;
+and, independently of the contract, checks that the transforms survive the viewer's assembly
+and disassembly (identity piece roots, unit scale everywhere).
 """
 import json
 import math
@@ -148,6 +150,24 @@ def check_contract(graph, contract, *, pos_tol=1e-5, angle_tol=math.radians(0.01
     extra = sorted(set(graph) - set(contract['nodes']))
     if extra:
         errors.append(f'contract: unexpected nodes {extra}')
+    return errors
+
+
+def check_disassembly(graph, *, pos_tol=1e-6, angle_tol=math.radians(0.01), scale_tol=1e-6):
+    """Errors where a node's transform cannot survive the viewer's assembly and disassembly,
+    whatever the reference says: the viewer resets every piece root to the identity when it clones
+    it (detailed.ts cloneNode), so a root transform would be silently lost, and it mirrors the
+    right side and animates the articulated children assuming unit scale everywhere."""
+    errors = []
+    for name, n in sorted(graph.items()):
+        if n['parent'] is None:
+            moved = max(abs(x) for x in n['translation']) > pos_tol
+            turned = quat_angle_xyzw(n['rotation'], [0, 0, 0, 1]) > angle_tol
+            if moved or turned:
+                errors.append(f'disassembly: root {name} carries a transform the viewer discards '
+                              f'(translation {n["translation"]}, rotation {n["rotation"]})')
+        if any(abs(x - 1.0) > scale_tol for x in n['scale']):
+            errors.append(f'disassembly: {name} has scale {n["scale"]}; the viewer mirrors and animates with unit scale')
     return errors
 
 
@@ -342,7 +362,7 @@ def audit_glb(path, *, contract=None, exceptions=None, profile=None, absolute=Fa
         elif verbose:
             print(f"{row['node']:28s} EMPTY MESH", flush=True)
 
-    contract_errors = [] if contract is False else check_contract(graph, contract)
+    contract_errors = [] if contract is False else check_contract(graph, contract) + check_disassembly(graph)
     status, counts = ak_policy.summarize(findings)
     if contract_errors:
         status = ak_policy.FAIL

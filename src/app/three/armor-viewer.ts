@@ -38,7 +38,7 @@ export interface ViewerDebugHandle {
   stage: Stage;
   bank: MaterialBank;
   cosmo: THREE.Points;
-  pieces(): Array<{ id: string; root: THREE.Object3D }>;
+  pieces(): Array<{ id: string; root: THREE.Object3D; anchor: boolean }>;
   box(): THREE.Object3D | null;
   /** Called every frame right before the composer renders, after the viewer's own updates. */
   setHook(fn: ((dt: number) => void) | null): void;
@@ -474,7 +474,7 @@ export class ArmorViewer {
       stage: this.stage,
       bank: this.bank,
       cosmo: this.cosmo.points,
-      pieces: () => this.pieces.map((r) => ({ id: r.model.id, root: r.built.root })),
+      pieces: () => this.pieces.map((r) => ({ id: r.model.id, root: r.built.root, anchor: !!r.model.anchor })),
       box: () => this.box?.root ?? null,
       setHook: (fn) => (this.debugHook = fn),
       stopGlide: () => (this.camGoal = null),

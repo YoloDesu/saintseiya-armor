@@ -523,6 +523,15 @@ class GlbContract(unittest.TestCase):
         self.assertTrue(any('missing' in e for e in errs))
         self.assertTrue(any('unexpected' in e for e in errs))
 
+    def test_transforms_the_disassembly_cannot_carry_fail_without_a_reference(self):
+        self.assertEqual(glb_audit.check_disassembly(self.graph), [])
+        g = json.loads(json.dumps(self.graph))
+        g['perneira']['translation'] = [0.0, 0.05, 0.0]
+        self.assertTrue(any('root perneira' in e for e in glb_audit.check_disassembly(g)))
+        g = json.loads(json.dumps(self.graph))
+        g['perneira_sapata']['scale'] = [-1.0, 1.0, 1.0]
+        self.assertTrue(any('perneira_sapata has scale' in e for e in glb_audit.check_disassembly(g)))
+
     def test_scale_and_material_changes_fail(self):
         def scale(g):
             g['perneira_sapata']['scale'][2] = 1.01

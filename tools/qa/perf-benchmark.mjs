@@ -5,6 +5,12 @@
 //   node tools/qa/perf-benchmark.mjs --label medium --out tmp/opt-bench/medium --lod medium --model-override tmp/medium.glb
 //   node tools/qa/perf-benchmark.mjs --label optimized --out tmp/opt-bench/optimized --compare tmp/opt-bench/baseline
 //   node tools/qa/perf-benchmark.mjs --label after --out tmp/after --shots-only --compare tmp/before   (cameras only)
+//   node tools/qa/perf-benchmark.mjs --label motion --out tmp/motion --motion   (disassembly and reassembly)
+//
+// --motion drives the page's own form cards and Desmontar button through Montada, Objeto, Caixa
+// and back to Montada, and fails (exit 1) unless, per form: every visible piece but the anchored
+// frame moves out, all of them are caught mid-flight, no matrix in the scene becomes non-finite,
+// every piece returns to its pose (within 1e-3) and, in the Caixa, the box opens and closes back.
 //
 // Profiles: full and lite are the GLBs the site ships (public/models). Medium (LOD1) is a
 // generation profile the site does not ship, so --lod medium requires --model-override with a
@@ -29,7 +35,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 function parseArgs(argv) {
-  const out = { label: 'run', out: 'tmp/opt-bench/run', lod: 'full', compare: '', modelOverride: '', shotsOnly: false };
+  const out = { label: 'run', out: 'tmp/opt-bench/run', lod: 'full', compare: '', modelOverride: '', shotsOnly: false, motion: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--label') out.label = argv[++i];
@@ -38,6 +44,7 @@ function parseArgs(argv) {
     else if (k === '--compare') out.compare = argv[++i];
     else if (k === '--model-override') out.modelOverride = argv[++i];
     else if (k === '--shots-only') out.shotsOnly = true;
+    else if (k === '--motion') out.motion = true;
   }
   return out;
 }
@@ -343,8 +350,61 @@ try {
     pageErrors: [],
   };
 
+  if (args.motion) {
+    await openForm('montada');
+    report.motion = await evaluate(`(async () => {
+      const h = window.__armorDebug.handle;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const snap = () => Object.fromEntries(h.pieces().filter((p) => p.root.visible).map((p) => [p.id, p.root.matrixWorld.toArray()]));
+      const nonFinite = () => { let bad = 0; h.scene.traverse((o) => { if (!o.matrixWorld.elements.every(Number.isFinite)) bad++; }); return bad; };
+      const dist = (a, b, k) => Math.max(...a[k].map((v, i) => Math.abs(v - b[k][i])));
+      const boxMats = () => { const m = []; h.box().traverse((o) => { if (o.isMesh) m.push(...o.matrixWorld.elements); }); return m; };
+      const res = [];
+      for (const form of ['montada', 'objeto', 'caixa', 'montada']) {
+        const card = [...document.querySelectorAll('.form-card')].find((o) => o.innerText.toLowerCase().includes(form));
+        if (!card) throw new Error('missing form ' + form);
+        if (card.getAttribute('aria-checked') !== 'true') { card.click(); await wait(4600); }
+        const btn = document.querySelector('.explode-btn');
+        const anchors = h.pieces().filter((p) => p.anchor).map((p) => p.id);
+        const a = snap(), x = boxMats();
+        btn.click(); await wait(380);
+        const b = snap(), bad1 = nonFinite();
+        await wait(2200);
+        const c = snap(), y = boxMats();
+        btn.click(); await wait(3100);
+        const d = snap(), z = boxMats();
+        const ids = Object.keys(a), movers = ids.filter((k) => !anchors.includes(k));
+        res.push({
+          form, visible: ids.length, anchors: anchors.filter((k) => ids.includes(k)).length,
+          moved: movers.filter((k) => dist(a, c, k) > 1e-3).length,
+          midFlight: movers.filter((k) => dist(a, b, k) > 1e-3 && dist(b, c, k) > 1e-3).length,
+          nonFinite: bad1 + nonFinite(),
+          returnError: Math.max(0, ...ids.map((k) => dist(a, d, k))),
+          boxMoved: x.length ? Math.max(...x.map((v, i) => Math.abs(y[i] - v))) : 0,
+          boxReturnError: x.length ? Math.max(...x.map((v, i) => Math.abs(z[i] - v))) : 0,
+          movers: movers.length,
+        });
+      }
+      return res;
+    })()`);
+    const problems = [];
+    for (const r of report.motion) {
+      console.log(`[${args.label}] motion ${JSON.stringify(r)}`);
+      if (r.nonFinite) problems.push(`${r.form}: ${r.nonFinite} non-finite matrices`);
+      if (r.moved !== r.movers) problems.push(`${r.form}: ${r.movers - r.moved} pieces did not move out`);
+      if (r.midFlight !== r.movers) problems.push(`${r.form}: ${r.movers - r.midFlight} pieces jumped instead of flying`);
+      if (r.returnError > 1e-3) problems.push(`${r.form}: pieces did not return (error ${r.returnError})`);
+      if (r.form === 'caixa' && (r.boxMoved < 0.1 || r.boxReturnError > 5e-3)) problems.push(`caixa: box moved ${r.boxMoved}, return error ${r.boxReturnError}`);
+      if (r.form !== 'caixa' && r.visible === 0) problems.push(`${r.form}: no visible pieces`);
+    }
+    if (pageErrors.length) problems.push(`page errors: ${pageErrors.join(' | ')}`);
+    report.motionProblems = problems;
+    if (problems.length) process.exitCode = 1;
+    console.log(problems.length ? `[${args.label}] MOTION FAIL: ${problems.join(' | ')}` : `[${args.label}] motion OK`);
+  }
+
   // 1. Cold load + memory + draw calls per form (at 1080p dpr=1); --shots-only skips 1 and 2
-  for (const form of args.shotsOnly ? [] : ['montada', 'objeto', 'caixa']) {
+  for (const form of args.shotsOnly || args.motion ? [] : ['montada', 'objeto', 'caixa']) {
     const ld = await openForm(form, 1920, 1080, 1);
     const mem = await measureSceneMemoryAndDraw();
     const ft = await measureFrameTimes(2400);
@@ -354,7 +414,7 @@ try {
   }
 
   // 2. Multi-resolution performance matrix on Montada & Objeto
-  for (const form of args.shotsOnly ? [] : ['montada', 'objeto']) {
+  for (const form of args.shotsOnly || args.motion ? [] : ['montada', 'objeto']) {
     report.resolutions[form] = {};
     for (const r of RESOLUTIONS) {
       await openForm(form, r.width, r.height, r.dpr);
@@ -374,7 +434,7 @@ try {
 
   // 3. Deterministic identical-camera visual shots (1600x1000, dpr=1, UI hidden)
   const byForm = {};
-  for (const s of CAM_SHOTS) {
+  for (const s of args.motion ? [] : CAM_SHOTS) {
     (byForm[s.form] ??= []).push(s);
   }
   for (const [form, list] of Object.entries(byForm)) {
