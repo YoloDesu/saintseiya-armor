@@ -1,8 +1,16 @@
 // Performance & identical-camera visual benchmark harness for the Three.js Armor Viewer.
 //
 // Usage:
-//   node tools/qa/perf-benchmark.mjs --label baseline --out tmp/opt-bench/baseline [--lod full]
+//   node tools/qa/perf-benchmark.mjs --label baseline --out tmp/opt-bench/baseline [--lod full|lite]
+//   node tools/qa/perf-benchmark.mjs --label medium --out tmp/opt-bench/medium --lod medium --model-override tmp/medium.glb
 //   node tools/qa/perf-benchmark.mjs --label optimized --out tmp/opt-bench/optimized --compare tmp/opt-bench/baseline
+//
+// Profiles: full and lite are the GLBs the site ships (public/models). Medium (LOD1) is a
+// generation profile the site does not ship, so --lod medium requires --model-override with a
+// Medium GLB; it is served in the full slot. The override only replaces the slot of the chosen
+// profile. Every load is checked against the expected file (name requested by the page, path
+// served, SHA-256): any divergence stops the benchmark. The report records the effective
+// profile, file, size, hash and triangle count.
 //
 // Measures:
 //   - Load & Draco decompression timing (fetch ms, total ready ms, decode+setup ms)
@@ -11,6 +19,7 @@
 //   - Mean, p50, p95, max frame time (ms) and FPS across multiple resolutions (720p, 1080p, 1440p, 4K HiDPI)
 //   - Deterministic identical-camera screenshots (full views + close-ups) for visual inspection & pixel diff
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -33,6 +42,35 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 const outDir = path.resolve(args.out);
+
+// profile -> GLB slot the page requests, and the ?lod= that makes it request that slot
+const PROFILES = {
+  full: { slot: 'sagittarius-classic.glb', siteLod: 'full' },
+  medium: { slot: 'sagittarius-classic.glb', siteLod: 'full' },
+  lite: { slot: 'sagittarius-classic-lite.glb', siteLod: 'lite' },
+};
+const profile = PROFILES[args.lod];
+if (!profile) throw new Error(`--lod must be one of ${Object.keys(PROFILES).join(', ')}`);
+if (args.lod === 'medium' && !args.modelOverride) {
+  throw new Error('Medium (LOD1) is not shipped with the site: pass --model-override <medium.glb> (build_sagittarius.py --medium)');
+}
+const expectedFile = path.resolve(args.modelOverride || path.join('public', 'models', profile.slot));
+const expectedBytes = await readFile(expectedFile);
+const glbTriangles = (b) => {
+  const len = b.readUInt32LE(12);
+  const doc = JSON.parse(b.subarray(20, 20 + len).toString('utf8'));
+  return doc.meshes.flatMap((m) => m.primitives).reduce((n, p) => n + doc.accessors[p.indices].count / 3, 0);
+};
+const modelInfo = {
+  profile: args.lod,
+  siteLod: profile.siteLod,
+  slot: profile.slot,
+  file: path.relative(process.cwd(), expectedFile).replaceAll('\\', '/'),
+  bytes: expectedBytes.length,
+  sha256: createHash('sha256').update(expectedBytes).digest('hex'),
+  triangles: glbTriangles(expectedBytes),
+};
+const served = [];
 const shotsDir = path.join(outDir, 'shots');
 
 const BROWSERS = [
@@ -70,11 +108,14 @@ const mime = {
 const server = createServer(async (req, res) => {
   const file = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
   const base = file.startsWith('models/') ? 'public' : 'dist/saintseiya-armor/browser';
-  const targetPath = (args.modelOverride && /^models\/sagittarius-classic(-lite)?\.glb$/.test(file))
-    ? path.resolve(args.modelOverride)
+  const targetPath = (args.modelOverride && file === `models/${profile.slot}`)
+    ? expectedFile
     : path.join(base, file);
   try {
     const data = await readFile(targetPath);
+    if (/^models\/sagittarius-/.test(file)) {
+      served.push({ file, path: path.resolve(targetPath), sha256: createHash('sha256').update(data).digest('hex') });
+    }
     res.writeHead(200, { 'Content-Type': mime[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }).end(data);
   } catch {
     res.writeHead(404).end();
@@ -139,7 +180,8 @@ try {
 
   async function openForm(form, width = 1920, height = 1080, dpr = 1) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false });
-    const q = new URLSearchParams({ forma: form, lod: args.lod, intro: '0', debug: '1' });
+    const q = new URLSearchParams({ forma: form, lod: profile.siteLod, intro: '0', debug: '1' });
+    served.length = 0;
     const url = `http://127.0.0.1:${server.address().port}/?${q}`;
     const tNav = Date.now();
     await send('Page.navigate', { url });
@@ -162,6 +204,13 @@ try {
         transferBytes: e.encodedBodySize || e.transferSize || 0,
       }));
     })()`);
+    // the cloth the page loaded must be exactly the profile's file
+    const cloth = served.filter((s) => s.file.startsWith('models/sagittarius-'));
+    const wrong = cloth.filter((s) => s.file !== `models/${profile.slot}` || s.sha256 !== modelInfo.sha256);
+    if (!cloth.length || wrong.length) {
+      throw new Error(`profile ${args.lod}: expected ${modelInfo.file} (${modelInfo.sha256.slice(0, 12)}) in slot ${profile.slot}, `
+        + `served ${JSON.stringify(cloth.map((s) => [s.file, path.relative(process.cwd(), s.path), s.sha256.slice(0, 12)]))}`);
+    }
     return { readyMs, glbs: loadInfo };
   }
 
@@ -283,6 +332,7 @@ try {
   const report = {
     label: args.label,
     lod: args.lod,
+    model: modelInfo,
     timestamp: new Date().toISOString(),
     load: {},
     forms: {},
