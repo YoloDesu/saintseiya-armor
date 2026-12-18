@@ -21,14 +21,14 @@
 
 
 /* ---------- header: the brand, and three quiet utilities on the right ---------- */
-.brand { position: absolute; left: 40px; top: 30px; z-index: 3; display: flex; gap: 14px; align-items: center; }
+.brand { position: absolute; left: 40px; top: 30px; z-index: 3; display: flex; gap: 14px; align-items: center; text-shadow: 0 1px 10px rgba(4, 8, 16, 0.88); }
 .brand-mark { width: 34px; height: 34px; fill: var(--gold); filter: drop-shadow(0 0 8px rgba(232, 184, 74, 0.45)); }
 .brand-mark .notch { fill: var(--bg-1); }
 .brand-text { display: flex; flex-direction: column; line-height: 1; }
 .brand-text b { font-stretch: 125%; font-weight: 800; font-size: 15px; letter-spacing: 0.42em; }
 .brand-text span { font-weight: 500; font-size: 8.5px; letter-spacing: 0.42em; margin-top: 7px; color: var(--grey); }
 
-.utils { position: absolute; right: 40px; top: 32px; z-index: 4; display: flex; align-items: center; gap: 26px; }
+.utils { position: absolute; right: 40px; top: 32px; z-index: 4; display: flex; align-items: center; gap: 26px; text-shadow: 0 1px 10px rgba(4, 8, 16, 0.88); }
 .util { display: flex; align-items: center; gap: 9px; height: 30px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.22em; color: var(--ink-2); transition: color 0.2s; }
 .util svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .util:hover, .util[aria-expanded='true'] { color: var(--gold-bright); }

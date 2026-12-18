@@ -1,8 +1,18 @@
 // The Sanctuary stage: the cosmos behind it (sky.ts), a Greek marble plinth with gold inlays,
 // studio reflections for the metal and the lights.
 import * as THREE from 'three';
+import type { BackgroundId } from '../core/state/viewer-state';
 import { PEDESTAL_LITE_URL, PEDESTAL_URL, Pedestal } from './pedestal';
 import { createSky, type Sky } from './sky';
+
+/** Subtle atmospheric harmony per Saint Seiya realm (the studio reflections stay pure for gold). */
+const REALM_ACCENT: Record<BackgroundId, { bg: string; rim: string; glow: string }> = {
+  cosmos:    { bg: '#03050b', rim: '#aecbff', glow: '#ffb23d' },
+  sanctuary: { bg: '#07060f', rim: '#d9b5ff', glow: '#ffaa44' },
+  asgard:    { bg: '#030a16', rim: '#8ce0ff', glow: '#78d4ff' },
+  poseidon:  { bg: '#020c18', rim: '#7ad8f5', glow: '#5cc8f0' },
+  eclipse:   { bg: '#05030b', rim: '#c799ff', glow: '#e8963a' },
+};
 
 export interface Stage {
   pedestal: THREE.Group;
@@ -13,6 +23,8 @@ export interface Stage {
   key: THREE.DirectionalLight;
   /** Lights the sign of the open cloth on the plinth's zodiac ring. */
   setSign(clothId: string): void;
+  /** Switches the procedural Saint Seiya sky and harmonises the rim/plinth aura. */
+  setBackground(id: BackgroundId): void;
   update(t: number, cosmo: number, blueprint: boolean): void;
 }
 
@@ -141,6 +153,13 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, r
   return {
     pedestal, glow, stars, sky, grid, key,
     setSign: (id) => plinth.setSign(id),
+    setBackground(id) {
+      sky.setBackground(id);
+      const a = REALM_ACCENT[id];
+      rim.color.set(a.rim);
+      glow.material.color.set(a.glow);
+      if (scene.background instanceof THREE.Color) scene.background.set(a.bg);
+    },
     update(t, cosmo, blueprint) {
       plinth.update(t, cosmo);
       sky.update(t, cosmo, renderer.getPixelRatio());

@@ -17,6 +17,7 @@ export const UI = {
   techDetails: t('MEDIDAS E DESENHO TÉCNICO', 'MEASUREMENTS AND DRAWING'),
   techHide: t('OCULTAR O DESENHO TÉCNICO', 'HIDE THE DRAWING'),
   finish: t('ACABAMENTO', 'FINISH'),
+  background: t('CENÁRIO', 'BACKGROUND'),
   raiseCosmo: t('ELEVAR O COSMO', 'RAISE THE COSMO'),
   explode: t('DESMONTAR', 'DISASSEMBLE'),
   assemble: t('MONTAR', 'ASSEMBLE'),

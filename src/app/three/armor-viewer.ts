@@ -7,7 +7,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import type { BlueprintDims, FinishId, FormId } from '../core/state/viewer-state';
+import type { BackgroundId, BlueprintDims, FinishId, FormId } from '../core/state/viewer-state';
 import { Cosmo } from './cosmo';
 import { createStage, type Stage } from './environment';
 import { InkPass } from './ink-pass';
@@ -197,9 +197,10 @@ export class ArmorViewer {
 
   // ---------- loading ----------
 
-  load(model: ClothModel, init: { form: FormId; finish: FinishId; exploded: boolean; intro: boolean }) {
+  load(model: ClothModel, init: { form: FormId; finish: FinishId; background: BackgroundId; exploded: boolean; intro: boolean }) {
     this.model = model;
     this.stage.setSign(model.id);
+    this.setBackground(init.background);
     this.box = new PandoraBox(this.bank, model.emblem(), model.boxParts?.() ?? null);
     this.scene.add(this.box.root);
     this.box.root.traverse((o) => {
@@ -393,6 +394,16 @@ export class ArmorViewer {
     this.thumbTimer = 0.4;
   }
 
+  setBackground(id: BackgroundId) {
+    this.stage.setBackground(id);
+    if (!this.blueprint) this.savedBackground = this.scene.background;
+    else if (this.savedBackground instanceof THREE.Color) {
+      // keep savedBackground synced while in blueprint mode so exiting restores the chosen realm
+      this.savedBackground.copy(this.scene.background as THREE.Color);
+      this.scene.background = new THREE.Color('#07101d');
+    }
+  }
+
   setBlueprint(on: boolean) {
     if (on === this.blueprint) return;
     this.blueprint = on;
@@ -540,6 +551,7 @@ export class ArmorViewer {
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mat of mats) mat.dispose();
     });
+    this.stage.sky.dispose();
     this.bank.dispose();
     this.cosmo.dispose();
     this.composer.dispose();

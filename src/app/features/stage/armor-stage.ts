@@ -3,7 +3,7 @@ import { BOX_INFO } from '../../cloths/sagittarius/sagittarius.info';
 import { CosmoAudio } from '../../core/audio/cosmo-audio';
 import { I18n } from '../../core/i18n/i18n';
 import { ClothContext } from '../../core/state/cloth-context';
-import { FINISHES, type FinishId, type FormId, ViewerState } from '../../core/state/viewer-state';
+import { BACKGROUNDS, type BackgroundId, FINISHES, type FinishId, type FormId, ViewerState } from '../../core/state/viewer-state';
 import { UiActions } from '../../shared/ui-actions';
 import type { ArmorViewer, ScreenPoint } from '../../three/armor-viewer';
 
@@ -13,12 +13,23 @@ const FINISH_NAMES: Record<FinishId, { pt: string; en: string }> = {
   antique: { pt: 'Ouro Envelhecido', en: 'Aged Gold' },
   anime: { pt: 'Traço de Anime', en: 'Anime Ink' },
 };
+const BG_META: Record<BackgroundId, { name: { pt: string; en: string }; sub: { pt: string; en: string } }> = {
+  cosmos:    { name: { pt: 'Cosmos', en: 'Cosmos' },                 sub: { pt: 'Via Láctea e galáxias', en: 'Milky Way & galaxies' } },
+  sanctuary: { name: { pt: 'Santuário', en: 'Sanctuary' },           sub: { pt: 'Crepúsculo nas 12 Casas', en: 'Twilight over the 12 Houses' } },
+  asgard:    { name: { pt: 'Asgard', en: 'Asgard' },                 sub: { pt: 'Aurora Boreal e Estrela Polar', en: 'Aurora Borealis & Polaris' } },
+  poseidon:  { name: { pt: 'Templo Submarino', en: 'Sea Temple' },   sub: { pt: 'Reino de Poseidon', en: 'Realm of Poseidon' } },
+  eclipse:   { name: { pt: 'Grande Eclipse', en: 'Great Eclipse' },  sub: { pt: 'Saga de Hades', en: 'Hades Arc' } },
+};
 /** How long the camera hint stays up when nobody touches the cloth. */
 const COACH_MS = 9000;
 
 @Component({
   selector: 'app-armor-stage',
-  host: { class: 'armor-stage' },
+  host: {
+    class: 'armor-stage',
+    '(document:pointerdown)': 'onDocDown($event)',
+    '(document:keydown.escape)': 'bgMenu.set(false)',
+  },
   template: `
     <canvas #gl id="gl" tabindex="0" [attr.aria-label]="i18n.t('viewer')" aria-describedby="keyboard-help"></canvas>
 
@@ -54,6 +65,30 @@ const COACH_MS = 9000;
         [attr.data-tip]="state.blueprint() ? i18n.t('techHide') : i18n.t('techDetails')" (click)="tool('blueprint')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.5 7.5 21zM7 12.5l2 2M10 9.5l1.5 1.5M13 6.5l2 2" /></svg>
       </button>
+      <span class="bg-wrap" #bgWrap>
+        <button type="button" class="bg-btn" aria-haspopup="true" [attr.aria-expanded]="bgMenu()"
+          [attr.aria-label]="i18n.t('background')" [attr.data-tip]="bgMenu() ? null : i18n.t('background')" (click)="toggleBgMenu()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+            <circle cx="9" cy="10" r="1.4" />
+            <path d="m4 17 5.2-4.6 3.6 3.2 2.8-2.6L20 17" />
+          </svg>
+        </button>
+        @if (bgMenu()) {
+          <div class="bg-menu" role="radiogroup" [attr.aria-label]="i18n.t('background')">
+            <p class="bg-menu-head">{{ i18n.t('background') }}</p>
+            @for (bg of backgrounds; track bg) {
+              <button type="button" role="radio" class="bg-opt" [attr.aria-checked]="state.background() === bg" (click)="setBackground(bg)">
+                <i [class]="'bg-sw bg-sw-' + bg" aria-hidden="true"></i>
+                <span class="bg-copy">
+                  <b>{{ i18n.x(bgMeta[bg].name) }}</b>
+                  <small>{{ i18n.x(bgMeta[bg].sub) }}</small>
+                </span>
+              </button>
+            }
+          </div>
+        }
+      </span>
       <button type="button" class="sound-btn" [class.muted]="!state.sound()" [attr.aria-pressed]="state.sound()" [attr.aria-label]="state.sound() ? i18n.t('soundOn') : i18n.t('soundOff')"
         [attr.data-tip]="state.sound() ? i18n.t('soundOn') : i18n.t('soundOff')" (click)="tool('sound')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" />
@@ -134,6 +169,7 @@ export class ArmorStage {
   protected readonly ui = inject(UiActions);
   protected readonly audio = inject(CosmoAudio);
   private readonly gl = viewChild.required<ElementRef<HTMLCanvasElement>>('gl');
+  private readonly bgWrap = viewChild<ElementRef<HTMLElement>>('bgWrap');
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private viewer: ArmorViewer | null = null;
   private readonly viewerReady = signal(false);
@@ -143,6 +179,9 @@ export class ArmorStage {
 
   protected readonly finishes = FINISHES;
   protected readonly finishNames = FINISH_NAMES;
+  protected readonly backgrounds = BACKGROUNDS;
+  protected readonly bgMeta = BG_META;
+  protected readonly bgMenu = signal(false);
   protected readonly cardPos = signal({ x: 0, y: 0 });
   protected readonly pinList = computed(() => [...this.ctx.pieces(), BOX_INFO]);
   protected readonly status = computed(() => this.i18n.x(this.state.exploded() ? this.ctx.info().exploded.status : this.ctx.form().status));
@@ -168,6 +207,7 @@ export class ArmorStage {
     bridge((v) => v.setForm(this.state.form()));
     bridge((v) => v.setExploded(this.state.exploded()));
     bridge((v) => v.setFinish(this.state.finish()));
+    bridge((v) => v.setBackground(this.state.background()));
     bridge((v) => v.setBlueprint(this.state.blueprint()));
     bridge((v) => v.setAutoRotate(this.state.autoRotate()));
     bridge((v) => v.setSelected(this.state.selectedPiece()));
@@ -202,6 +242,7 @@ export class ArmorStage {
       this.viewer.load(model, {
         form: this.state.form(),
         finish: this.state.finish(),
+        background: this.state.background(),
         exploded: this.state.exploded(),
         // ?intro=0 skips the opening animation (handy for links straight to a form)
         intro: new URLSearchParams(location.search).get('intro') !== '0',
@@ -286,6 +327,24 @@ export class ArmorStage {
     if (f === this.state.finish()) return;
     this.audio.tick();
     this.state.finish.set(f);
+  }
+
+  protected toggleBgMenu() {
+    this.audio.tick();
+    this.bgMenu.update((v) => !v);
+  }
+
+  protected setBackground(id: BackgroundId) {
+    if (this.state.blueprint()) this.state.blueprint.set(false);
+    if (id === this.state.background()) return;
+    this.audio.tick();
+    this.state.background.set(id);
+  }
+
+  protected onDocDown(e: PointerEvent) {
+    if (this.bgMenu() && !this.bgWrap()?.nativeElement.contains(e.target as Node)) {
+      this.bgMenu.set(false);
+    }
   }
 
   protected tool(kind: 'reset' | 'rotate' | 'sound' | 'pins' | 'blueprint') {

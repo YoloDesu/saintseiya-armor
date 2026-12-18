@@ -61,6 +61,7 @@ export class App {
     this.state.cloth.set(cfg.cloth);
     this.state.form.set(cfg.form);
     this.state.finish.set(cfg.finish);
+    this.state.background.set(cfg.background);
     this.state.exploded.set(cfg.exploded);
     this.i18n.lang.set(cfg.lang);
     this.fit();
@@ -69,7 +70,7 @@ export class App {
       const url = writeConfig(
         {
           cloth: this.state.cloth(), form: this.state.form(), finish: this.state.finish(),
-          exploded: this.state.exploded(), lang: this.i18n.lang(),
+          background: this.state.background(), exploded: this.state.exploded(), lang: this.i18n.lang(),
         },
         win.location.href,
       );

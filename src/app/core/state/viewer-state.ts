@@ -2,12 +2,14 @@ import { Injectable, signal } from '@angular/core';
 
 export type FormId = 'box' | 'object' | 'worn';
 export type FinishId = 'classic' | 'polished' | 'antique' | 'anime';
+export type BackgroundId = 'cosmos' | 'sanctuary' | 'asgard' | 'poseidon' | 'eclipse';
 export type ClothId =
   | 'aries' | 'taurus' | 'gemini' | 'cancer' | 'leo' | 'virgo'
   | 'libra' | 'scorpio' | 'sagittarius' | 'capricorn' | 'aquarius' | 'pisces';
 
 export const FORMS: FormId[] = ['box', 'object', 'worn'];
 export const FINISHES: FinishId[] = ['classic', 'polished', 'antique', 'anime'];
+export const BACKGROUNDS: BackgroundId[] = ['cosmos', 'sanctuary', 'asgard', 'poseidon', 'eclipse'];
 
 export interface BlueprintDims {
   height: number;
@@ -25,6 +27,7 @@ export class ViewerState {
   readonly form = signal<FormId>('object');
   readonly exploded = signal(false);
   readonly finish = signal<FinishId>('classic');
+  readonly background = signal<BackgroundId>('cosmos');
   readonly pins = signal(false);
   readonly autoRotate = signal(false);
   readonly sound = signal(true);
