@@ -6,7 +6,7 @@ Estado de referência após o acabamento das peças vestidas de Sagitário clás
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | Clássica otimizada (tesselação adaptativa) com **3,60 milhões de triângulos e 8,97 MiB (9,40 MB)** (`-65,6%` sobre os `10,46M` anteriores, sem perda visual perceptível). GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo completo | Clássica otimizada (tesselação adaptativa) com **3,63 milhões de triângulos e 9,00 MiB (9,44 MB)** (`3,60M` na otimização, `-65,6%` sobre os `10,46M` anteriores, mais `+23 mil` na crista do arco da asa ao corrigir o serrilhado que ela introduziu; seção 10). GLB com Draco, posições em 16 bits, normais em 12. |
 | Modelo médio / leve | Clássica intermediária (`--medium`, `DETAIL 1,35`): 1,38 milhão e 4,60 MiB. Clássica leve (`DETAIL 2,8`): **1,03 milhão e 3,80 MiB (3,98 MB)**. A EX saiu do site em 17/12/2026. |
 | Build no Blender | cerca de **1m20s** (geometria + ~21 s de bake GPU em 37 grupos na RX 9070 XT) para o completo; ~2m24s gerando os 3 LODs juntos |
 | Carga no site | cerca de **0,6–0,7 s** warm até o palco ficar pronto (`viewer-shots.mjs` / `perf-benchmark.mjs`) |
@@ -430,11 +430,11 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagitta
 
 ## 9. Orçamento
 
-Na versão clássica (após tesselação adaptativa e simplificação seletiva; relatório completo em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md)), a contagem de triângulos single-side por conjunto inclui os filhos articulados (`3,60M` no total, abaixo dos `10,46M` anteriores):
+Na versão clássica (após tesselação adaptativa e simplificação seletiva; relatório completo em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md)), a contagem de triângulos single-side por conjunto inclui os filhos articulados (`3,63M` no total, abaixo dos `10,46M` anteriores):
 
 | Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa | Arco | Flecha | Estrutura | Caixa |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 157.206 | 165.654 | 60.960 | 75.232 | 186.150 | 80.076 | 72.406 | 37.590 | 86.468 | 285.540 | 491.374 | 178.940 | 29.198 | 1.324.570 | 372.313 |
+| 157.206 | 165.654 | 60.960 | 75.232 | 186.150 | 80.076 | 72.406 | 37.590 | 86.468 | 285.540 | 514.456 | 178.940 | 29.198 | 1.324.570 | 372.313 |
 
 O novo baseline oficial da Clássica é de `3,60M` tris (`8,97 MiB` GLB) no LOD0, `1,38M` (`4,60 MiB`) no LOD1 e `1,03M` (`3,80 MiB`) no LOD2, com tetos padronizados em `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris) e critérios completos de regressão em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). Nunca decime para gerar LODs: o Decimate entorta as normais 30–45° e o ouro mostra reflexos derretidos.
 
@@ -444,6 +444,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 
 | Sintoma | Causa | Solução |
 | --- | --- | --- |
+| Dentes escuros ao longo da borda de uma faixa em relevo polida (crista do arco da asa no `close-elmo`), visíveis com todas as sombras desligadas | O topo da faixa é suave até o chanfro: a normal do primeiro anel do chanfro tinge os triângulos do topo que tocam nele, e eles vão até o ponto mais próximo da grade hexagonal. O limite interno do tingimento segue a grade e serrilha. A tesselação adaptativa dobrou o passo da grade e espaçou o contorno, e os dentes cresceram | `slab(..., fine_edge=True)` (e `chased_plate`): contorno com amostragem uniforme fina e um anel de apoio no topo a um terço do raio do chanfro, só no modelo completo. Medido em `tools/blender/tests/test_kit.py` (largura da faixa tingida). Confira na zebra: o degrau some da linha de reflexo. |
 | Partes escuras demais no site e pretas no AO distante | Componentes com normais invertidas (o `recalc_face_normals` do Blender erra em fundidos que se cruzam) | `_orient_outward` vira todo componente de volume negativo; `audit` impede a regressão. |
 | Casca aberta do avesso (tiras da barriga, cabeça do arqueiro na caixa) | O volume medido a partir da origem do mundo, numa superfície aberta, só diz se ela aponta para longe da origem | Volume em torno do centroide de cada componente (`_tri_volumes`), igual para peças fechadas. |
 | Sulco com parede em dente de serra | O offset da linha de painel dobra sobre si mesmo onde o contorno curva mais que o recuo | `panel_line` e `plate_rim` removem as dobras (`_unfold`) e suavizam o caminho (`_relax`). |

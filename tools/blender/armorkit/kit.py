@@ -106,16 +106,21 @@ def resample(poly, step, closed=True):
     return np.stack([x, y], axis=1)
 
 
-def adaptive(poly, step, closed=True, turn_deg=8.0):
+def adaptive(poly, step, closed=True, turn_deg=8.0, uniform_fine=False):
     """Curvature-adaptive resampling for outlines and raised lines.
 
     Keeps full `step * min(DETAIL, 0.5)` resolution around curves and sharp corners
     (protecting sharp corner flanks so bevel miters never fold or go non-manifold), while
     widening straight or gently curving runs proportionally so flat borders do not waste
-    sub-millimetre vertices."""
+    sub-millimetre vertices.
+
+    uniform_fine: in the full model (DETAIL <= 0.5) keep the uniform `step * 0.5` resampling
+    instead of widening the straight runs. For a raised band whose polished bevel runs along a
+    gentle curve: smooth shading kinks at every outline vertex and the reflection shows the kinks
+    as steps, so widely spaced vertices read as teeth (the wing arch crest, review of 727cf71)."""
     fine = resample(poly, step * min(DETAIL, 0.5), closed)
     n = len(fine)
-    if n < 4:
+    if n < 4 or (uniform_fine and DETAIL <= 0.5):
         return fine
     d = np.diff(np.vstack([fine, fine[:1]]) if closed else fine, axis=0)
     heading = np.arctan2(d[:, 1], d[:, 0])
@@ -342,10 +347,10 @@ def _hex(lo, hi, g):
     return np.vstack(pts) if pts else np.zeros((0, 2))
 
 
-def _cap(bnd, loops, pts, clearance):
+def _cap(bnd, loops, pts, clearance, fixed=()):
     """Constrained Delaunay of a cap: boundary loops plus interior points. Returns the CDT
     vertices, counter-clockwise triangles inside the material, and each vertex's boundary index
-    (or -1 for interior points)."""
+    (or -1 for interior points). `fixed` points (support loops) skip the clearance filter."""
     if len(pts):
         keep = inside(pts, loops[0])
         for h in loops[1:]:
@@ -353,6 +358,8 @@ def _cap(bnd, loops, pts, clearance):
         pts = pts[keep]
     if len(pts):
         pts = pts[min_dist(pts, bnd) > clearance]
+    if len(fixed):
+        pts = np.vstack([pts.reshape(-1, 2), np.asarray(fixed, float)])
     coords = [Vector((p[0], p[1])) for p in bnd] + [Vector((p[0], p[1])) for p in pts]
     edges, off = [], 0
     for L in loops:
@@ -494,19 +501,27 @@ def _uncross(loop, n, m, b):
     return m * k
 
 
-def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='gold', grid=None, guides=None, inner=None):
+def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='gold', grid=None, guides=None, inner=None,
+         fine_edge=False):
     """A plate in sheet space: outline (and holes) extruded to thickness t with rounded edges.
     Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell).
     The top cap is meshed at DETAIL density (plus `guides` along engravings); the bottom cap,
     which is never engraved, stays coarse. prof: steps per quarter of the rounded edge (4, or 6
-    with the close-up finish)."""
+    with the close-up finish).
+
+    fine_edge (full model only, DETAIL <= 0.5): for raised bands whose polished edge reflects
+    along a gentle curve. The outline keeps its uniform fine sampling (adaptive(uniform_fine))
+    and the top cap gets a support loop parallel to the edge, a third of the bevel radius in.
+    Without it the cap triangles that touch the bevel reach in to the nearest grid point, the
+    smooth normal of the bevel's first ring tints them, and the inner limit of the tint follows
+    the hex grid: a toothed line along the edge (the wing arch crest, review of 727cf71)."""
     if prof is None:
         if PREMIUM:
             prof = max(3, dense(5 if bevel >= 0.003 else 4, 3))
         else:
             prof = max(3, dense(4, 3))
-    outer = orient(adaptive(outline, step), True)
-    hs = [orient(adaptive(h, step), False) for h in holes]
+    outer = orient(adaptive(outline, step, uniform_fine=fine_edge), True)
+    hs = [orient(adaptive(h, step, uniform_fine=fine_edge), False) for h in holes]
     step = step * DETAIL
     b = min(bevel, t * 0.5)
     loops = [outer] + hs
@@ -525,6 +540,8 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
     V, F, FS = [], [], []
     rings = []  # per loop: index grid [P][n]
     inset_loops = []
+    support = []  # fine_edge: one loop parallel to each edge on the top cap
+    support_on = fine_edge and DETAIL <= 0.5
     for loop in loops:
         n_, _ = normals_in(loop)
         # true miter (normals_in caps it at 2.2x, which left corners sharper than ~125 degrees
@@ -544,6 +561,8 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
         idx = [[base + k * n + i for i in range(n)] for k in range(P)]
         rings.append(idx)
         inset_loops.append(loop + n_ * (b * m_)[:, None])
+        if support_on:
+            support.append(loop + n_ * ((b + b / 3.0) * m_)[:, None])
         for k in range(P - 1):
             low = inner and (prof_pts[k][1] + prof_pts[k + 1][1]) / 2 < t * 0.25
             for i in range(n):
@@ -574,13 +593,17 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
         top_pts = top_pts[min_dist(top_pts, guides) > g * 0.62]
         top_pts = np.vstack([top_pts, guides])
     clearance = g * 0.55 if guides is None else min(g * 0.55, 0.0012)
+    fixed = np.zeros((0, 2))
+    if support:
+        fixed = np.vstack(support)
+        top_pts = top_pts[min_dist(top_pts, fixed) > g * 0.55]
     bnd_top = np.array([i for r in rings for i in r[0]])
     bnd_bot = np.array([i for r in rings for i in r[P - 1]])
     g_bot = max(g * 2.2, 0.0085 * scale)
-    caps = ((t, top_pts, clearance, bnd_top, False, slot),
-            (0.0, _hex(lo, hi, g_bot), g_bot * 0.55, bnd_bot, True, inner or slot))
-    for z, pts, clear, ring, flip, face_slot in caps:
-        xy, tris, index = _cap(bnd, inset_loops, pts, clear)
+    caps = ((t, top_pts, clearance, bnd_top, False, slot, fixed),
+            (0.0, _hex(lo, hi, g_bot), g_bot * 0.55, bnd_bot, True, inner or slot, np.zeros((0, 2))))
+    for z, pts, clear, ring, flip, face_slot, fix in caps:
+        xy, tris, index = _cap(bnd, inset_loops, pts, clear, fixed=fix)
         vid = np.where(index >= 0, ring[np.maximum(index, 0)], -1)
         fresh = np.flatnonzero(vid < 0)
         vid[fresh] = len(V) + np.arange(len(fresh))

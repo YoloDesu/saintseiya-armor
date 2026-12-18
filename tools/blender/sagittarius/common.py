@@ -284,17 +284,19 @@ def _keep_clear(marks, keepout):
 
 
 def chased_plate(surf, contour, thickness, marks, *, bevel=0.003, step=0.002, lift=0, slot='gold', inner=None, panel=None,
-                 keepout=None, prof=None):
+                 keepout=None, prof=None, fine_edge=False):
     """Cut grooves into the top cap of a wrapped casting, leaving the inside intact.
     panel: inset of an engraved line that follows the outline.
-    keepout: reliefs that will sit on this plate (see clear_of); no groove runs under them."""
+    keepout: reliefs that will sit on this plate (see clear_of); no groove runs under them.
+    fine_edge: uniform outline sampling in the full model (kit.slab)."""
     marks = list(marks)
     if panel:
         marks += panel_line(contour, panel)
     if keepout:
         marks = _keep_clear(marks, keepout)
     guides = groove_guides(marks)
-    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=guides if len(guides) else None, inner=inner, prof=prof)
+    g = slab(contour, t=thickness, bevel=bevel, step=step, slot=slot, guides=guides if len(guides) else None, inner=inner, prof=prof,
+             fine_edge=fine_edge)
     cap = g.V[:, 2] >= thickness - 1e-7
     xy = g.V[cap, :2]
     depth = chase_depth(xy, marks)

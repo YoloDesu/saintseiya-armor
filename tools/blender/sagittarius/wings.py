@@ -292,8 +292,10 @@ def _statue_wing_arm():
     geos = [
         chased_plate(front_surf, arch_loop, T, [], bevel=0.0036, step=0.0030, slot='gold'),
         plate_rim(front_surf, arch_loop, 0.0046, 0.0018, 0.0018, T - 0.0005, 'trim'),
+        # fine_edge: the crest's polished flank reflects along the whole arch; widely spaced
+        # outline vertices showed as dark teeth on its outer edge (close-elmo, review of 727cf71)
         chased_plate(front_surf, crest_loop, 0.0065, [], bevel=0.0024, step=0.0028,
-                     lift=T - 0.0018, slot='trim'),
+                     lift=T - 0.0018, slot='trim', fine_edge=True),
         chased_plate(core_surf, outline([
             (0.014, -0.012, 1), (0.048, 0.076), (0.086, 0.190), (0.128, 0.270),
             (0.180, 0.292), (0.234, 0.262), (0.276, 0.170), (0.304, 0.044),
@@ -303,7 +305,7 @@ def _statue_wing_arm():
         chased_plate(back_surf, back_arch_loop, 0.010, [], bevel=0.0036, step=0.0030, slot='gold'),
         plate_rim(back_surf, back_arch_loop, 0.0046, 0.0018, 0.0018, 0.0094, 'trim'),
         chased_plate(back_surf, back_crest_loop, 0.0065, [], bevel=0.0024, step=0.0028,
-                     lift=0.0082, slot='trim'),
+                     lift=0.0082, slot='trim', fine_edge=True),
     ]
 
     # Full, lush rear upper-shoulder covert mantle (8 shingle-tilted sculpted angel plumes):

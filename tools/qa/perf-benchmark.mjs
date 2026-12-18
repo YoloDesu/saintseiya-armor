@@ -4,6 +4,7 @@
 //   node tools/qa/perf-benchmark.mjs --label baseline --out tmp/opt-bench/baseline [--lod full|lite]
 //   node tools/qa/perf-benchmark.mjs --label medium --out tmp/opt-bench/medium --lod medium --model-override tmp/medium.glb
 //   node tools/qa/perf-benchmark.mjs --label optimized --out tmp/opt-bench/optimized --compare tmp/opt-bench/baseline
+//   node tools/qa/perf-benchmark.mjs --label after --out tmp/after --shots-only --compare tmp/before   (cameras only)
 //
 // Profiles: full and lite are the GLBs the site ships (public/models). Medium (LOD1) is a
 // generation profile the site does not ship, so --lod medium requires --model-override with a
@@ -28,7 +29,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 function parseArgs(argv) {
-  const out = { label: 'run', out: 'tmp/opt-bench/run', lod: 'full', compare: '', modelOverride: '' };
+  const out = { label: 'run', out: 'tmp/opt-bench/run', lod: 'full', compare: '', modelOverride: '', shotsOnly: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--label') out.label = argv[++i];
@@ -36,6 +37,7 @@ function parseArgs(argv) {
     else if (k === '--lod') out.lod = argv[++i];
     else if (k === '--compare') out.compare = argv[++i];
     else if (k === '--model-override') out.modelOverride = argv[++i];
+    else if (k === '--shots-only') out.shotsOnly = true;
   }
   return out;
 }
@@ -341,8 +343,8 @@ try {
     pageErrors: [],
   };
 
-  // 1. Cold load + memory + draw calls per form (at 1080p dpr=1)
-  for (const form of ['montada', 'objeto', 'caixa']) {
+  // 1. Cold load + memory + draw calls per form (at 1080p dpr=1); --shots-only skips 1 and 2
+  for (const form of args.shotsOnly ? [] : ['montada', 'objeto', 'caixa']) {
     const ld = await openForm(form, 1920, 1080, 1);
     const mem = await measureSceneMemoryAndDraw();
     const ft = await measureFrameTimes(2400);
@@ -352,7 +354,7 @@ try {
   }
 
   // 2. Multi-resolution performance matrix on Montada & Objeto
-  for (const form of ['montada', 'objeto']) {
+  for (const form of args.shotsOnly ? [] : ['montada', 'objeto']) {
     report.resolutions[form] = {};
     for (const r of RESOLUTIONS) {
       await openForm(form, r.width, r.height, r.dpr);
