@@ -48,6 +48,8 @@ Implementada em [`tools/blender/armorkit/audit.py`](../tools/blender/armorkit/au
 
 **Política de falha:** tolerância **zero** para defeitos críticos em todas as peças de armadura (falha automática de build). Somente adereços legados não convertidos (`flecha`, `caixa_*`, `estrutura_*`) possuem tetos temporários (`LEGACY_AUDIT_CEILINGS`) para impedir qualquer regressão sem bloquear a branch antes da conversão deles.
 
+> **Atualização de 17/12/2026:** os tetos `LEGACY_AUDIT_CEILINGS` foram substituídos pela política única da seção 8.3 de `docs/pipeline-das-armaduras.md`: exceções exatas por estágio e perfil em `sagittarius/audit_exceptions.json`, só para `caixa_*` e `estrutura_*`. A `flecha` deixou de precisar de exceção.
+
 ## 4. Fase 4 — Prova de Conceito (`perneira` clássica)
 
 A `perneira` clássica foi escolhida na Fase 1 por concentrar os defeitos mais representativos entre as placas ornamentadas (`86,44 mm²` de sobreposição coplanar, `1.388` slivers, `15.577` dobras > 25°, `21` autointerseções e `71` normais contrárias à orientação após Draco).

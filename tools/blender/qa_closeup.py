@@ -83,12 +83,13 @@ def diagnose(objs, check_self_isect=True):
         out['inverted'] += ev['inverted_components']
         out['null_normals'] += ev['null_corner_normals']
         out['folds25'] += ev['smooth_folds_25']
-        out['self_intersections'] += ev['self_intersections']
-        out['intersections'] += ev['casting_intersections']
-        out['coplanar_mm2'] += ev['coplanar_mm2']
-        for p in ev['relief_seat_pairs'] + ev['suspicious_pairs']:
+        # a check that did not run stays None (shown as n/c), never zero
+        for key, src in (('self_intersections', 'self_intersections'), ('intersections', 'casting_intersections'),
+                         ('coplanar_mm2', 'coplanar_mm2')):
+            out[key] = None if out[key] is None or ev[src] is None else out[key] + ev[src]
+        for p in ev['relief_seat_pairs'] + (ev['suspicious_pairs'] or []):
             out['pairs'].append((p['hits'], p['obj'], p['a'], p['b']))
-        for p in ev['suspicious_pairs']:
+        for p in ev['suspicious_pairs'] or []:
             out['suspicious_pairs'].append((p['hits'], p['obj'], p['a'], p['b']))
     return out
 
@@ -100,9 +101,10 @@ def report(name, d, top=40):
     print(f"[qa] {name}: {d['tris']:,} tris | open {d['boundary']} | non-manifold {d['nonmanifold']} | "
           f"flipped {d.get('flipped', 0)} | looseV {d.get('loose_verts', 0)} | "
           f"degenerate {d['degenerate']} | slivers (>60) {d['slivers']} | smooth folds >25 deg {d['folds25']} | "
-          f"self-isect {d.get('self_intersections', 0)} | "
-          f"casting isect {d['intersections']} ({len(d['pairs'])} pairs, {len(d.get('suspicious_pairs', []))} suspicious) | "
-          f"coplanar {d['coplanar_mm2']:.1f} mm2", flush=True)
+          f"self-isect {'n/c' if d.get('self_intersections') is None else d['self_intersections']} | "
+          f"casting isect {'n/c' if d['intersections'] is None else d['intersections']} ({len(d['pairs'])} pairs, "
+          f"{len(d.get('suspicious_pairs', []))} suspicious) | "
+          f"coplanar {'n/c' if d['coplanar_mm2'] is None else format(d['coplanar_mm2'], '.1f')} mm2", flush=True)
     for hits, ob, (ma, ca), (mb, cb) in sorted(d['pairs'], key=lambda p: -p[0])[:top]:
         print(f"[qa]   {hits:6d}  {ob}: {ma} at ({ca[0]:+.3f}, {ca[1]:+.3f}, {ca[2]:+.3f}) x {mb} at ({cb[0]:+.3f}, {cb[1]:+.3f}, {cb[2]:+.3f})", flush=True)
 

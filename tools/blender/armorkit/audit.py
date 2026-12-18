@@ -1,33 +1,34 @@
-"""Three-stage geometry & hierarchy QA audit for ArmorKit:
+"""Geometry & hierarchy audit for ArmorKit, stages 1 and 2:
   1. Base geometry (`ob.data`)
   2. Evaluated geometry (`Depsgraph` + `ob.evaluated_get(dg).to_mesh()`)
-  3. Exported GLB (post-Draco decoded nodes, including post-weld hole detection & hierarchy)
+Stage 3 (the exported GLB) lives in glb_audit.py. All three measure topology with the same core
+(topology.analyze: coincident vertices welded before closure, orientation and volume are judged)
+and are approved by the same policy (policy.py: PASS / WARNING / FAIL / NOT_CHECKED /
+KNOWN_EXCEPTION, with per-node legacy exceptions). See docs/pipeline-das-armaduras.md, 8.3.
 
-Checks all 9 required defect classes while distinguishing intentional design choices
-(empty-armor open shells, base sheets awaiting Solidify, raised reliefs intentionally sunk
-into supporting plates) from real defects:
-  - Non-manifold edges (CRITICAL)
-  - Unintentional open edges (CRITICAL) vs intentional open shells (INFO/WARNING)
-  - Loose vertices & loose edges (CRITICAL)
-  - Degenerate faces (CRITICAL in Blender; contextualized in post-Draco GLB)
-  - Inconsistent normals: inverted closed components, flipped manifold edges, null corner
-    normals (CRITICAL); normal-vs-winding deviations & smooth folds > 25 deg (WARNING)
-  - Self-intersections within a connected component (WARNING / optional CRITICAL)
-  - Coplanar overlaps / Z-fighting (WARNING with exact mm^2)
-  - Cross-component intersections: separates expected relief seating (`gold x trim/pale`)
-    from unintended shell clashes (`gold x gold`, sibling object penetrations) (WARNING)
-  - Hierarchy, pivots, and transforms integrity (CRITICAL on contract breakage)
+Measures per object:
+  - empty mesh objects, loose vertices and edges
+  - open edges after welding coincident vertices (raw open edges kept for reference), unless the
+    object is marked as an intentional open shell (or is a base sheet waiting for Solidify)
+  - non-manifold edges, flipped edges (two triangles traversing an edge the same way)
+  - closed components turned inside out (signed volume < 0 and not a cavity of another solid)
+  - degenerate triangles, slivers, null corner normals, normals against the winding, smooth folds
+  - coincident unwelded vertices
+  - deep checks (BVH, optional): self-intersections inside a component, intersections between
+    components (relief seats `gold x trim` vs suspicious clashes), coplanar overlaps. When they
+    do not run they are reported as NOT_CHECKED (None), never as zero.
+  - hierarchy, required nodes, children, transforms and pivots (quaternions compared with q == -q)
 """
 from dataclasses import dataclass, field
 import math
 
-import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from . import blend
+from . import policy as ak_policy
+from . import topology
 
 
 OPEN_SHELL_PROP = '_armor_open_shell'
@@ -48,17 +49,8 @@ INTENTIONAL_RELIEF_PAIRS = {
 
 @dataclass
 class AuditPolicy:
-    """Controls criticality and intentionality allowlists without forcing global mesh closure."""
+    """What to measure. Approval (which counts fail) is policy.py plus the exception table."""
     allowed_open_nodes: set = field(default_factory=set)
-    # Pre-existing legacy ceilings (node_name -> max allowed count) so untouched legacy pieces
-    # emit contextualized warnings while ANY regression or any migrated/strict piece fails build.
-    legacy_nonmanifold_ceiling: dict = field(default_factory=dict)
-    legacy_open_ceiling: dict = field(default_factory=dict)
-    legacy_flipped_ceiling: dict = field(default_factory=dict)
-    legacy_degenerate_ceiling: dict = field(default_factory=dict)
-    coplanar_warn_mm2: float = 1.0
-    self_isect_warn_min: int = 1
-    self_isect_critical_limit: int | None = None
     check_bvh: bool = True
     check_self_isect: bool = True
     check_cross_object_isect: bool = False
@@ -72,157 +64,52 @@ def mark_open_shell(ob):
     return ob
 
 
-def _components(nv, ev):
-    """Connected-component label per vertex (0..k-1)."""
-    if nv == 0:
-        return np.zeros(0, np.int64)
-    if not len(ev):
-        return np.arange(nv, dtype=np.int64)
-    parent = np.arange(nv, dtype=np.int64)
-    a, b = ev[:, 0], ev[:, 1]
-    while True:
-        pa, pb = parent[a], parent[b]
-        m = np.minimum(pa, pb)
-        before = parent.copy()
-        np.minimum.at(parent, pa, m)
-        np.minimum.at(parent, pb, m)
-        while True:
-            nxt = parent[parent]
-            if np.array_equal(nxt, parent):
-                break
-            parent = nxt
-        if np.array_equal(parent, before):
-            return np.unique(parent, return_inverse=True)[1]
-
-
-def _self_intersections(co, tri_verts):
-    """Counts intersecting pairs of non-adjacent triangles (sharing 0 vertices) inside one mesh."""
+def _self_intersections(co, tri_verts, weld=None):
+    """Counts intersecting pairs of non-adjacent triangles (sharing no welded vertex) in one mesh."""
     nt = len(tri_verts)
     if nt < 2:
         return 0
-    tree = BVHTree.FromPolygons([tuple(v) for v in co], tri_verts.tolist(), all_triangles=True)
+    tree = BVHTree.FromPolygons([tuple(v) for v in co], np.asarray(tri_verts).tolist(), all_triangles=True)
     raw = tree.overlap(tree)
     if not raw:
         return 0
     pairs = np.asarray(raw, dtype=np.int64)
-    # Keep only unordered pairs i < j
     pairs = pairs[pairs[:, 0] < pairs[:, 1]]
     if not len(pairs):
         return 0
-    va = tri_verts[pairs[:, 0]]  # (k, 3)
-    vb = tri_verts[pairs[:, 1]]  # (k, 3)
-    # Exclude any pair sharing at least one vertex (adjacent faces along an edge or corner)
+    wt = np.asarray(tri_verts) if weld is None else weld[np.asarray(tri_verts)]
+    va, vb = wt[pairs[:, 0]], wt[pairs[:, 1]]
     shared = (va[:, :, None] == vb[:, None, :]).any(axis=(1, 2))
     return int((~shared).sum())
 
 
-def _post_weld_open_edges(me, dist=1e-5):
-    """Counts boundary edges AFTER welding coincident split-normal vertices (used for GLB audits
-    to distinguish genuine holes from glTF sharp-edge / material-seam vertex splits)."""
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=dist)
-    open_e = sum(1 for e in bm.edges if len(e.link_faces) == 1)
-    nonman = sum(1 for e in bm.edges if len(e.link_faces) > 2)
-    bm.free()
-    return open_e, nonman
-
-
-def inspect_mesh(me, matrix_world=None, *, name='', allow_open=False, check_bvh=True,
-                 check_self_isect=True, glb_mode=False):
-    """Comprehensive single-mesh topological, normal, and intersection inspection."""
-    res = {
-        'name': name,
-        'verts': len(me.vertices),
-        'polygons': len(me.polygons),
-        'tris': 0,
-        'open_edges': 0,
-        'unintentional_open_edges': 0,
-        'nonmanifold_edges': 0,
-        'flipped_edges': 0,
-        'loose_verts': 0,
-        'loose_edges': 0,
-        'degenerate_faces': 0,
-        'slivers': 0,
-        'inverted_components': 0,
-        'null_corner_normals': 0,
-        'normal_vs_winding': 0,
-        'smooth_folds_25': 0,
-        'self_intersections': 0,
-        'coplanar_mm2': 0.0,
-        'casting_intersections': 0,
-        'relief_seat_pairs': [],
-        'suspicious_pairs': [],
-        'allow_open': bool(allow_open),
+def _empty_result(name, nv, allow_open):
+    return {
+        'name': name, 'empty': True, 'verts': nv, 'polygons': 0, 'tris': 0,
+        'open_edges': 0, 'raw_open_edges': 0, 'unintentional_open_edges': 0, 'nonmanifold_edges': 0,
+        'flipped_edges': 0, 'loose_verts': nv, 'loose_edges': 0, 'degenerate_faces': 0, 'slivers': 0,
+        'inverted_components': 0, 'cavities': 0, 'duplicate_verts': 0, 'components': 0,
+        'null_corner_normals': 0, 'normal_vs_winding': 0, 'smooth_folds_25': 0,
+        'self_intersections': None, 'coplanar_mm2': None, 'casting_intersections': None,
+        'relief_seat_pairs': [], 'suspicious_pairs': [], 'allow_open': bool(allow_open),
     }
+
+
+def inspect_mesh(me, matrix_world=None, *, name='', allow_open=False, check_bvh=True, check_self_isect=True):
+    """Topology, normals and (optionally) intersection inspection of one Blender mesh."""
     nv = len(me.vertices)
     nf = len(me.polygons)
-    if nv == 0 or nf == 0:
-        if nv > 0 and nf == 0:
-            res['loose_verts'] = nv
-        return res
+    me.calc_loop_triangles()
+    nt = len(me.loop_triangles)
+    if nv == 0 or nf == 0 or nt == 0:
+        return _empty_result(name, nv, allow_open)
 
-    # Fast, crash-proof vectorized topology checks directly on Mesh arrays (avoids C BMesh
-    # duplication / TBB vert_normals crashes on multi-million-triangle legacy meshes).
-    ne = len(me.edges)
-    nl = len(me.loops)
-    ev = np.empty(ne * 2, dtype=np.int64)
-    me.edges.foreach_get('vertices', ev)
-    ev = ev.reshape(-1, 2)
-    le = np.empty(nl, dtype=np.int64)
-    me.loops.foreach_get('edge_index', le)
-    lv = np.empty(nl, dtype=np.int64)
-    me.loops.foreach_get('vertex_index', lv)
-    use = np.bincount(le, minlength=ne)
-
-    vert_used = np.zeros(nv, bool)
-    if ne:
-        vert_used[ev.ravel()] = True
-    loose_v = int((~vert_used).sum())
-    loose_e = int((use == 0).sum())
-    open_e = int((use == 1).sum())
-    nonman_e = int((use > 2).sum())
-
-    # Manifold edge winding consistency: on a 2-face edge, adjacent faces are contiguous iff
-    # they traverse the edge in opposite directions (different starting loop vertex_index).
-    order = np.argsort(le, kind='stable')
-    first = np.searchsorted(le[order], np.arange(ne))
-    two_all = np.flatnonzero(use == 2)
-    if len(two_all):
-        l1 = order[first[two_all]]
-        l2 = order[first[two_all] + 1]
-        flipped_e = int((lv[l1] == lv[l2]).sum())
-    else:
-        flipped_e = 0
-
-    res['loose_verts'] = loose_v
-    res['loose_edges'] = loose_e
-    res['nonmanifold_edges'] = nonman_e
-    res['flipped_edges'] = flipped_e
-
-    if glb_mode:
-        welded_open, welded_nonman = _post_weld_open_edges(me, dist=1e-5)
-        res['split_seam_edges'] = open_e
-        res['open_edges'] = welded_open
-        res['nonmanifold_edges'] = max(nonman_e, welded_nonman)
-    else:
-        res['open_edges'] = open_e
-    res['unintentional_open_edges'] = 0 if allow_open else res['open_edges']
-
-    # World coordinates & triangle geometry
     co = np.empty(nv * 3, dtype=np.float64)
     me.vertices.foreach_get('co', co)
     co = co.reshape(-1, 3)
     if matrix_world is not None:
         mw = np.asarray(matrix_world, dtype=np.float64)
         co = (mw @ np.c_[co, np.ones(nv)].T).T[:, :3]
-
-    me.calc_loop_triangles()
-    nt = len(me.loop_triangles)
-    res['tris'] = nt
-    if nt == 0:
-        return res
-
     tri = np.empty(nt * 3, dtype=np.int64)
     me.loop_triangles.foreach_get('vertices', tri)
     tri = tri.reshape(-1, 3)
@@ -230,56 +117,55 @@ def inspect_mesh(me, matrix_world=None, *, name='', allow_open=False, check_bvh=
     me.loop_triangles.foreach_get('loops', tri_loops)
     tri_loops = tri_loops.reshape(-1, 3)
 
+    topo, detail = topology.analyze(co, tri)
+
+    ne = len(me.edges)
+    ev = np.empty(ne * 2, dtype=np.int64)
+    me.edges.foreach_get('vertices', ev)
+    ev = ev.reshape(-1, 2)
+    le = np.empty(len(me.loops), dtype=np.int64)
+    me.loops.foreach_get('edge_index', le)
+    use = np.bincount(le, minlength=ne)
+
+    res = {
+        'name': name, 'empty': False, 'verts': nv, 'polygons': nf, 'tris': nt,
+        'open_edges': topo['open_edges'], 'raw_open_edges': int((use == 1).sum()),
+        'unintentional_open_edges': 0 if allow_open else topo['open_edges'],
+        'nonmanifold_edges': topo['nonmanifold_edges'], 'flipped_edges': topo['flipped_edges'],
+        'loose_verts': topo['loose_verts'], 'loose_edges': int((use == 0).sum()),
+        'degenerate_faces': topo['degenerate_tris'], 'inverted_components': topo['inverted_components'],
+        'cavities': topo['cavities'], 'duplicate_verts': topo['duplicate_verts'],
+        'components': topo['components'], 'allow_open': bool(allow_open),
+        'relief_seat_pairs': [], 'suspicious_pairs': [],
+    }
+
+    area2 = detail['area2'] if detail is not None else topology.triangle_areas(co, tri)[0]
+    fn = detail['normal'] if detail is not None else topology.triangle_areas(co, tri)[1]
     A, B, C = co[tri[:, 0]], co[tri[:, 1]], co[tri[:, 2]]
-    cr = np.cross(B - A, C - A)
-    area2 = np.linalg.norm(cr, axis=1)
-    fn = cr / np.maximum(area2[:, None], 1e-30)
-    cen = (A + B + C) / 3.0
-    longest = np.max(
-        [np.linalg.norm(B - A, axis=1), np.linalg.norm(C - B, axis=1), np.linalg.norm(A - C, axis=1)],
-        axis=0,
-    )
-    res['degenerate_faces'] = int((area2 < 2e-12).sum())
+    longest = np.max([np.linalg.norm(B - A, axis=1), np.linalg.norm(C - B, axis=1),
+                      np.linalg.norm(A - C, axis=1)], axis=0)
     res['slivers'] = int((longest ** 2 / np.maximum(area2, 1e-20) > 60.0).sum())
 
-    # Corner normals: null normals + normal-vs-winding alignment
-    nl = len(me.loops)
-    ln = np.empty(nl * 3, dtype=np.float64)
+    # corner normals: null normals and normals against the winding
+    ln = np.empty(len(me.loops) * 3, dtype=np.float64)
     if hasattr(me, 'corner_normals'):
         me.corner_normals.foreach_get('vector', ln)
     else:
         me.loops.foreach_get('normal', ln)
     ln = ln.reshape(-1, 3)
-    # Transform normals if matrix_world has rotation (skip translation)
     if matrix_world is not None:
         rot = np.asarray(matrix_world, dtype=np.float64)[:3, :3]
         if not np.allclose(rot, np.eye(3), atol=1e-6):
-            inv_t = np.linalg.inv(rot).T
-            ln = ln @ inv_t.T
+            ln = ln @ np.linalg.inv(rot)
             nlen = np.linalg.norm(ln, axis=1, keepdims=True)
             ln = np.where(nlen > 1e-12, ln / np.maximum(nlen, 1e-12), 0.0)
-    corner_n = ln[tri_loops]  # (nt, 3, 3)
-    lens = np.linalg.norm(corner_n, axis=2)
-    res['null_corner_normals'] = int((lens < 0.5).any(axis=1).sum())
+    corner_n = ln[tri_loops]
+    res['null_corner_normals'] = int((np.linalg.norm(corner_n, axis=2) < 0.5).any(axis=1).sum())
     valid = area2 >= 2e-12
     dots = np.einsum('tcj,tj->tc', corner_n, fn)
     res['normal_vs_winding'] = int(((dots < -0.2) & valid[:, None]).sum())
 
-    # Connected components & closed-component volume sign (NEVER flags intentionally open shells!)
-    label = _components(nv, ev)
-    ncomp = int(label.max()) + 1 if nv else 0
-    # Determine which components are CLOSED (zero boundary edges inside the component)
-    comp_open = np.zeros(ncomp, dtype=np.int64)
-    bnd_edges = np.flatnonzero(use == 1)
-    if len(bnd_edges):
-        np.add.at(comp_open, label[ev[bnd_edges, 0]], 1)
-    vol = blend._tri_volumes(co, label, tri)
-    comp_vol = np.zeros(ncomp, dtype=np.float64)
-    np.add.at(comp_vol, label[tri[:, 0]], vol)
-    # Only closed components must have strictly positive enclosed volume
-    res['inverted_components'] = int(((comp_open == 0) & (comp_vol < -1e-9)).sum())
-
-    # Smooth-shaded manifold folds > 25 deg
+    # smooth-shaded manifold folds > 25 deg (mesh polygons, sharp edges excluded)
     sharp = np.zeros(ne, bool)
     if me.attributes.get('sharp_edge'):
         me.attributes['sharp_edge'].data.foreach_get('value', sharp)
@@ -289,54 +175,68 @@ def inspect_mesh(me, matrix_world=None, *, name='', allow_open=False, check_bvh=
     tot = np.empty(nf, dtype=np.int64)
     me.polygons.foreach_get('loop_total', tot)
     owner = np.repeat(np.arange(nf), tot)
+    order = np.argsort(le, kind='stable')
+    first = np.searchsorted(le[order], np.arange(ne))
     two = np.flatnonzero((use == 2) & ~sharp)
+    res['smooth_folds_25'] = 0
     if len(two):
         f1, f2 = owner[order][first[two]], owner[order][first[two] + 1]
         dih = np.degrees(np.arccos(np.clip(np.einsum('ij,ij->i', pn[f1], pn[f2]), -1.0, 1.0)))
         res['smooth_folds_25'] = int((dih > 25.0).sum())
 
-    if not check_bvh:
+    if not check_bvh or detail is None:
+        res['self_intersections'] = None
+        res['coplanar_mm2'] = None
+        res['casting_intersections'] = None
+        res['suspicious_pairs'] = None
         return res
+    _deep_checks(res, me, co, tri, detail, area2, fn, name, check_self_isect)
+    return res
 
-    # Per-component BVH analysis: self-intersections, cross-component intersections, coplanar overlaps
-    tcomp = label[tri[:, 0]]
+
+def _deep_checks(res, me, co, tri, detail, area2, fn, name, check_self_isect):
+    """Per-component BVH analysis: self-intersections, cross-component intersections, coplanar overlap."""
+    weld = detail['weld']
+    tcomp = detail['vert_label'][weld[tri[:, 0]]]
+    nt = len(tri)
+    nf = len(me.polygons)
     tpoly = np.empty(nt, dtype=np.int64)
     me.loop_triangles.foreach_get('polygon_index', tpoly)
     pmat = np.empty(nf, dtype=np.int64)
     me.polygons.foreach_get('material_index', pmat)
     tmat = pmat[tpoly]
     mat_names = [m.name.split('.')[0].replace('live_', '') if m else '-' for m in me.materials]
+    cen = co[tri].mean(axis=1)
 
     comps = []
     info = {}
-    for c in range(ncomp):
+    for c in np.unique(tcomp):
         sel = np.flatnonzero(tcomp == c)
-        if not len(sel):
-            continue
-        comps.append((c, sel, cen[sel].min(0), cen[sel].max(0)))
+        pts = co[tri[sel]].reshape(-1, 3)
+        comps.append((int(c), sel, pts.min(0), pts.max(0)))
         mid = cen[sel].mean(0)
         slot_id = int(np.bincount(tmat[sel]).argmax()) if len(mat_names) else -1
         slot_name = mat_names[slot_id] if 0 <= slot_id < len(mat_names) else '-'
-        # Store center in three.js coordinates (x, y-up, z-front) for readable reports
-        info[c] = (slot_name, (round(float(mid[0]), 3), round(float(mid[2]), 3), round(float(-mid[1]), 3)))
+        # centre in three.js coordinates (x, y-up, z-front) for readable reports
+        info[int(c)] = (slot_name, (round(float(mid[0]), 3), round(float(mid[2]), 3), round(float(-mid[1]), 3)))
 
     trees = {}
 
     def get_tree(c, sel):
         if c not in trees:
             idx = np.unique(tri[sel])
-            remap = -np.ones(nv, dtype=np.int64)
+            remap = -np.ones(len(co), dtype=np.int64)
             remap[idx] = np.arange(len(idx))
-            local_tris = remap[tri[sel]]
-            trees[c] = (BVHTree.FromPolygons([tuple(v) for v in co[idx]], local_tris.tolist(), all_triangles=True), local_tris)
+            local = remap[tri[sel]]
+            trees[c] = (BVHTree.FromPolygons([tuple(v) for v in co[idx]], local.tolist(), all_triangles=True), weld[tri[sel]])
         return trees[c]
 
+    res['self_intersections'] = 0 if check_self_isect else None
     if check_self_isect:
         for c, sel, _, _ in comps:
-            # Skip single-triangle debris; check self-intersections inside each casting
-            if len(sel) < 4:
+            if len(sel) < 2:
                 continue
-            bvh, local_tris = get_tree(c, sel)
+            bvh, wt = get_tree(c, sel)
             raw = bvh.overlap(bvh)
             if not raw:
                 continue
@@ -344,14 +244,16 @@ def inspect_mesh(me, matrix_world=None, *, name='', allow_open=False, check_bvh=
             pairs = pairs[pairs[:, 0] < pairs[:, 1]]
             if not len(pairs):
                 continue
-            va = local_tris[pairs[:, 0]]
-            vb = local_tris[pairs[:, 1]]
+            va, vb = wt[pairs[:, 0]], wt[pairs[:, 1]]
             shared = (va[:, :, None] == vb[:, None, :]).any(axis=(1, 2))
             res['self_intersections'] += int((~shared).sum())
 
+    res['casting_intersections'] = 0
+    res['coplanar_mm2'] = 0.0
     for i, (ca, sa, la, ha) in enumerate(comps):
         for cb, sb, lb, hb in comps[i + 1:]:
-            if np.any(ha < lb - 1e-3) or np.any(hb < la - 1e-3):
+            # vertex bounds (not centroids): two lone crossing triangles must still be compared
+            if np.any(ha < lb - 1e-6) or np.any(hb < la - 1e-6):
                 continue
             ta, _ = get_tree(ca, sa)
             tb, _ = get_tree(cb, sb)
@@ -360,11 +262,11 @@ def inspect_mesh(me, matrix_world=None, *, name='', allow_open=False, check_bvh=
                 res['casting_intersections'] += len(hits)
                 ma, ca_pos = info[ca]
                 mb, cb_pos = info[cb]
-                pair_rec = {'hits': len(hits), 'obj': name, 'a': (ma, ca_pos), 'b': (mb, cb_pos)}
+                rec = {'hits': len(hits), 'obj': name, 'a': (ma, ca_pos), 'b': (mb, cb_pos)}
                 if frozenset((ma, mb)) in INTENTIONAL_RELIEF_PAIRS:
-                    res['relief_seat_pairs'].append(pair_rec)
+                    res['relief_seat_pairs'].append(rec)
                 else:
-                    res['suspicious_pairs'].append(pair_rec)
+                    res['suspicious_pairs'].append(rec)
             for s, (q, sq, lq, hq) in ((sa, (cb, sb, lb, hb)), (sb, (ca, sa, la, ha))):
                 s = s[np.all((cen[s] > lq - 2e-3) & (cen[s] < hq + 2e-3), axis=1)]
                 if not len(s):
@@ -374,9 +276,31 @@ def inspect_mesh(me, matrix_world=None, *, name='', allow_open=False, check_bvh=
                     loc, nrm, _, _ = tq.find_nearest(Vector(cen[k]), 4e-5)
                     if loc is not None and abs(float(np.dot(fn[k], np.array(nrm)))) > 0.995:
                         res['coplanar_mm2'] += float(area2[k]) * 0.5 * 1e6
-
     res['coplanar_mm2'] = round(res['coplanar_mm2'], 3)
-    return res
+
+
+def policy_metrics(res):
+    """Maps an inspect_mesh result onto the policy checks (None = not checked)."""
+    if res is None:
+        return {}
+    if res.get('empty_evaluated') or res.get('empty'):
+        return {'empty_mesh': 1}
+    sp = res.get('suspicious_pairs')
+    return {
+        'empty_mesh': 0,
+        'open_edges': res['unintentional_open_edges'],
+        'nonmanifold_edges': res['nonmanifold_edges'],
+        'flipped_edges': res['flipped_edges'],
+        'inverted_components': res['inverted_components'],
+        'loose_geometry': res['loose_verts'] + res['loose_edges'],
+        'degenerate_tris': res['degenerate_faces'],
+        'null_normals': res['null_corner_normals'],
+        'duplicate_verts': res['duplicate_verts'],
+        'normal_vs_winding': res['normal_vs_winding'],
+        'self_intersections': res['self_intersections'],
+        'suspicious_intersections': None if sp is None else len(sp),
+        'coplanar_mm2': res['coplanar_mm2'],
+    }
 
 
 def _has_solidify(ob):
@@ -396,13 +320,11 @@ def audit_object(ob, depsgraph=None, *, policy=None, check_bvh=True, check_self_
     if ob.type == 'MESH':
         base_res = inspect_mesh(
             ob.data, ob.matrix_world, name=ob.name, allow_open=allow_open_base,
-            check_bvh=check_bvh if not has_mods else False,
-            check_self_isect=check_self_isect if not has_mods else False,
+            check_bvh=check_bvh and not has_mods, check_self_isect=check_self_isect and not has_mods,
         )
 
     if ob.type == 'MESH' and not has_mods and base_res is not None:
-        # No modifiers: evaluated geometry is identical to base; avoid needless Depsgraph to_mesh()
-        # duplication on multi-million-triangle meshes.
+        # No modifiers: the evaluated geometry is the base geometry.
         eval_res = dict(base_res)
         eval_res['allow_open'] = allow_open_eval
         eval_res['unintentional_open_edges'] = 0 if allow_open_eval else eval_res['open_edges']
@@ -421,9 +343,8 @@ def audit_object(ob, depsgraph=None, *, policy=None, check_bvh=True, check_self_
         finally:
             eval_ob.to_mesh_clear()
 
-    # Track modifier regressions (defects introduced between base and evaluated)
     regressions = []
-    if base_res is not None and len(ob.modifiers) and not eval_res.get('empty_evaluated'):
+    if base_res is not None and has_mods and not eval_res.get('empty_evaluated'):
         for key in ('nonmanifold_edges', 'flipped_edges', 'loose_verts', 'loose_edges', 'degenerate_faces', 'null_corner_normals'):
             if eval_res.get(key, 0) > base_res.get(key, 0):
                 regressions.append(f'{key}: {base_res.get(key, 0)} -> {eval_res.get(key, 0)}')
@@ -440,26 +361,44 @@ def audit_object(ob, depsgraph=None, *, policy=None, check_bvh=True, check_self_
     }
 
 
+def _basis(ob):
+    loc, rot, scl = ob.matrix_basis.decompose()
+    return loc, rot.normalized(), scl
+
+
+def quat_angle(q1, q2):
+    """Angle in radians between two rotations given as (w, x, y, z); q and -q are the same."""
+    a = np.asarray(q1, dtype=np.float64)
+    b = np.asarray(q2, dtype=np.float64)
+    a = a / max(np.linalg.norm(a), 1e-300)
+    b = b / max(np.linalg.norm(b), 1e-300)
+    return 2.0 * math.acos(min(1.0, abs(float(np.dot(a, b)))))
+
+
 def capture_hierarchy(objs):
-    """Snapshots exact hierarchy, parent links, local transforms, and pivots for regression checks."""
+    """Snapshot of hierarchy, parents and local transforms (pivots), whatever the rotation mode."""
     snap = {}
     bpy.context.view_layer.update()
     for ob in objs:
         if ob.get(HELPER_PROP):
             continue
+        loc, rot, scl = _basis(ob)
         snap[ob.name] = {
             'type': ob.type,
             'parent': ob.parent.name if ob.parent else None,
-            'location': [round(float(x), 6) for x in ob.location],
-            'rotation_euler': [round(float(x), 6) for x in ob.rotation_euler],
-            'scale': [round(float(x), 6) for x in ob.scale],
+            'location': [round(float(x), 7) for x in loc],
+            'rotation_quaternion': [round(float(x), 7) for x in rot],
+            'scale': [round(float(x), 7) for x in scl],
         }
     return snap
 
 
 def audit_hierarchy(objs, *, required=None, expected_children=None, pivot_baseline=None,
-                    tol=1e-4, scale_tol=1e-4):
-    """Validates hierarchy, parent-child links, transforms, negative scales, and pivot stability."""
+                    tol=1e-4, scale_tol=1e-4, angle_tol=math.radians(0.01)):
+    """Validates hierarchy, parent-child links, transforms, negative scales, and pivot stability.
+
+    With a pivot baseline (capture_hierarchy), every baseline node must exist with the same
+    parent, location, rotation (compared as quaternions, q == -q) and scale."""
     errors = []
     warnings = []
     bpy.context.view_layer.update()
@@ -475,6 +414,8 @@ def audit_hierarchy(objs, *, required=None, expected_children=None, pivot_baseli
         for parent_name, children in expected_children.items():
             p = by_name.get(parent_name)
             if p is None:
+                if required is not None:
+                    errors.append(f'hierarchy: parent {parent_name} missing')
                 continue
             actual = {c.name for c in p.children if not c.get(HELPER_PROP)}
             missing_ch = sorted(set(children) - actual)
@@ -489,9 +430,9 @@ def audit_hierarchy(objs, *, required=None, expected_children=None, pivot_baseli
         det = float(np.linalg.det(mw[:3, :3]))
         if det < -1e-9:
             errors.append(f'transform: {ob.name} has negative scale determinant ({det:.4f}), which flips normals')
-        sx, sy, sz = (float(v) for v in ob.scale)
-        if any(abs(s - 1.0) > scale_tol for s in (sx, sy, sz)):
-            warnings.append(f'transform: {ob.name} has non-unit scale ({sx:.4f}, {sy:.4f}, {sz:.4f})')
+        _, _, scl = _basis(ob)
+        if any(abs(float(s) - 1.0) > scale_tol for s in scl):
+            warnings.append(f'transform: {ob.name} has non-unit scale ({scl[0]:.4f}, {scl[1]:.4f}, {scl[2]:.4f})')
 
     if pivot_baseline:
         for name, ref in pivot_baseline.items():
@@ -502,15 +443,22 @@ def audit_hierarchy(objs, *, required=None, expected_children=None, pivot_baseli
             actual_parent = ob.parent.name if ob.parent else None
             if actual_parent != ref.get('parent'):
                 errors.append(f'pivot: {name} parent changed ({ref.get("parent")} -> {actual_parent})')
-            loc_diff = max(abs(float(a) - float(b)) for a, b in zip(ob.location, ref['location']))
-            rot_diff = max(abs(float(a) - float(b)) for a, b in zip(ob.rotation_euler, ref['rotation_euler']))
-            scl_diff = max(abs(float(a) - float(b)) for a, b in zip(ob.scale, ref['scale']))
+            loc, rot, scl = _basis(ob)
+            loc_diff = max(abs(float(a) - float(b)) for a, b in zip(loc, ref['location']))
+            if 'rotation_quaternion' in ref:
+                ang = quat_angle(tuple(rot), ref['rotation_quaternion'])
+            else:
+                ang = max(abs(float(a) - float(b)) for a, b in zip(ob.rotation_euler, ref['rotation_euler']))
+            scl_diff = max(abs(float(a) - float(b)) for a, b in zip(scl, ref['scale']))
             if loc_diff > tol:
                 errors.append(f'pivot: {name} location shifted by {loc_diff*1000:.3f} mm')
-            if rot_diff > tol:
-                errors.append(f'pivot: {name} rotation shifted by {math.degrees(rot_diff):.3f} deg')
+            if ang > angle_tol:
+                errors.append(f'pivot: {name} rotation shifted by {math.degrees(ang):.3f} deg')
             if scl_diff > scale_tol:
                 errors.append(f'pivot: {name} scale shifted by {scl_diff:.4f}')
+        extra = sorted(set(by_name) - set(pivot_baseline))
+        if extra:
+            warnings.append(f'pivot: nodes not in the baseline: {extra[:10]}')
 
     return errors, warnings
 
@@ -546,7 +494,7 @@ def _cross_object_intersections(objs, depsgraph=None):
     clashes = []
     for i, (na, la, ha, ta) in enumerate(entries):
         for nb, lb, hb, tb in entries[i + 1:]:
-            if np.any(ha < lb - 1e-3) or np.any(hb < la - 1e-3):
+            if np.any(ha < lb - 1e-6) or np.any(hb < la - 1e-6):
                 continue
             hits = ta.overlap(tb)
             if hits:
@@ -554,139 +502,74 @@ def _cross_object_intersections(objs, depsgraph=None):
     return clashes
 
 
-def _classify_object_result(obj_res, policy):
-    """Splits an object's evaluated audit metrics into CRITICAL errors vs contextualized WARNINGS."""
-    critical = []
-    warnings = []
-    name = obj_res['name']
-    ev = obj_res['evaluated']
+def audit_scene(objs, *, policy=None, required=None, expected_children=None, pivot_baseline=None,
+                exceptions=None, profile=None, absolute=False):
+    """Stages 1 and 2 (base + evaluated) audit of a list of Blender objects, approved by policy.py.
 
-    if ev.get('empty_evaluated'):
-        critical.append(f'{name}: evaluated geometry is empty')
-        return critical, warnings
-
-    # 1. Non-manifold edges
-    nm = ev['nonmanifold_edges']
-    nm_ceil = policy.legacy_nonmanifold_ceiling.get(name, 0)
-    if nm > nm_ceil:
-        critical.append(f'{name}: {nm} non-manifold edges (limit {nm_ceil})')
-    elif nm > 0:
-        warnings.append(f'{name}: {nm} legacy non-manifold edges (pre-existing, ceiling {nm_ceil})')
-
-    # 2. Unintentional open edges vs intentional open shells
-    uopen = ev['unintentional_open_edges']
-    open_ceil = policy.legacy_open_ceiling.get(name, 0)
-    if uopen > open_ceil:
-        critical.append(f'{name}: {uopen} unintentional open edges (limit {open_ceil})')
-    elif uopen > 0:
-        warnings.append(f'{name}: {uopen} legacy open edges (pre-existing, ceiling {open_ceil})')
-    elif ev['allow_open'] and ev['open_edges'] > 0:
-        warnings.append(f'{name}: {ev["open_edges"]} intentional open-shell border edges (allowed)')
-
-    # 3. Loose vertices & edges
-    if ev['loose_verts'] or ev['loose_edges']:
-        critical.append(f'{name}: loose geometry ({ev["loose_verts"]} verts, {ev["loose_edges"]} edges)')
-
-    # 4. Degenerate faces
-    dg = ev['degenerate_faces']
-    dg_ceil = policy.legacy_degenerate_ceiling.get(name, 0)
-    if dg > dg_ceil:
-        critical.append(f'{name}: {dg} degenerate triangles (area < 1e-12 m^2)')
-    elif dg > 0:
-        warnings.append(f'{name}: {dg} degenerate triangles (within ceiling {dg_ceil})')
-
-    # 5. Inconsistent normals
-    if ev['inverted_components']:
-        critical.append(f'{name}: {ev["inverted_components"]} inverted closed component(s)')
-    fl = ev['flipped_edges']
-    fl_ceil = policy.legacy_flipped_ceiling.get(name, 0)
-    if fl > fl_ceil:
-        critical.append(f'{name}: {fl} flipped manifold edges (limit {fl_ceil})')
-    elif fl > 0:
-        warnings.append(f'{name}: {fl} legacy flipped manifold edges (pre-existing, ceiling {fl_ceil})')
-    if ev['null_corner_normals']:
-        critical.append(f'{name}: {ev["null_corner_normals"]} faces with null corner normals (GPU NaN risk)')
-    if ev['normal_vs_winding']:
-        warnings.append(f'{name}: {ev["normal_vs_winding"]} corner normals opposing triangle winding')
-
-    # 6. Modifier regressions
-    if obj_res['modifier_regressions']:
-        warnings.append(f'{name}: modifier changes ({", ".join(obj_res["modifier_regressions"])})')
-
-    # 7. Self-intersections
-    si = ev['self_intersections']
-    if policy.self_isect_critical_limit is not None and si > policy.self_isect_critical_limit:
-        critical.append(f'{name}: {si} self-intersecting triangle pairs')
-    elif si >= policy.self_isect_warn_min:
-        warnings.append(f'{name}: {si} self-intersecting triangle pairs within castings')
-
-    # 8. Coplanar overlaps (Z-fighting)
-    if ev['coplanar_mm2'] >= policy.coplanar_warn_mm2:
-        warnings.append(f'{name}: {ev["coplanar_mm2"]:.1f} mm^2 coplanar overlap (Z-fighting risk)')
-
-    # 9. Suspicious same-material cross-component intersections
-    if ev['suspicious_pairs']:
-        top = sorted(ev['suspicious_pairs'], key=lambda p: -p['hits'])[:3]
-        desc = ', '.join(f'{p["a"][0]}x{p["b"][0]}({p["hits"]})' for p in top)
-        warnings.append(f'{name}: {len(ev["suspicious_pairs"])} same-slot/unexpected casting intersections ({desc})')
-
-    return critical, warnings
-
-
-def audit_scene(objs, *, policy=None, required=None, expected_children=None, pivot_baseline=None):
-    """Full 2-stage (base + evaluated) geometry & hierarchy audit over a list of Blender objects."""
+    exceptions: policy.ExceptionTable (legacy nodes only); profile: 'lod0' | 'lod1' | 'lod2' |
+    None; absolute: ignore every exception."""
     policy = policy or AuditPolicy()
     dg = bpy.context.evaluated_depsgraph_get()
-
-    critical = []
-    warnings = []
-    objects_report = []
 
     h_err, h_warn = audit_hierarchy(
         objs, required=required, expected_children=expected_children,
         pivot_baseline=pivot_baseline, tol=policy.pivot_tol, scale_tol=policy.scale_tol,
     )
-    critical.extend(h_err)
-    warnings.extend(h_warn)
-
+    findings = []
+    objects_report = []
     for ob in objs:
         if ob.get(HELPER_PROP) or ob.type not in ('MESH', 'CURVE'):
             continue
-        res = audit_object(
-            ob, depsgraph=dg, policy=policy,
-            check_bvh=policy.check_bvh, check_self_isect=policy.check_self_isect,
-        )
+        res = audit_object(ob, depsgraph=dg, policy=policy,
+                           check_bvh=policy.check_bvh, check_self_isect=policy.check_self_isect)
         objects_report.append(res)
-        c, w = _classify_object_result(res, policy)
-        critical.extend(c)
-        warnings.extend(w)
+        for stage in ('base', 'evaluated'):
+            m = policy_metrics(res[stage])
+            if m:
+                findings += ak_policy.evaluate_node(ob.name, stage, m, exceptions=exceptions,
+                                                    profile=profile, absolute=absolute)
 
+    warnings = list(h_warn)
     cross_obj = []
     if policy.check_cross_object_isect:
         cross_obj = _cross_object_intersections(objs, depsgraph=dg)
         for cl in cross_obj:
             warnings.append(f'cross-object: {cl["a"]} x {cl["b"]} ({cl["hits"]} intersecting tri pairs)')
 
+    status, counts = ak_policy.summarize(findings)
+    if h_err:
+        status = ak_policy.FAIL
+    critical = list(h_err) + [ak_policy.format_finding(f) for f in findings if f['status'] == ak_policy.FAIL]
+    warnings += [ak_policy.format_finding(f) for f in findings if f['status'] == ak_policy.WARNING]
+
+    def total(key):
+        vals = [r['evaluated'].get(key, 0) for r in objects_report if not r['evaluated'].get('empty_evaluated')]
+        return None if any(v is None for v in vals) else sum(vals)
+
     summary = {
         'objects_audited': len(objects_report),
         'tris_evaluated': sum(r['evaluated'].get('tris', 0) for r in objects_report),
-        'nonmanifold_edges': sum(r['evaluated'].get('nonmanifold_edges', 0) for r in objects_report),
-        'unintentional_open_edges': sum(r['evaluated'].get('unintentional_open_edges', 0) for r in objects_report),
-        'loose_verts': sum(r['evaluated'].get('loose_verts', 0) for r in objects_report),
-        'degenerate_faces': sum(r['evaluated'].get('degenerate_faces', 0) for r in objects_report),
-        'inverted_components': sum(r['evaluated'].get('inverted_components', 0) for r in objects_report),
-        'flipped_edges': sum(r['evaluated'].get('flipped_edges', 0) for r in objects_report),
-        'null_corner_normals': sum(r['evaluated'].get('null_corner_normals', 0) for r in objects_report),
-        'self_intersections': sum(r['evaluated'].get('self_intersections', 0) for r in objects_report),
-        'coplanar_mm2': round(sum(r['evaluated'].get('coplanar_mm2', 0.0) for r in objects_report), 2),
+        'nonmanifold_edges': total('nonmanifold_edges'),
+        'unintentional_open_edges': total('unintentional_open_edges'),
+        'loose_verts': total('loose_verts'),
+        'degenerate_faces': total('degenerate_faces'),
+        'inverted_components': total('inverted_components'),
+        'flipped_edges': total('flipped_edges'),
+        'null_corner_normals': total('null_corner_normals'),
+        'self_intersections': total('self_intersections'),
+        'coplanar_mm2': total('coplanar_mm2'),
+        'status': status,
+        'status_counts': counts,
         'critical_count': len(critical),
         'warning_count': len(warnings),
     }
-
     return {
         'summary': summary,
+        'status': status,
+        'findings': findings,
         'critical': critical,
         'warnings': warnings,
+        'hierarchy_errors': h_err,
         'objects': objects_report,
         'cross_object_intersections': cross_obj,
     }
@@ -694,15 +577,15 @@ def audit_scene(objs, *, policy=None, required=None, expected_children=None, piv
 
 def print_audit_report(report, prefix='[audit]', max_warnings=30):
     s = report['summary']
+
+    def show(v, fmt='{}'):
+        return 'n/c' if v is None else fmt.format(v)
     print(f'{prefix} {s["objects_audited"]} objs | {s["tris_evaluated"]:,} eval tris | '
-          f'nonman={s["nonmanifold_edges"]} open={s["unintentional_open_edges"]} '
-          f'looseV={s["loose_verts"]} degen={s["degenerate_faces"]} inv={s["inverted_components"]} '
-          f'flip={s["flipped_edges"]} nullN={s["null_corner_normals"]} '
-          f'selfIsect={s["self_intersections"]} copl={s["coplanar_mm2"]:.1f}mm2 | '
-          f'CRITICAL={s["critical_count"]} WARN={s["warning_count"]}', flush=True)
-    for w in report['warnings'][:max_warnings]:
-        print(f'{prefix} WARN: {w}', flush=True)
-    if len(report['warnings']) > max_warnings:
-        print(f'{prefix} WARN: ... and {len(report["warnings"]) - max_warnings} more warnings', flush=True)
-    for c in report['critical']:
-        print(f'{prefix} CRITICAL: {c}', flush=True)
+          f'nonman={show(s["nonmanifold_edges"])} open={show(s["unintentional_open_edges"])} '
+          f'looseV={show(s["loose_verts"])} degen={show(s["degenerate_faces"])} inv={show(s["inverted_components"])} '
+          f'flip={show(s["flipped_edges"])} nullN={show(s["null_corner_normals"])} '
+          f'selfIsect={show(s["self_intersections"])} copl={show(s["coplanar_mm2"], "{:.1f}mm2")} | '
+          f'{s["status"]} CRITICAL={s["critical_count"]} WARN={s["warning_count"]}', flush=True)
+    for e in report.get('hierarchy_errors', ()):
+        print(f'{prefix} FAIL hierarchy: {e}', flush=True)
+    ak_policy.print_findings(report.get('findings', []), prefix=prefix, max_lines=max_warnings)

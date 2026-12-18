@@ -1,0 +1,262 @@
+{
+ "_doc": "Exceções registradas da política de auditoria de Sagitário (tools/blender/armorkit/policy.py; docs/pipeline-das-armaduras.md, 8.3). Só peças legadas fora do kit.premium. Cada contagem é exata por estágio (base, evaluated, glb) e perfil (lod0, lod1, lod2): acima dela o build falha; abaixo, o build avisa para baixar o número. Gerado pela medição de 17/12/2026 sobre o build de 41f819a.",
+ "legacy_nodes": [
+  "caixa_corpo",
+  "caixa_frente",
+  "caixa_tampa",
+  "estrutura_corpo",
+  "estrutura_pernas"
+ ],
+ "exceptions": [
+  {
+   "node": "caixa_corpo",
+   "check": "nonmanifold_edges",
+   "reason": "Caixa de Pandora (box.py): arestas compartilhadas por três faces onde frisos encostam no corpo. Na GLB a quantização Draco funde vértices próximos e acrescenta arestas (Full 141 na fonte, 231 na GLB).",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 141,
+     "lod1": 17,
+     "lod2": 6
+    },
+    "evaluated": {
+     "lod0": 141,
+     "lod1": 17,
+     "lod2": 6
+    },
+    "glb": {
+     "lod0": 231,
+     "lod1": 17,
+     "lod2": 16
+    }
+   }
+  },
+  {
+   "node": "caixa_corpo",
+   "check": "open_edges",
+   "reason": "Caixa de Pandora, peça legada fora do kit.premium (box.py): frisos e colunas sobrepostos sem solda deixam bordas abertas.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 18,
+     "lod1": 39,
+     "lod2": 10
+    },
+    "evaluated": {
+     "lod0": 18,
+     "lod1": 39,
+     "lod2": 10
+    },
+    "glb": {
+     "lod0": 6,
+     "lod1": 39,
+     "lod2": 10
+    }
+   }
+  },
+  {
+   "node": "caixa_frente",
+   "check": "flipped_edges",
+   "reason": "Porta da Caixa de Pandora (relief.py): triângulos do relevo do centauro com orientação trocada em relação aos vizinhos. Medido pela revisão independente: 648 em main e 186 nesta branch (Full).",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 186,
+     "lod1": 30,
+     "lod2": 40
+    },
+    "evaluated": {
+     "lod0": 186,
+     "lod1": 30,
+     "lod2": 40
+    },
+    "glb": {
+     "lod0": 186,
+     "lod1": 30,
+     "lod2": 40
+    }
+   }
+  },
+  {
+   "node": "caixa_frente",
+   "check": "nonmanifold_edges",
+   "reason": "Porta da Caixa de Pandora (relief.py): arestas compartilhadas por três faces no relevo do centauro.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 34,
+     "lod1": 2
+    },
+    "evaluated": {
+     "lod0": 34,
+     "lod1": 2
+    },
+    "glb": {
+     "lod0": 34,
+     "lod1": 2
+    }
+   }
+  },
+  {
+   "node": "caixa_frente",
+   "check": "open_edges",
+   "reason": "Porta da Caixa de Pandora (box.py e relief.py): bordas abertas no relevo do centauro.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 80,
+     "lod1": 17,
+     "lod2": 16
+    },
+    "evaluated": {
+     "lod0": 80,
+     "lod1": 17,
+     "lod2": 16
+    },
+    "glb": {
+     "lod0": 80,
+     "lod1": 17,
+     "lod2": 16
+    }
+   }
+  },
+  {
+   "node": "caixa_tampa",
+   "check": "nonmanifold_edges",
+   "reason": "Tampa da Caixa de Pandora (box.py): frisos retos encostados na tampa. Na GLB a quantização Draco acrescenta arestas (Full 100 na fonte, 117 na GLB).",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 100,
+     "lod1": 56,
+     "lod2": 9
+    },
+    "evaluated": {
+     "lod0": 100,
+     "lod1": 56,
+     "lod2": 9
+    },
+    "glb": {
+     "lod0": 117,
+     "lod1": 56,
+     "lod2": 9
+    }
+   }
+  },
+  {
+   "node": "caixa_tampa",
+   "check": "open_edges",
+   "reason": "Tampa da Caixa de Pandora (box.py): frisos e molduras sem solda.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 48,
+     "lod1": 12,
+     "lod2": 8
+    },
+    "evaluated": {
+     "lod0": 48,
+     "lod1": 12,
+     "lod2": 8
+    },
+    "glb": {
+     "lod0": 48,
+     "lod1": 12,
+     "lod2": 8
+    }
+   }
+  },
+  {
+   "node": "estrutura_corpo",
+   "check": "nonmanifold_edges",
+   "reason": "Estrutura do totem (frame.py): encaixes de lâminas sobrepostas sem solda.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 549,
+     "lod1": 388,
+     "lod2": 12
+    },
+    "evaluated": {
+     "lod0": 549,
+     "lod1": 388,
+     "lod2": 12
+    },
+    "glb": {
+     "lod0": 549,
+     "lod1": 388,
+     "lod2": 12
+    }
+   }
+  },
+  {
+   "node": "estrutura_corpo",
+   "check": "open_edges",
+   "reason": "Estrutura do totem (frame.py), legada: lâminas da barda abertas por dentro, escondidas sob as peças na forma Objeto.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 639,
+     "lod1": 384,
+     "lod2": 202
+    },
+    "evaluated": {
+     "lod0": 639,
+     "lod1": 384,
+     "lod2": 202
+    },
+    "glb": {
+     "lod0": 639,
+     "lod1": 384,
+     "lod2": 202
+    }
+   }
+  },
+  {
+   "node": "estrutura_pernas",
+   "check": "nonmanifold_edges",
+   "reason": "Pernas da estrutura do totem (frame.py): encaixes de lâminas sobrepostas sem solda.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 781,
+     "lod1": 664,
+     "lod2": 195
+    },
+    "evaluated": {
+     "lod0": 781,
+     "lod1": 664,
+     "lod2": 195
+    },
+    "glb": {
+     "lod0": 781,
+     "lod1": 664,
+     "lod2": 195
+    }
+   }
+  },
+  {
+   "node": "estrutura_pernas",
+   "check": "open_edges",
+   "reason": "Pernas da estrutura do totem (frame.py): lâminas abertas por dentro.",
+   "since": "727cf71",
+   "limits": {
+    "base": {
+     "lod0": 403,
+     "lod1": 297,
+     "lod2": 82
+    },
+    "evaluated": {
+     "lod0": 403,
+     "lod1": 297,
+     "lod2": 82
+    },
+    "glb": {
+     "lod0": 403,
+     "lod1": 297,
+     "lod2": 82
+    }
+   }
+  }
+ ]
+}

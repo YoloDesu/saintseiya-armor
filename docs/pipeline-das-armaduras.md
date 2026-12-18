@@ -235,7 +235,7 @@ Resultados de `qa_closeup.py` antes do Draco, em `DETAIL=0.5`. A segunda coluna 
 
 Na perneira, quase toda a área residual fica entre a quilha e a casca; na manopla (14,3 mm²) e na asa (422,5 mm²), toda a área residual está oculta no interior dos encaixes (moldura sobre o escudo dorsal e raízes imbricadas das coberturas sob o arco). O diagnóstico por peça não verifica colisões entre nós durante toda a animação. Confira também as poses no visualizador e as normais do GLB decodificado com `tools/qa/glb_geometry_audit.py`. Ao importar o GLB, o Blender separa vértices de materiais e normais diferentes. A contagem de bordas do arquivo importado não equivale à de aberturas da malha antes da exportação.
 
-Depois da compressão, nos 32 nós das peças vestidas revisadas, `glb_geometry_audit.py` registrou 11 triângulos degenerados no completo (5 no peitoral, 2 no elmo, 2 no coxal e 2 na perneira; todos os 19 nós da asa, ombreira, braçadeira de bíceps, bracelete e manopla em zero) e nenhum no leve. Esses nós têm zero normais nulas e zero arestas com orientação invertida nos dois níveis. A contagem de normais de canto contrárias à face ficou em 188 no completo (0 na manopla, na braçadeira de bíceps e no bracelete; 7 nos 19 nós da asa; 8 na ombreira; 19 no peitoral; 50 no elmo) e 20 no leve (0 na manopla e nos 19 nós da asa; 7 no elmo). As quatro normais nulas do arquivo completo já existiam em `estrutura_pernas`, fora das peças vestidas.
+Medição histórica (`a62ddc6`, modelo de 10 milhões de triângulos, auditor anterior à correção da seção 8.3): depois da compressão, nos 32 nós das peças vestidas revisadas, `glb_geometry_audit.py` registrou 11 triângulos degenerados no completo (5 no peitoral, 2 no elmo, 2 no coxal e 2 na perneira; todos os 19 nós da asa, ombreira, braçadeira de bíceps, bracelete e manopla em zero) e nenhum no leve. Esses nós têm zero normais nulas e zero arestas com orientação invertida nos dois níveis. A contagem de normais de canto contrárias à face ficou em 188 no completo (0 na manopla, na braçadeira de bíceps e no bracelete; 7 nos 19 nós da asa; 8 na ombreira; 19 no peitoral; 50 no elmo) e 20 no leve (0 na manopla e nos 19 nós da asa; 7 no elmo). As quatro normais nulas do arquivo completo já existiam em `estrutura_pernas`, fora das peças vestidas.
 
 #### Roteiro para converter a próxima peça
 
@@ -326,10 +326,10 @@ Toda iteração passa por estas etapas, nesta ordem:
 
 1. **Prévias por peça** no Blender, já com o bake:
    `blender -b --factory-startup -P tools/blender/build_sagittarius.py -- --only peitoral --preview <pasta> --views 20:8,150:10 --size 800`
-2. **Auditoria de malha em 3 estágios (`armorkit/audit.py`, `blend.audit` e `glb_geometry_audit.py`):** o build valida automaticamente a geometria base e a geometria avaliada via `Depsgraph` (`evaluated_get().to_mesh()`, cobrindo modificadores, curvas e Geometry Nodes): arestas não-manifold, aberturas não intencionais (distinguindo cascas marcadas com `mark_open_shell`), vértices soltos, faces degeneradas, normais invertidas/nulas e integridade de hierarquia/pivôs falham o build automaticamente nas peças de armadura (`--deep-audit` habilita BVH de autointerseção e coplanaridade). Nas peças em desenvolvimento, use `qa_closeup.py --shots` (5 modos: `studio`, `clay`, `matcap`, `zebra`, `wireframe`) e `live.audit(root)` no Blender MCP; após exportar, confirme o GLB decodificado com `tools/qa/glb_geometry_audit.py --strict`. As capturas da zebra lado a lado não podem mostrar dobras.
-3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas, nas duas versões. Depois, `python tools/qa/glb_diff.py tmp/antes.glb public/models/<glb> --expect <nós>` confirma que só os nós esperados mudaram (o antes sai de `git show HEAD:public/models/<glb>`).
+2. **Auditoria em 3 estágios com uma política só (seção 8.3).** O build audita a geometria base e a avaliada pelo `Depsgraph` antes do bake, inclusive a pilha não destrutiva da perneira híbrida antes da fusão, e depois a GLB exportada e decodificada, com o contrato de nós. A GLB sai num arquivo `.staged.glb` e só substitui o destino quando o resultado não é FAIL. Nas peças em desenvolvimento, use `qa_closeup.py --shots` (5 modos: `studio`, `clay`, `matcap`, `zebra`, `wireframe`) e `live.audit(root)` no Blender MCP. As capturas da zebra lado a lado não podem mostrar dobras. A suíte de regressão do auditor roda com `blender -b --factory-startup --python-exit-code 1 -P tools/blender/tests/test_audit.py`.
+3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas. O estágio 3 compara ainda o grafo inteiro com `sagittarius/glb_contract.json`. Depois, `python tools/qa/glb_diff.py tmp/antes.glb public/models/<glb> --expect <nós>` confirma que só os nós esperados mudaram (o antes sai de `git show HEAD:public/models/<glb>`).
 4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
-5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 35 cenas, incluindo a clássica inteira, as costas nas duas formas e os closes das peças (inclusive emblema do peito, punho externo do bracelete e dorso da manopla). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
+5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 31 cenas, incluindo a clássica inteira, as costas nas duas formas e os closes das peças (inclusive emblema do peito, punho externo do bracelete e dorso da manopla). O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
    - `SHOT_ONLY=classica-perto,montada node tools/qa/viewer-shots.mjs <pasta>` roda só essas cenas.
    - Uma cena com `focus: '<peça>'` abre o site com `?debug=1` e enquadra a peça pelo "focar componente…" do painel, que some da captura com o resto da interface. As setas e o zoom só giram em volta do alvo fixo na cintura, então não servem para enquadrar o peito.
    - **Antes e depois no próprio site.** O servidor de QA lê os modelos de `public/models/` e a aplicação de `dist/`. Capture a referência antes de substituir o GLB em `public/models/`. Repita as mesmas cenas em outra pasta após a troca. Recompile para atualizar também os modelos distribuídos em `dist/`.
@@ -381,6 +381,52 @@ Ao terminar, remova a cena de trabalho (`bpy.data.scenes.remove`) se o usuário 
 O número do `viewer-shots.mjs` depende do que mais usa a placa de vídeo. Neste trabalho, a mesma cena, sem nenhuma mudança, caiu de 180 para 27 quadros/s em execuções seguidas, com um Blender pesado aberto. A primeira cena de uma execução também sai mais lenta (navegador frio).
 - Para comparar dois GLBs, alterne antigo e novo na mesma sessão e inclua uma cena de controle que não mudou (`caixa`, por exemplo, quando a caixa não mudou). Compare a razão entre a cena medida e a de controle, não o número absoluto.
 - O valor de referência é o de uma execução completa com a máquina livre.
+- `perf-benchmark.mjs --lod full|lite` mede os GLBs que o site distribui. O Medium (LOD1) não é distribuído: `--lod medium` exige `--model-override <medium.glb>` e o serve no lugar do completo. O relatório grava o perfil efetivo, o arquivo, o tamanho, o SHA-256 e os triângulos, e a medição para se a página carregar outro arquivo.
+
+### 8.3 Política de auditoria
+
+Os três estágios medem a mesma coisa com o mesmo núcleo (`armorkit/topology.py`) e são aprovados pela mesma política (`armorkit/policy.py`):
+
+| Estágio | O que mede | Onde |
+| --- | --- | --- |
+| 1. Base | `ob.data` de cada objeto (e de cada parte da perneira híbrida antes da fusão, como `rig:<parte>`) | `armorkit/audit.py` |
+| 2. Avaliado | a malha do `Depsgraph`, com modificadores, curvas e Geometry Nodes | `armorkit/audit.py` |
+| 3. GLB | o arquivo exportado, decodificado pelo importador do Blender e pelo decodificador Draco do próprio site | `armorkit/glb_audit.py`, `tools/qa/glb_decode_check.cjs` |
+
+**Como se mede.** Vértices com posição idêntica são soldados antes de julgar fechamento, orientação e volume: o glTF divide um vértice onde muda a normal ou o material, e a fonte pode ter duplicatas. Medir antes da solda escondia componentes invertidos e arestas trocadas atrás das divisões por material (bloqueador B02 da revisão de `727cf71`). Sobre a superfície soldada: arestas abertas, não-manifold e trocadas (dois triângulos percorrendo a aresta no mesmo sentido), componentes fechados com volume negativo (uma superfície voltada para dentro dentro de outro sólido é cavidade, não inversão), vértices e arestas soltos, triângulos de área zero e normais nulas. As verificações profundas (BVH: autointerseção, interseção entre componentes, sobreposição coplanar) só rodam com `--deep-audit` e, sem ele, aparecem como NOT_CHECKED, nunca como zero.
+
+**Costuras do Draco.** O Draco quantiza cada primitiva glTF numa grade própria, então as duas cópias de um vértice que fica na divisa entre `gold` e `inner` se afastam até meio passo de grade cada uma. O estágio 3 só aceita uma borda como costura com três provas: as duas primitivas comprimidas (extensão `KHR_draco_mesh_compression` no JSON e bits, origem e alcance da quantização lidos do próprio fluxo Draco), primitivas diferentes (uma grade só nunca separa um vértice) e as duas bordas correndo uma sobre a outra dentro de (passo A + passo B) / 2 por eixo. Uma fresta dentro de uma primitiva, ou numa GLB sem Draco, é sempre abertura real. Sem Node no PATH, a prova de compressão cai para a grade encontrada nas posições decodificadas, e as normais nulas ficam NOT_CHECKED (o importador do Blender troca normais nulas pela normal da face). Abaixo do passo de grade, uma fresta e uma costura não se distinguem na GLB; quem garante que a fonte não tem frestas são os estágios 1 e 2.
+
+**Triângulos de área zero na GLB.** Dentro de uma primitiva comprovadamente comprimida, viram `quantization_collapse` (aviso com contagem): uma aresta menor que o passo caiu num ponto só, ou um triângulo fino com altura menor que o passo ficou chato. Os estágios 1 e 2 reprovam qualquer degenerado na fonte, então num build aprovado essa é a única origem possível. Numa primitiva sem Draco, todo triângulo de área zero reprova.
+
+**Status.** Cada verificação de cada nó em cada estágio termina em um de cinco:
+
+| Status | Quando |
+| --- | --- |
+| PASS | medida e limpa |
+| WARNING | medida e não limpa numa verificação que não bloqueia (normais contra o enrolamento, duplicatas, colapso de quantização, interseções, coplanaridade, compressão sem prova) ou exceção registrada acima do medido (baixe o número) |
+| FAIL | medida e quebrada numa verificação que bloqueia: o build para |
+| NOT_CHECKED | não rodou; nunca conta como zero |
+| KNOWN_EXCEPTION | defeito bloqueante de uma peça legada com exatamente a contagem registrada |
+
+Bloqueiam: malha vazia, aberturas, não-manifold, arestas trocadas, componentes invertidos, geometria solta, degenerados (no estágio 3, os não explicados por quantização), normais nulas e qualquer quebra de hierarquia, pivô ou contrato.
+
+**Exceções.** Ficam em `sagittarius/audit_exceptions.json`, só para as peças em `legacy_nodes` (hoje `caixa_corpo`, `caixa_frente`, `caixa_tampa`, `estrutura_corpo`, `estrutura_pernas`, todas fora do `kit.premium`). Cada uma nomeia um nó, uma verificação bloqueante, o motivo e a contagem exata por estágio e perfil (`lod0`, `lod1`, `lod2`). Acima dela, FAIL. Abaixo, KNOWN_EXCEPTION com um aviso para baixar o número, para que a folga nunca esconda um defeito novo. Uma peça vestida não pode ter exceção, e o carregador recusa a tabela que tentar. Num build com outro `DETAIL` ou sem Draco o perfil é `custom` e nenhuma exceção vale.
+
+**Contrato de nós.** `sagittarius/glb_contract.json` guarda nome, pai, filhos, translação, rotação (quatérnio, com `q` e `-q` equivalentes), escala e materiais de cada um dos 43 nós. Os três perfis têm o mesmo grafo. O estágio 3 reprova qualquer diferença: sapata deslocada, peça girada, escala alterada, nó renomeado, perdido ou sobrando. Regenere o contrato só com uma mudança intencional de pivô ou hierarquia, revisada.
+
+**Comandos.**
+
+```bash
+# a suíte de regressão do auditor (casos positivos e negativos dos três estágios)
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/tests/test_audit.py
+# auditar uma GLB pronta; --strict sai com código 1 quando a política reprova (o que o build faz)
+blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit.py -- public/models/sagittarius-classic.glb tmp/glb.json --profile lod0 --strict
+# medição sem exceções (todo defeito conhecido reprova); nunca para publicar
+blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit.py -- public/models/sagittarius-classic.glb tmp/glb.json --absolute
+# build com os relatórios JSON dos estágios
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagittarius.py -- --out public/models/sagittarius-classic.glb --lite public/models/sagittarius-classic-lite.glb --audit-dir tmp/audit
+```
 
 ## 9. Orçamento
 
@@ -392,7 +438,7 @@ Na versão clássica (após tesselação adaptativa e simplificação seletiva; 
 
 O novo baseline oficial da Clássica é de `3,60M` tris (`8,97 MiB` GLB) no LOD0, `1,38M` (`4,60 MiB`) no LOD1 e `1,03M` (`3,80 MiB`) no LOD2, com tetos padronizados em `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris) e critérios completos de regressão em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). Nunca decime para gerar LODs: o Decimate entorta as normais 30–45° e o ouro mostra reflexos derretidos.
 
-A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: eram 10.317 degenerados e 96 normais nulas no GLB; em 16 bits são 614 e 6, por +0,95 MB.
+A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: no modelo de 10 milhões de triângulos anterior à tesselação adaptativa eram 10.317 degenerados e 96 normais nulas no GLB, e em 16 bits 614 e 6, por +0,95 MB. Na Clássica atual (3,60 milhões), o estágio 3 mede 68 colapsos de quantização e nenhuma normal nula no completo, 8 e 0 no médio, 6 e 0 no leve (seção 8.3).
 
 ## 10. Armadilhas conhecidas
 

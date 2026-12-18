@@ -9,8 +9,16 @@ The classic (the original anime design) is the only version; the Myth Cloth EX w
 Each piece is exported as a root node named after the piece (left-side pieces only: the web
 viewer mirrors them for the right side). Wing feathers are separate child nodes so the viewer
 can fan them open. Materials are named gold / trim / pale / dark and mapped to finishes in code.
+
+Every export goes through the three audit stages under one policy (armorkit/policy.py,
+docs/pipeline-das-armaduras.md 8.3): base and evaluated geometry before the bake, then the
+exported GLB (decoded, with the node contract in sagittarius/glb_contract.json). The GLB is
+written next to its destination and only replaces it when the policy result is not FAIL.
+Known defects of legacy props are registered, per stage and LOD, in
+sagittarius/audit_exceptions.json; --absolute-audit ignores them.
 """
 import argparse
+import json
 import math
 import os
 import sys
@@ -19,7 +27,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from armorkit import audit as ak_audit, bake, blend, kit, lod as ak_lod  # noqa: E402
+from armorkit import audit as ak_audit, bake, blend, glb_audit, kit, lod as ak_lod, policy as ak_policy  # noqa: E402
 from armorkit.kit import M  # noqa: E402
 from sagittarius import box, classic, frame, limbs, perneira_hybrid, torso, weapons, wings  # noqa: E402
 
@@ -135,8 +143,9 @@ CLOTH_SLOTS = {'gold', 'trim', 'pale', 'dark', 'gem', 'inner'}
 TOGETHER = ('estrutura', 'perneira')
 
 REQUIRED = ['elmo', 'peitoral', 'dorsal', 'dorsal_encaixes', 'cinturao', 'saiote', 'ombreira', 'ombreira_lames', 'bracelete', 'manopla', 'coxal',
-            'perneira', 'asa', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
-            'caixa_frente', 'estrutura_corpo', 'perneira_sapata'] + [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
+            'perneira', 'asa', 'asa_raiz', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
+            'caixa_frente', 'estrutura_corpo', 'estrutura_pernas', 'estrutura_cauda', 'perneira_sapata'] + \
+    [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
 
 REQUIRED_CHILDREN = {
@@ -145,19 +154,12 @@ REQUIRED_CHILDREN = {
     'dorsal': ['dorsal_encaixes'],
     'perneira': ['perneira_sapata'],
     'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
-    'estrutura': ['estrutura_corpo', 'estrutura_pernas'],
+    'estrutura': ['estrutura_corpo', 'estrutura_pernas', 'estrutura_cauda'],
 }
 
-# Pre-existing legacy ceilings for non-premium prop pieces from main (never for migrated/armor pieces).
-# Any armor piece has a strict zero-defect ceiling, and any regression on legacy props fails the build.
-LEGACY_AUDIT_CEILINGS = {
-    'nonmanifold': {'flecha': 40, 'caixa_corpo': 170, 'caixa_frente': 422, 'caixa_tampa': 150,
-                    'estrutura_corpo': 2751, 'estrutura_pernas': 2757},
-    'open': {'flecha': 100, 'caixa_corpo': 382, 'caixa_frente': 402, 'caixa_tampa': 204,
-             'estrutura_corpo': 1828, 'estrutura_pernas': 1326},
-    'flipped': {'caixa_corpo': 1762, 'caixa_frente': 648},
-    'degenerate': {'caixa_frente': 1, 'estrutura_pernas': 2},
-}
+# Registered defects of the legacy props (exact counts per stage and LOD) and the GLB node contract.
+AUDIT_EXCEPTIONS = os.path.join(HERE, 'sagittarius', 'audit_exceptions.json')
+GLB_CONTRACT = os.path.join(HERE, 'sagittarius', 'glb_contract.json')
 
 
 def verify_glb(path, expect_draco=True):
@@ -197,8 +199,11 @@ def main():
     ap.add_argument('--views', default='30:12,0:5,90:5,180:10')
     ap.add_argument('--size', type=int, default=520)
     ap.add_argument('--no-bake', action='store_true', help='skip the Cycles occlusion bake (fast drafts)')
-    ap.add_argument('--deep-audit', action='store_true', help='run full BVH self/coplanar/casting audit during build')
-    ap.add_argument('--strict-audit', action='store_true', help='disable legacy prop ceilings (all defects fail build)')
+    ap.add_argument('--deep-audit', action='store_true', help='also run the BVH checks (self-intersections, '
+                    'casting intersections, coplanar overlap); without it they are reported as NOT_CHECKED')
+    ap.add_argument('--absolute-audit', action='store_true', help='ignore the registered legacy exceptions '
+                    '(every known defect fails: a measurement, never a publishing build)')
+    ap.add_argument('--audit-dir', help='also write the audit reports (JSON) of each export into this folder')
     args = ap.parse_args(argv)
     if args.detail is not None:
         kit.DETAIL = args.detail
@@ -227,8 +232,28 @@ def main():
         build_and_export(names, args.lite, args, lod_id='lod2')
 
 
+def audit_profile(lod_id, use_draco=True):
+    """The LOD profile whose registered exceptions apply, or None for a custom build (another
+    DETAIL, or no Draco for the GLB stage), where no exception applies."""
+    prof = ak_lod.LOD_BY_ID.get(lod_id)
+    if prof is None or abs(kit.DETAIL - prof.detail) > 1e-9 or not use_draco:
+        return None
+    return lod_id
+
+
+def _write_report(args, out, stage, rep):
+    if not getattr(args, 'audit_dir', None):
+        return
+    os.makedirs(args.audit_dir, exist_ok=True)
+    rep = {k: v for k, v in rep.items() if k not in ('objects', 'graph')}
+    path = os.path.join(args.audit_dir, f'{os.path.splitext(os.path.basename(out))[0]}.{stage}.json')
+    with open(path, 'w', encoding='utf-8') as fh:
+        json.dump(rep, fh, indent=1, default=str)
+
+
 def build_and_export(names, out, args, *, lod_id=None):
-    """Builds the pieces at the kit's current DETAIL, audits, bakes, exports and verifies."""
+    """Builds the pieces at the kit's current DETAIL, audits (base and evaluated), bakes, exports to
+    a temporary file, verifies and audits the GLB, and only then replaces `out`."""
     import bpy
     blend.reset()
     total = 0
@@ -242,38 +267,64 @@ def build_and_export(names, out, args, *, lod_id=None):
         total += tris
         print(f'[piece] {n}: {tris} tris in {time.time() - t:.1f}s', flush=True)
     print(f'[total] DETAIL {kit.DETAIL}: {total} tris', flush=True)
-    # Two-stage (base + Depsgraph evaluated) geometry & hierarchy audit: critical defects fail build.
-    strict = getattr(args, 'strict_audit', False)
+
+    use_draco = not getattr(args, 'no_draco', False)
     deep = getattr(args, 'deep_audit', False)
-    policy = ak_audit.AuditPolicy(
-        legacy_nonmanifold_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['nonmanifold']),
-        legacy_open_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['open']),
-        legacy_flipped_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['flipped']),
-        legacy_degenerate_ceiling={} if strict else dict(LEGACY_AUDIT_CEILINGS['degenerate']),
-        check_bvh=deep,
-        check_self_isect=deep,
+    absolute = getattr(args, 'absolute_audit', False)
+    exceptions = ak_policy.ExceptionTable.load(AUDIT_EXCEPTIONS)
+    profile = audit_profile(lod_id)
+    print(f'[audit] profile {profile or "custom (no exceptions apply)"}{" absolute" if absolute else ""}', flush=True)
+
+    # stages 1 and 2: base and Depsgraph-evaluated geometry, hierarchy
+    rep = ak_audit.audit_scene(
+        list(bpy.data.objects), policy=ak_audit.AuditPolicy(check_bvh=deep, check_self_isect=deep),
+        required=None if args.only else REQUIRED, expected_children=None if args.only else REQUIRED_CHILDREN,
+        exceptions=exceptions, profile=profile, absolute=absolute,
     )
-    req = None if args.only else REQUIRED
-    exp_ch = None if args.only else REQUIRED_CHILDREN
-    rep = ak_audit.audit_scene(list(bpy.data.objects), policy=policy, required=req, expected_children=exp_ch)
-    ak_audit.print_audit_report(rep)
-    assert not rep['critical'], 'mesh/hierarchy audit failed:\n' + '\n'.join(rep['critical'])
+    rigs = perneira_hybrid.pop_rig_audits()
+    for rig in rigs:
+        rep['findings'] += rig['findings']
+        rep['critical'] += rig['critical']
+        if rig['status'] == ak_policy.FAIL:
+            rep['status'] = ak_policy.FAIL
+    ak_audit.print_audit_report(rep, prefix='[audit:stage1-2]')
+    _write_report(args, out, 'stage12', rep)
+    assert rep['status'] != ak_policy.FAIL, 'stage 1-2 audit failed:\n' + '\n'.join(rep['critical'])
+
     if not args.no_bake:
         bake.bake_groups(bake.groups_for(roots, TOGETHER))
-    use_draco = not getattr(args, 'no_draco', False)
+    final = os.path.abspath(out)
+    staged = final[:-4] + '.staged.glb' if final.lower().endswith('.glb') else final + '.staged'
     blend.export_glb(
-        os.path.abspath(out),
+        staged,
         draco=use_draco,
         pos_bits=getattr(args, 'draco_pos', 16),
         normal_bits=getattr(args, 'draco_normal', 12),
         color_bits=getattr(args, 'draco_color', 8),
     )
-    out_size = os.path.getsize(out)
-    print(f'[export] {out} {out_size / 1e6:.2f} MB', flush=True)
+    out_size = os.path.getsize(staged)
+    print(f'[export] {staged} {out_size / 1e6:.2f} MB', flush=True)
     if not args.only:
-        verify_glb(os.path.abspath(out), expect_draco=use_draco)
-        if lod_id and use_draco:
-            ak_lod.check_lod_budget(lod_id, total, out_size, enforce=getattr(args, 'enforce_budget', False))
+        verify_glb(staged, expect_draco=use_draco)
+
+    # stage 3: the GLB as the site reads it, plus the node contract (pivots, parents, materials)
+    contract = False
+    if not args.only:
+        with open(GLB_CONTRACT, encoding='utf-8') as fh:
+            contract = json.load(fh)
+    grep = glb_audit.audit_glb(staged, contract=contract, exceptions=exceptions,
+                               profile=audit_profile(lod_id, use_draco), absolute=absolute)
+    if contract is False:
+        print('[audit:stage3] contract NOT_CHECKED (--only build)', flush=True)
+    status = glb_audit.print_glb_report(grep, prefix='[audit:stage3]')
+    _write_report(args, out, 'stage3', grep)
+    if status == ak_policy.FAIL:
+        raise AssertionError(f'stage 3 audit failed; the rejected GLB stays at {staged}:\n' + '\n'.join(
+            grep['contract_errors'] + [ak_policy.format_finding(f) for f in grep['findings'] if f['status'] == ak_policy.FAIL]))
+    os.replace(staged, final)
+    print(f'[export] {final} {out_size / 1e6:.2f} MB (audit {status})', flush=True)
+    if not args.only and lod_id and use_draco:
+        ak_lod.check_lod_budget(lod_id, total, out_size, enforce=getattr(args, 'enforce_budget', False))
 
 
 if __name__ == '__main__':

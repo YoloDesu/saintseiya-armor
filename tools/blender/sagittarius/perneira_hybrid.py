@@ -31,7 +31,7 @@ import bmesh
 import bpy
 import numpy as np
 
-from armorkit import blend, kit, native
+from armorkit import audit as ak_audit, blend, kit, native
 from armorkit.kit import FLAT, Geo, M, Surface, ellipsoid, slab, spline
 from .common import cylinder, interp_c1, outline, sym, _relax, _unfold
 from .limbs import ANKLE
@@ -552,11 +552,31 @@ def _merge_evaluated_parts(name, part_objs, sharp_deg=38.0):
     return ob
 
 
+# Audits of the non-destructive rig taken before it is fused (read by build_sagittarius).
+_RIG_AUDITS = []
+
+
+def pop_rig_audits():
+    """Returns and clears the rig audits taken since the last call."""
+    out = list(_RIG_AUDITS)
+    _RIG_AUDITS.clear()
+    return out
+
+
 def build_greave_object(name='perneira'):
     """Builds the hybrid classic greave and evaluates its non-destructive rig via Depsgraph into
-    the exact glTF/Three.js contract: root mesh `'perneira'` + child `'perneira_sapata'` at ANKLE."""
+    the exact glTF/Three.js contract: root mesh `'perneira'` + child `'perneira_sapata'` at ANKLE.
+
+    The rig (base sheets, modifiers, curves) is audited in stages 1 and 2 before the fusion, under
+    the same policy as the scene, so the original stack is inspected in every build; its findings
+    are named `rig:<part>`."""
     rig = build_greave_rig(name=f'{name}__rig', include_boot=False)
     children = list(rig.children_recursive)
+    rep = ak_audit.audit_scene([rig] + children, policy=ak_audit.AuditPolicy(check_bvh=False, check_self_isect=False))
+    for f in rep['findings']:
+        f['node'] = 'rig:' + f['node']
+    rep['critical'] = ['rig: ' + c for c in rep['critical']]
+    _RIG_AUDITS.append(rep)
     # Also gather temporary helper profile curves created in scene collection (unparented helpers)
     helpers_before = [o for o in bpy.context.scene.objects if native.is_helper(o) and o.name.startswith('perneira_')]
     root = _merge_evaluated_parts(name, children, sharp_deg=38.0)
