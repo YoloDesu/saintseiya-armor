@@ -7,11 +7,16 @@ edge. The cap triangles that touch the bevel take the bevel's smooth normal at t
 corners; when they reach far into the cap, the inner limit of that tint follows the hex grid
 and reads as a toothed line. slab(fine_edge=True) adds a support loop a third of the bevel
 radius in, so the tinted band is narrow and follows the outline.
+
+Box of Pandora, 23/12/2026: rivets and frames cast dark hexagons and rows of teeth on the flat plates
+under them, because the occlusion is baked per vertex and the plate's grid points fell at any distance
+from the castings. contact_rows() meshes the plate in rows parallel to their feet.
 """
 import math
 import os
 import sys
 import unittest
+from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -83,6 +88,50 @@ class FineEdge(unittest.TestCase):
         gaps = np.linalg.norm(np.diff(np.vstack([u, u[:1]]), axis=0), axis=1)
         self.assertLess(gaps.max(), self.STEP * 0.5 * 1.3)
         self.assertGreater(len(u), len(a))
+
+
+class ContactRows(unittest.TestCase):
+    FINE = 0.0032
+
+    def setUp(self):
+        self.saved = kit.DETAIL, kit.PREMIUM
+        kit.DETAIL, kit.PREMIUM = 0.5, True
+
+    def tearDown(self):
+        kit.DETAIL, kit.PREMIUM = self.saved
+
+    def test_a_row_runs_along_both_sides_of_a_casting(self):
+        # a ribbon leaves the kit inside out: the row must still fall outside it
+        bar = kit.ribbon(np.array([(-0.05, 0.0), (0.05, 0.0)]), 0.004, 0.005, z0=-0.001, taper=0)
+        half = np.abs(np.asarray(bar.V)[:, 1]).max()
+        P = kit.contact_rows([bar], 0.0, (-0.07, -0.03), (0.07, 0.03), fine=self.FINE)
+        P = P[np.abs(P[:, 0]) < 0.045]
+        for side in (-1, 1):
+            y = P[:, 1] * side
+            row = P[(y > 0) & (y < half + 0.75 * self.FINE)]
+            gaps = np.diff(np.sort(row[:, 0]))
+            self.assertGreater(len(row), 20)
+            self.assertLess(gaps.max(), 1.5 * self.FINE, f'gap of {gaps.max() * 1000:.2f} mm in the row')
+            away = np.abs(row[:, 1])
+            self.assertLess(np.ptp(away), 0.0002, f'the row wanders {np.ptp(away) * 1000:.2f} mm')
+        self.assertGreater(np.abs(P[:, 1]).min(), half, 'a point under the casting')
+
+    def test_low_studs_get_their_ring(self):
+        stud = kit.stud_geo(0.0028, 0.0009)  # as low as the beads of the box's medallions
+        P = kit.contact_rows([stud], 0.0, (-0.02, -0.02), (0.02, 0.02), fine=self.FINE)
+        ring = np.hypot(*P.T)
+        self.assertGreaterEqual((ring < 0.0028 + self.FINE).sum(), 5)
+        self.assertGreater(ring.min(), 0.0028)
+
+    def test_grid_points_on_a_straight_side_leave_no_crack(self):
+        for w in (0.2, 0.31, 0.456):
+            plate = [(-w / 2, 0.0, 1), (w / 2, 0.0, 1), (w / 2, 0.4, 1), (-w / 2, 0.4, 1)]
+            contour = kit.resample(np.array([p[:2] for p in plate]), 0.004)
+            dome = kit.ellipsoid((0.0, 0.2, 0.03), (0.01, 0.01, 0.008))
+            guides = kit.contact_rows([dome], 0.03, contour.min(axis=0), contour.max(axis=0))
+            geo = kit.slab(contour, t=0.03, bevel=0.006, step=0.014, grid=0.026, guides=guides, edge_gap=0.0012)
+            sides = Counter(tuple(sorted(e)) for f in geo.F for e in zip(f, tuple(f[1:]) + (f[0],)))
+            self.assertEqual([n for n in sides.values() if n != 2], [], f'plate {w} m wide')
 
 
 if __name__ == '__main__':

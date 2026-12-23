@@ -25,8 +25,12 @@ const outDir = path.resolve(process.argv[2] ?? 'tmp/qa');
 const ZOOM = ['+', '+', '+'];
 const SHOTS = [
   { name: 'caixa', form: 'caixa', keys: ['+', '+'] },
+  // the door relief up close (the debug panel frames pieces, and the box is not one)
+  { name: 'caixa-perto', form: 'caixa', keys: [...Array(7).fill('+'), ...Array(4).fill('ArrowLeft')] },
   { name: 'objeto', form: 'objeto', keys: ['+', '+'] },
   { name: 'objeto-perto', form: 'objeto', keys: ['+', '+', '+', '+', '+', 'ArrowRight', 'ArrowRight', 'ArrowRight'] },
+  // side view: the line of the back, the joints of the legs, the arrow over the hooves
+  { name: 'objeto-perfil', form: 'objeto', keys: ['+', '+', ...Array(4).fill('ArrowLeft')] },
   { name: 'objeto-costas', form: 'objeto', keys: ['+', '+', ...Array(14).fill('ArrowLeft')] },
   { name: 'montada', form: 'montada', keys: ZOOM },
   { name: 'montada-perto', form: 'montada', keys: [...ZOOM, '+', '+', '+', 'ArrowUp', 'ArrowUp'] },
@@ -49,6 +53,10 @@ const SHOTS = [
     name: 'classica-' + focus, form: 'montada', focus,
     keys: ['dorsal', 'asa-e'].includes(focus) ? Array(22).fill('ArrowLeft') : [],
   })),
+  // the pieces that only exist (or only show) in the other two forms
+  { name: 'classica-estrutura', form: 'objeto', focus: 'estrutura', keys: [] },
+  { name: 'classica-arco', form: 'objeto', focus: 'arco', keys: [] },
+  { name: 'classica-flecha', form: 'objeto', focus: 'flecha', keys: [] },
   { name: 'classica-inteira', form: 'montada', keys: ['+'] },
   { name: 'classica-costas', form: 'montada', keys: ['+', ...Array(32).fill('ArrowLeft')] },
   { name: 'classica-objeto-costas', form: 'objeto', keys: ['+', ...Array(14).fill('ArrowLeft')] },

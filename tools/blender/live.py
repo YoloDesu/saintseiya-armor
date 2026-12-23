@@ -127,6 +127,65 @@ def build(piece, premium=None, into='v1'):
     return root
 
 
+def assemble(poses, glb, form='object', into='montagem', rebuild=()):
+    """Assembles a whole form in the live scene as the site does: the pieces come from the exported
+    `glb`, placed by the `poses` JSON of tools/qa/export-poses.mjs. Pieces named in `rebuild` are built
+    from the current code instead, to try a change before the full build. Returns {part: object}."""
+    import json
+
+    import numpy as np
+    import build_sagittarius
+    from armorkit import blend
+    from armorkit.kit import M, tube
+    from sagittarius.limbs import ANKLE
+    _current()
+    clear(into)
+    c = _collection(into)
+    with open(poses, encoding='utf-8') as f:
+        data = json.load(f)[form]
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=glb)
+    sources = [o for o in bpy.data.objects if o not in before]
+    models = {o.name.split('.')[0]: o for o in sources if o.parent is None}
+    for piece in rebuild:
+        fresh = set(bpy.data.objects)
+        models[piece] = build_sagittarius.PIECES[piece]()
+        sources += [o for o in bpy.data.objects if o not in fresh]
+    placed = {}
+    for part, matrix in data['parts']:
+        root = models[part.removesuffix('-d').removesuffix('-e')]
+        copies = {o: o.copy() for o in [root] + list(root.children_recursive)}
+        for source, ob in copies.items():
+            name = source.name.split('.')[0]
+            ob.name = f'{into}:{part}' if source is root else f'{into}:{part}:{name}'
+            c.objects.link(ob)
+            ob.parent = copies.get(source.parent)
+            if name in data['wing']:
+                blend.place(ob, np.array(data['wing'][name]).reshape(4, 4).T)
+            elif name == 'ombreira_lames':
+                blend.place(ob, np.array(data['lames'][part]).reshape(4, 4).T)
+            elif name == 'perneira_sapata':
+                blend.place(ob, M(ANKLE, (np.degrees(data['ankle'][part]), 0, 0)))
+            elif name == 'dorsal_encaixes':
+                ob.hide_viewport = ob.hide_render = form == 'object'
+            if ob.type == 'MESH':
+                for i, m in enumerate(ob.data.materials):
+                    if m is not None and not m.name.startswith('live_'):
+                        ob.data.materials[i] = _material(m.name.split('.')[0])
+        blend.place(copies[root], np.array(matrix).reshape(4, 4).T)
+        placed[part] = copies[root]
+        if part == 'arco':
+            cord = blend.make_object(f'{into}:corda', tube(data['string'], 0.0016, slot='pale'), parent=copies[root])
+            for other in list(cord.users_collection):
+                other.objects.unlink(cord)
+            c.objects.link(cord)
+            cord.data.materials[0] = _material('pale')
+    for o in sources:
+        bpy.data.objects.remove(o, do_unlink=True)
+    bpy.context.view_layer.update()
+    return placed
+
+
 def report(root):
     """Prints and returns the qa_closeup.py evaluated-geometry measures of a built piece."""
     from qa_closeup import diagnose, report as show

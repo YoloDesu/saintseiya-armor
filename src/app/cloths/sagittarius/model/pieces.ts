@@ -271,7 +271,7 @@ export function buildWing(bank: MaterialBank, owner: string, side: 1 | -1): Buil
 
 // ---------- weapons ----------
 
-export const BOW = { rest: -0.16, draw: 0.42, tip: 0.62 };
+export const BOW = { rest: -0.16, draw: 0.46, tip: 0.62 };
 
 export function buildBow(bank: MaterialBank, owner: string): BuiltPiece {
   const r = new Rigid();

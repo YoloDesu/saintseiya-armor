@@ -10,6 +10,7 @@ import {
   BOW, buildArrow, buildBack, buildBelt, buildBow, buildBracer, buildChest, buildGauntlet,
   buildGreave, buildHelmet, buildShoulder, buildSkirt, buildThigh, buildWing,
 } from './pieces';
+import stance from './stance.json';
 
 // ---------- worn: mannequin joints (character's left on +x) ----------
 const B = {
@@ -38,40 +39,48 @@ const wornBow: Pose = { p: new THREE.Vector3(0.43, 0.72, 0.07), q: basisQuatYZ([
 const wornArrow: Pose = { p: new THREE.Vector3(-0.4, 1.04, 0.075), q: basisQuatYZ([0, 0, 1], [0, -1, 0]), s: new THREE.Vector3(1, 1, 1) };
 
 // ---------- object: the centaur archer, facing +x ----------
-/** Maps the mannequin's hips onto the centaur's human half (the skirt hangs over the horse's chest). */
-const HUMAN: Pose = P([0.3, 0.26, 0], [0, 90, 0]);
-const human = (p: Pose) => compose(HUMAN, p);
+// The stance (turn and lean of the waist, aim, leg joints) lives in stance.json, which
+// tools/blender/sagittarius/frame.py also reads to build the horse's chassis on the same joints.
 const vec = (a: V3) => new THREE.Vector3(...a);
 const arr = (v: THREE.Vector3): V3 => [v.x, v.y, v.z];
+const WAIST = vec(stance.waist as V3);
+const UP = vec([0, 1, 0]);
+/** Maps the mannequin's hips onto the centaur's human half. */
+const HUMAN: Pose = P([WAIST.x, WAIST.y - B.waist[1], WAIST.z], [0, 90, 0]);
+const human = (p: Pose) => compose(HUMAN, p);
 
+const yaw = stance.aimYaw * DEG;
+const ahead = vec([Math.cos(yaw), 0, -Math.sin(yaw)]);
+/** Horizontal axis across the shot: turning about it raises the arrow, the head and the shoulders. */
+const across = vec([Math.sin(yaw), 0, Math.cos(yaw)]);
+const raised = (deg: number) => ahead.clone().applyAxisAngle(across, deg * DEG);
+
+/** Turn round the spine, then lean back in the arrow's plane, both about the waist (degrees). */
+const aboutWaist = (turn: number, lean: number): Pose => compose(
+  { p: WAIST.clone(), q: new THREE.Quaternion().setFromAxisAngle(across, lean * DEG), s: vec([1, 1, 1]) },
+  compose(P([0, 0, 0], [0, -turn, 0]), P([-WAIST.x, -WAIST.y, -WAIST.z])),
+);
 /**
- * The archer's stance, as on the anime's totem: the horse in profile, the torso turned on the
- * waist so the chest faces the viewer and the bow shoulder points at the target, the head turned
- * back to sight along the arrow. A torso squared to the target (the old pose) drew the string
- * straight through the head. Keep in sync with TWIST in tools/blender/sagittarius/frame.py,
- * which turns the frame's back plate (and the wing sockets on it) by the same angle.
+ * An archer stands side-on to the target with the shoulders along the arrow. On a centaur the horse
+ * faces the target, so the turn is shared out: the hips take part of it (hipTwist), the chest the
+ * rest (twist), and the arrow leaves a little across the horse (aimYaw). The torso leans back from
+ * the waist until the shoulders carry the arrow's slope.
  */
-export const TWIST = 70;
-const SPINE_X = 0.3;
-const TWIST_POSE: Pose = compose(P([SPINE_X, 0, 0], [0, -TWIST, 0]), P([-SPINE_X, 0, 0]));
-const twisted = (p: Pose) => compose(TWIST_POSE, p);
+const TORSO = aboutWaist(stance.twist, stance.lean);
+const HIPS = aboutWaist(stance.hipTwist, 0);
+const twisted = (p: Pose) => compose(TORSO, p);
 const upper = (p: Pose) => twisted(human(p));
 const at = (m: V3) => upper(P(m)).p;
 
-/** The arrow rises toward the sky like the totem's. */
-const AIM = 16 * DEG;
-const aim = vec([Math.cos(AIM), Math.sin(AIM), 0]);
-const headPitch = AIM * 0.6;
-const headFwd = vec([Math.cos(headPitch), Math.sin(headPitch), 0]);
-const headUp = vec([-Math.sin(headPitch), Math.cos(headPitch), 0]);
+const aim = raised(stance.aimPitch);
+const headPitch = stance.aimPitch * 0.6;
+const headFwd = raised(headPitch);
+const headUp = UP.clone().applyAxisAngle(across, headPitch * DEG);
 const headLeft = new THREE.Vector3().crossVectors(headUp, headFwd);
 export const head = at(B.head);
-/**
- * The statue's draw: the string comes back under the right jaw, so the arrow runs beside the face
- * and the draw hand sits below it on the viewer's side, never behind, inside or over the helmet.
- */
-export const nock = head.clone().addScaledVector(headLeft, -0.13).addScaledVector(headUp, -0.15).addScaledVector(headFwd, 0.03);
-/** The bow is held larger in the object form, as tall as on the anime's totem. */
+/** Full draw: the string comes back beside the jaw, clear of the helmet, on the chest's side. */
+export const nock = head.clone().addScaledVector(headLeft, -0.14).addScaledVector(headUp, -0.03).addScaledVector(headFwd, 0.04);
+/** The bow is held larger in the object form, in proportion to the centaur. */
 const BOW_SCALE = 1.15;
 export const grip = nock.clone().addScaledVector(aim, (BOW.draw - BOW.rest) * BOW_SCALE);
 
@@ -91,13 +100,16 @@ export function elbowFor(shoulder: THREE.Vector3, wrist: THREE.Vector3, pole: TH
 export const shoulderL = at(B.shoulder);
 const armDir = grip.clone().sub(shoulderL).normalize();
 export const wristL = grip.clone().addScaledVector(armDir, -0.07);
-const elbowL = elbowFor(shoulderL, wristL, vec([0, -0.6, -1]));
+export const elbowL = elbowFor(shoulderL, wristL, vec([0, -0.6, -1]));
 const handL = wristL.clone().addScaledVector(wristL.clone().sub(elbowL).normalize(), 0.13);
-// Draw arm: the fingers hooked on the string at the ear, the forearm along the arrow and the
-// elbow raised high behind the head.
+// Draw arm: the fingers hooked on the string, the forearm carrying on the arrow's line and the
+// elbow straight behind the hand.
 export const shoulderR = at([-B.shoulder[0], B.shoulder[1], B.shoulder[2]]);
 export const wristR = nock.clone().addScaledVector(aim, -0.075).addScaledVector(headLeft, -0.02);
-export const elbowR = elbowFor(shoulderR, wristR, vec([-1, 0.8, 0.1]));
+export const elbowR = elbowFor(shoulderR, wristR, aim.clone().negate());
+/** The bow forearm is rolled halfway between hanging and gripping, so its bracer opens downward. */
+const chestDir = vec([0, 0, 1]).applyQuaternion(upper(P(B.chest)).q);
+const bracerFront = arr(chestDir.multiplyScalar(0.87).addScaledVector(UP, 0.5));
 const bowUp = vec([0, 1, 0]).addScaledVector(aim, -aim.y).normalize();
 const bowQ = basisQuatYZ(bowUp, aim);
 const arrowQ = bowQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(vec([0, 0, 1]), THREE.MathUtils.degToRad(72)));
@@ -105,9 +117,18 @@ const arrowQ = bowQ.clone().multiply(new THREE.Quaternion().setFromAxisAngle(vec
 const helmetWorn = P(B.head);
 const helmetObject: Pose = { p: head.clone(), q: basisQuatYZ(headUp, headFwd), s: new THREE.Vector3(1, 1, 1) };
 
-const wingBase = basisPose([0.15, 1.64, -0.09], [-0.32, 0.27, -1], [0.16, 1, 0], 1.12);
-const objectWingL = twisted(wingBase);
-const objectWingR = twisted(mirrorPose(wingBase, 'z'));
+/**
+ * The wings rise from the archer's back in a V, swept back from the shoulders: clear of the horse's
+ * croup on one side and of the bow on the other. They turn with the chest but stay level, since the
+ * lean would drop the rear wing onto the croup.
+ */
+const sweep = stance.wingSweep * DEG;
+const rise = stance.wingRise * DEG;
+const wingBase = basisPose([0.12, 1.64, -0.09],
+  [-Math.sin(sweep) * Math.cos(rise), Math.sin(rise), -Math.cos(sweep) * Math.cos(rise)], [0.16, 1, 0], 1.12);
+const wingObject = (p: Pose): Pose => ({ ...compose(aboutWaist(stance.twist, 0), p), p: twisted(p).p });
+const objectWingL = wingObject(wingBase);
+const objectWingR = wingObject(mirrorPose(wingBase, 'z'));
 
 type Build = PieceModel['build'];
 
@@ -143,16 +164,16 @@ const ONE = () => new THREE.Vector3(1, 1, 1);
  */
 function legs(detailed: boolean) {
   if (detailed) {
-    // Match the chassis in tools/blender/sagittarius/frame.py.
-    const fit = (start: V3, end: V3, length: number, facing: V3): Pose =>
-      aimPose(start, end, facing, [1, vec(start).distanceTo(vec(end)) / length, 1]);
+    const { foreL, foreR, hindL, hindR } = stance.legs;
+    const fit = (start: number[], end: number[], length: number, facing: V3): Pose =>
+      aimPose(start as V3, end as V3, facing, [1, vec(start as V3).distanceTo(vec(end as V3)) / length, 1]);
     return {
-      greaveL: fit([-0.92, 0.43, -0.17], [-0.77, 0.065, -0.18], 0.42, [1, 0, 0]),
-      greaveR: fit([-0.73, 0.45, 0.16], [-0.54, 0.069, 0.18], 0.42, [1, 0, 0]),
-      thighL: fit([0.26, 1.0, -0.13], [0.64, 0.97, -0.17], 0.432, [0.2, 1, 0]),
-      thighR: fit([0.24, 1.0, 0.13], [0.37, 0.59, 0.19], 0.432, [1, 0, 0]),
-      // the waist belt becomes the girth, riding over the barding lames
-      belt: basisPose([0.1, 1.03, 0], [0, 1, 0], [1, 0, 0], [1.52, 1, 1.95]),
+      greaveL: fit(hindL.hock, hindL.ankle, 0.42, [1, 0, 0]),
+      greaveR: fit(hindR.hock, hindR.ankle, 0.42, [1, 0, 0]),
+      thighL: fit(foreL.elbow, foreL.knee, 0.432, [1, 0, 0]),
+      thighR: fit(foreR.elbow, foreR.knee, 0.432, [0.2, 1, 0]),
+      // the waist belt becomes the girth: its width runs up the horse (first scale), its depth across
+      belt: basisPose([0.1, 1.04, 0], [0, 1, 0], [1, 0, 0], [1.485, 1, 2.175]),
       back: basisPose([-0.27, 1.04, 0], [0, 0, -1], [1, 0, 0], [1.16, 1.78, 1.9]),
     };
   }
@@ -171,7 +192,7 @@ function legs(detailed: boolean) {
  * directly along each raised upper-arm bone (shoulder -> elbow) in `ombreira`'s unmirrored local
  * space so the bracer tracks both the extended bow arm and the raised draw arm cleanly.
  */
-function lamesObjectPose(side: 1 | -1): LamesPose {
+export function lamesObjectPose(side: 1 | -1): LamesPose {
   const wornArm = aimPose([0, 0, 0], [B.elbow[0] - B.shoulder[0], B.elbow[1] - B.shoulder[1], B.elbow[2] - B.shoulder[2]]);
   const parentQ = upper(P(B.shoulder)).q;
   const localDir = (side === 1 ? elbowL.clone().sub(shoulderL) : elbowR.clone().sub(shoulderR))
@@ -214,7 +235,7 @@ export function makeModel(detailed: boolean): ClothModel {
     },
     {
       id: 'saiote', build: g('saiote', 1, buildSkirt), hotspot: [0, -0.16, 0.14], order: 2.6,
-      poses: { worn: P(B.waist), object: human(P(B.waist)) },
+      poses: { worn: P(B.waist), object: compose(HIPS, human(P(B.waist))) },
       explode: { worn: [0, -0.16, 0.22], object: [0.25, -0.1, 0] },
     },
     {
@@ -225,7 +246,7 @@ export function makeModel(detailed: boolean): ClothModel {
     ...pair('ombreira', (s) => g('ombreira', s, (b, o) => buildShoulder(b, o, s), lamesObjectPose(s)), wornL.shoulder,
       upper(wornL.shoulder), upper(mirrorPose(wornL.shoulder, 'x')), [0.06, 0.08, 0], 4),
     ...pair('bracelete', (s) => g('bracelete', s, (b, o) => buildBracer(b, o, s)), wornL.bracer,
-      aimPose(arr(elbowL), arr(wristL), [0, 1, 0]), aimPose(arr(elbowR), arr(wristR), [0, 1, 0]), [0.05, -0.12, 0], 5),
+      aimPose(arr(elbowL), arr(wristL), bracerFront), aimPose(arr(elbowR), arr(wristR), [0, 1, 0]), [0.05, -0.12, 0], 5),
     ...pair('manopla', (s) => g('manopla', s, (b, o) => buildGauntlet(b, o, s)), wornL.gauntlet,
       aimPose(arr(wristL), arr(handL), [0, 1, 0]),
       aimPose(arr(wristR), arr(nock.clone().addScaledVector(aim, 0.05)), [0, 1, 0]), [0.045, -0.06, 0], 6),

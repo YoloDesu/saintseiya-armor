@@ -136,11 +136,12 @@ def arrow():
                     (0.019, 0.119), (0, 0.176, 1), (-0.019, 0.119), (-0.033, 0.076),
                     (-0.044, 0.034, 1), (-0.026, 0.024)])
     face = Surface(lambda x, y: np.stack([x, y, 0.013 * np.exp(-(x / 0.017) ** 2) *
-                                          np.sin(np.pi * np.clip((y + 0.03) / 0.215, 0, 1)) - 0.004], axis=1))
+                                          np.sin(np.pi * np.clip((y + 0.03) / 0.215, 0, 1))], axis=1))
     marks = [(spline([(s * 0.032, 0.046), (s * 0.023, 0.076), (s * 0.010, 0.119), (0, 0.158)], False, 10),
               0.002, 0.0025) for s in (-1, 1)]
     for sign in (-1, 1):
-        g = chased_plate(face, head, 0.007, marks, bevel=0.002, step=0.0026, slot='trim')
+        # each half ends at the blade's middle plane, so their side walls meet without overlapping
+        g = chased_plate(face, head, 0.0034, marks, bevel=0.0016, step=0.0026, slot='trim')
         geos.append(g.xform(M(s=(1, 1, sign))).xform(M((0, 0, 0.82), (90, 0, 0))))
     for z, r in [(0.008, 0.010), (0.146, 0.009), (0.752, 0.009), (0.814, 0.014)]:
         geos.append(lathe([(0.006, -0.008), (r, -0.006), (r, 0.005), (0.006, 0.011)], seg=24,
@@ -152,6 +153,6 @@ def arrow():
     for k in range(3):
         rotate = M(r=(0, 0, k * 120)) @ M((0.004, 0, 0.017), (90, 0, 0))
         cast = chased_plate(vane_surf, vane, 0.005, ribs, bevel=0.0018, step=0.0026)
-        edge = plate_rim(vane_surf, vane, 0.0045, 0.001, 0.0011, 0.0044, 'trim')
+        edge = plate_rim(vane_surf, vane, 0.0039, 0.0009, 0.0011, 0.0044, 'trim')
         geos += [g.xform(rotate) for g in (cast, edge)]
     return geos

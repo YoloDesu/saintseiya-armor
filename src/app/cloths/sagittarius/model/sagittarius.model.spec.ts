@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { MaterialBank } from '../../../three/materials';
 import { SAGITTARIUS_PIECES } from '../sagittarius.info';
 import {
-  FOREARM, SAGITTARIUS_MODEL, UPPER_ARM, elbowR, grip, head as headCenter, makeModel, nock, shoulderL, shoulderR, wristL, wristR,
+  FOREARM, SAGITTARIUS_MODEL, UPPER_ARM, elbowL, elbowR, grip, head as headCenter, makeModel, nock, shoulderL, shoulderR, wristL, wristR,
 } from './sagittarius.model';
+import stance from './stance.json';
 
 const finite = (v: THREE.Vector3) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 
@@ -55,9 +56,30 @@ describe('Sagittarius model', () => {
     expect(aside(wristR), 'draw hand outside the helmet').toBeGreaterThan(0.12);
     // ...the arrow runs clear of the head...
     expect(aside(nock), 'arrow clear of the head').toBeGreaterThan(0.11);
-    // ...and the draw elbow is raised high behind the head.
+    // ...and the draw elbow is straight behind the hand, at the arrow's height or a little above.
+    const deg = (a: THREE.Vector3, b: THREE.Vector3) => THREE.MathUtils.radToDeg(a.angleTo(b));
     expect(along(elbowR), 'elbow behind the head').toBeLessThan(-0.12);
-    expect(elbowR.y, 'elbow raised').toBeGreaterThan(shoulderR.y + 0.1);
+    expect(deg(wristR.clone().sub(elbowR), aim), 'forearm along the arrow').toBeLessThan(25);
+    const arrowY = nock.y + aim.y * elbowR.clone().sub(nock).dot(aim);
+    expect(elbowR.y - arrowY, 'elbow not dropped').toBeGreaterThan(-0.01);
+    expect(elbowR.y - arrowY, 'elbow not over the head').toBeLessThan(0.1);
+    // The bow arm is all but straight and the shoulders lie along the arrow.
+    const bend = 180 - deg(shoulderL.clone().sub(elbowL), wristL.clone().sub(elbowL));
+    expect(bend, 'bow arm extended, not locked').toBeGreaterThan(5);
+    expect(bend, 'bow arm extended').toBeLessThan(25);
+    expect(deg(shoulderL.clone().sub(shoulderR), aim), 'shoulders along the arrow').toBeLessThan(20);
+  });
+
+  it('shares the turn of the waist and joints the hind legs like a horse', () => {
+    expect(stance.hipTwist).toBeLessThanOrEqual(35);
+    expect(stance.twist - stance.hipTwist).toBeLessThanOrEqual(35);
+    for (const leg of [stance.legs.hindL, stance.legs.hindR]) {
+      expect(leg.stifle[0], 'stifle ahead of the hip').toBeGreaterThan(leg.hip[0] + 0.08);
+      expect(leg.hock[0], 'hock behind the stifle').toBeLessThan(leg.stifle[0] - 0.1);
+      expect(leg.hock[1], 'hock below the stifle').toBeLessThan(leg.stifle[1]);
+    }
+    expect('hoofTilt' in stance.legs.foreR, 'one foreleg lifted').toBe(true);
+    expect('hoofTilt' in stance.legs.foreL, 'the other planted').toBe(false);
   });
 
   it('wears the classic helmet on the head at its own size', () => {

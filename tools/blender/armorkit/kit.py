@@ -12,6 +12,7 @@ import os
 
 import numpy as np
 from mathutils import geometry, kdtree, Vector
+from mathutils.bvhtree import BVHTree
 
 # Global tessellation: sheet-space steps are multiplied by DETAIL (lower = denser). The tops of
 # plates, where the engraving lives, get the full density; the hidden insides stay coarse.
@@ -221,6 +222,21 @@ def min_dist(points, loop_pts):
     return np.array([tree.find((x, y, 0.0))[2] for x, y in points[:, :2]])
 
 
+def line_dist(points, loops):
+    """Distance from each point to the nearest side of the closed `loops`, not only to a vertex."""
+    points = np.asarray(points, float)
+    best = np.full(len(points), np.inf)
+    for q in loops:
+        d = np.roll(q, -1, axis=0) - q
+        l2 = np.maximum((d ** 2).sum(axis=1), 1e-18)
+        for i in range(0, len(points), 4096):
+            r = points[i:i + 4096, None] - q[None]
+            t = np.clip((r * d).sum(axis=2) / l2, 0, 1)
+            gap = np.hypot(*np.moveaxis(r - t[..., None] * d, 2, 0)).min(axis=1)
+            best[i:i + 4096] = np.minimum(best[i:i + 4096], gap)
+    return best
+
+
 # ---------------------------------------------------------------- geometry container
 
 
@@ -345,6 +361,65 @@ def _hex(lo, hi, g):
         xs = np.arange(lo[0] + (g * 0.5 if r % 2 else 0), hi[0], g)
         pts.append(np.stack([xs, np.full(len(xs), yy)], axis=1))
     return np.vstack(pts) if pts else np.zeros((0, 2))
+
+
+def contact_rows(castings, top, lo, hi, fine=0.0032, reach=0.009):
+    """`guides` for a flat plate whose face lies at z = `top`: a row of points parallel to the foot
+    of every casting that stands on it, and a fine grid from there out to `reach`.
+
+    The occlusion is baked per vertex. On the plate's own grid (7 mm and up) one vertex that
+    happens to lie at the foot of a rivet bakes almost black and the next one light: a dark hexagon
+    round the rivet, a row of teeth along a frame. A fine grid alone leaves dots, since its points
+    still fall at any distance from the foot. `lo` and `hi` bound the plate; `fine` is the spacing
+    in the full model."""
+    fine *= math.sqrt(max(1.0, DETAIL / 0.5))
+    V, T, n = [], [], 0
+    for g in castings:
+        v = np.asarray(g.V, float)
+        t = np.array([(f[0], f[k], f[k + 1]) for f in g.F for k in range(1, len(f) - 1)])
+        a, b, c = np.moveaxis((v - v.mean(axis=0))[t], 1, 0)
+        if np.einsum('ij,ij->', a, np.cross(b, c)) < 0:  # inside out until blend.py turns it (ribbons)
+            t = t[:, ::-1]
+        V.append(v)
+        T.append(t + n)
+        n += len(v)
+    V, T = np.vstack(V), np.vstack(T)
+    # the foot: where the castings cross a plane just above the face (some studs rise 0.9 mm)
+    h = V[:, 2] - (top + 0.0004)
+    cut = T[(h[T].min(axis=1) < 0) & (h[T].max(axis=1) > 0)]
+    foot, out = [], []
+    for tri in cut:
+        ends = [V[a] + (V[b] - V[a]) * (h[a] / (h[a] - h[b])) for a, b in zip(tri, np.roll(tri, -1)) if (h[a] < 0) != (h[b] < 0)]
+        face = np.cross(V[tri[1]] - V[tri[0]], V[tri[2]] - V[tri[0]])[:2]
+        size = np.hypot(*face)
+        if len(ends) == 2 and size > 1e-14:
+            for t in np.linspace(0, 1, max(2, int(np.hypot(*(ends[1] - ends[0])[:2]) / 0.001) + 1)):
+                foot.append((ends[0] + (ends[1] - ends[0]) * t)[:2])
+                out.append(face / size)
+    if not foot:
+        return None
+    foot, out = np.array(foot), np.array(out)
+    tree = BVHTree.FromPolygons(V.tolist(), T.tolist())
+
+    def seen(P):
+        """Points of the face that no casting covers."""
+        hit = [tree.ray_cast((x, y, top + 0.0003), (0, 0, 1), 0.05) for x, y in P]
+        return np.array([q[0] is None or (q[1].z <= 0 and q[3] > 0.002) for q in hit], bool)
+
+    first = 0.55 * fine
+    row, cells = [], {}
+    for p in foot + out * first:  # thinned along the row, the first come first
+        cell = (int(p[0] // fine), int(p[1] // fine))
+        near = [q for i in (-1, 0, 1) for j in (-1, 0, 1) for q in cells.get((cell[0] + i, cell[1] + j), ())]
+        if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 > (0.7 * fine) ** 2 for q in near):
+            cells.setdefault(cell, []).append(p)
+            row.append(p)
+    row = np.array(row)
+    row = row[min_dist(row, foot) > 0.9 * first]
+    grid = _hex(np.asarray(lo, float), np.asarray(hi, float), fine)
+    d = min_dist(grid, foot)
+    P = np.vstack([row, grid[(d > first + 0.75 * fine) & (d < reach)]])
+    return P[seen(P)]
 
 
 def _cap(bnd, loops, pts, clearance, fixed=()):
@@ -502,7 +577,7 @@ def _uncross(loop, n, m, b):
 
 
 def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='gold', grid=None, guides=None, inner=None,
-         fine_edge=False):
+         fine_edge=False, edge_gap=0.0):
     """A plate in sheet space: outline (and holes) extruded to thickness t with rounded edges.
     Bottom face at z=0, top at z=t. inner: slot for the bottom face (the inside of a shell).
     The top cap is meshed at DETAIL density (plus `guides` along engravings); the bottom cap,
@@ -514,7 +589,11 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
     and the top cap gets a support loop parallel to the edge, a third of the bevel radius in.
     Without it the cap triangles that touch the bevel reach in to the nearest grid point, the
     smooth normal of the bevel's first ring tints them, and the inner limit of the tint follows
-    the hex grid: a toothed line along the edge (the wing arch crest, review of 727cf71)."""
+    the hex grid: a toothed line along the edge (the wing arch crest, review of 727cf71).
+
+    edge_gap: drops the cap points this close to a side of the outline. `guides` lower the clearance
+    to 1.2 mm, measured to the outline's vertices: on a straight side with 14 mm between them, a grid
+    point can fall on the line itself, split it and leave a crack against the bevel."""
     if prof is None:
         if PREMIUM:
             prof = max(3, dense(5 if bevel >= 0.003 else 4, 3))
@@ -592,6 +671,8 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
         # stray grid points beside a groove would saw its edges into zigzags.
         top_pts = top_pts[min_dist(top_pts, guides) > g * 0.62]
         top_pts = np.vstack([top_pts, guides])
+    if edge_gap:
+        top_pts = top_pts[line_dist(top_pts, inset_loops) > edge_gap]
     clearance = g * 0.55 if guides is None else min(g * 0.55, 0.0012)
     fixed = np.zeros((0, 2))
     if support:
@@ -751,11 +832,12 @@ def _ribbon_fine(path, width, height, z0, closed, taper, slot):
             if len(q) >= 3:
                 F.append(tuple(q))
     if not closed:
-        # an end left open by a section that did not reach zero (taper <= 0) gets a flat cap
+        # an end left open by a section that did not reach zero (taper <= 0) gets a flat cap,
+        # wound against the side faces so that both ends look outwards
         if k[0] > 1e-6:
-            F.append(tuple(reversed(ring[0])))
+            F.append(tuple(ring[0]))
         if k[-1] > 1e-6:
-            F.append(tuple(ring[-1]))
+            F.append(tuple(reversed(ring[-1])))
     return Geo(V, F, slot)
 
 
@@ -810,8 +892,9 @@ def spiral(cx, cy, r0, r1, turns, start=0.0, sign=1, n=80):
 # ---------------------------------------------------------------- 3D primitives
 
 
-def lathe(profile, seg=32, a0=0.0, a1=2 * math.pi, closed_profile=False, slot='gold', rz=1.0):
-    """Revolves [(r, y), ...] around +y. Points with r == 0 collapse into poles."""
+def lathe(profile, seg=32, a0=0.0, a1=2 * math.pi, closed_profile=False, slot='gold', rz=1.0, ends=False):
+    """Revolves [(r, y), ...] around +y. Points with r == 0 collapse into poles. ends=True closes the two
+    cut faces of a partial turn (a0..a1) with a closed profile, so the lame is a solid casting."""
     full = abs(a1 - a0 - 2 * math.pi) < 1e-9
     seg = dense(seg, min(seg, max(6, seg // 2)))
     cols = seg if full else seg + 1
@@ -836,6 +919,9 @@ def lathe(profile, seg=32, a0=0.0, a1=2 * math.pi, closed_profile=False, slot='g
             q = [v for k, v in enumerate(q) if v not in q[:k]]
             if len(q) >= 3:
                 F.append(tuple(q))
+    if ends and closed_profile and not full:
+        F.append(tuple(row[0] for row in index))
+        F.append(tuple(row[-1] for row in reversed(index)))
     return Geo(V, F, slot)
 
 

@@ -112,10 +112,10 @@ PIECES = {
     'coxal': closeup(lambda: blend.make_object('coxal', limbs.thigh())),
     'perneira': closeup(greave),
     'asa': closeup(wing),
-    'arco': lambda: blend.make_object('arco', weapons.bow()),
-    'flecha': lambda: blend.make_object('flecha', weapons.arrow()),
-    'estrutura': lambda: frame_object(),
-    'caixa': lambda: box_object(),
+    'arco': closeup(lambda: blend.make_object('arco', weapons.bow())),
+    'flecha': closeup(lambda: blend.make_object('flecha', weapons.arrow())),
+    'estrutura': closeup(lambda: frame_object()),
+    'caixa': closeup(lambda: box_object()),
 }
 
 

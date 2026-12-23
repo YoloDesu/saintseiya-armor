@@ -33,4 +33,4 @@ A linha Myth Cloth EX, fora do escopo desde 17/12/2026: não use estas imagens p
 
 ## Ainda sem referência própria
 
-- **Totem (forma Objeto):** nenhuma imagem do anime ou da figura montada como centauro. A pose atual segue o arqueiro clássico de memória.
+- **Totem (forma Objeto):** nenhuma imagem do anime ou da figura montada como centauro. A pose de 23/12/2026 foi resolvida pela anatomia do cavalo e do arqueiro, com critérios medidos (seção 4.8 do pipeline), e não copia uma imagem.
