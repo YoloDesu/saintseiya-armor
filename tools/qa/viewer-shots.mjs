@@ -15,7 +15,8 @@
 // any of them fails: the 38 shots take about 75 s with SHOT_JOBS=7 instead of 4 to 5 min in one. The
 // frame rates measured that way are not comparable (docs/pipeline-das-armaduras.md, 8.2).
 // A shot may set `viewport` ({ width, height, dpr, mobile }) to emulate a phone; `click` finds a
-// control by its visible text or its aria-label.
+// control by its visible text or its aria-label; `shoot` presses "shoot the arrow" and takes the
+// picture that many milliseconds later (the arrow in flight, the next one forming).
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -38,6 +39,8 @@ const SHOTS = [
   { name: 'montada', form: 'montada', keys: ZOOM },
   { name: 'montada-perto', form: 'montada', keys: [...ZOOM, '+', '+', '+', 'ArrowUp', 'ArrowUp'] },
   { name: 'montada-costas', form: 'montada', keys: [...ZOOM, ...Array(31).fill('ArrowLeft')] },
+  // the exploded view: the drawn bow, the arrow and both arms clear of each other
+  { name: 'montada-desmontada', form: 'montada', click: 'desmontar', clickWait: 2200, keys: ['+'] },
   { name: 'polido', form: 'montada', finish: 'polido', keys: ZOOM },
   { name: 'envelhecido', form: 'montada', finish: 'envelhecido', keys: ZOOM },
   { name: 'anime', form: 'objeto', finish: 'anime', keys: ['+', '+'] },
@@ -63,6 +66,10 @@ const SHOTS = [
   { name: 'classica-inteira', form: 'montada', keys: ['+'] },
   { name: 'classica-costas', form: 'montada', keys: ['+', ...Array(32).fill('ArrowLeft')] },
   { name: 'classica-objeto-costas', form: 'objeto', keys: ['+', ...Array(19).fill('ArrowRight')] },
+  // the shot: the arrow in flight with its trail, then the string tensing again as the next one forms
+  { name: 'montada-disparo', form: 'montada', keys: ['+'], shoot: 560 },
+  { name: 'montada-recarga', form: 'montada', keys: ['+'], shoot: 1900 },
+  { name: 'objeto-disparo', form: 'objeto', keys: ['+'], shoot: 560 },
   // the page itself, controls included (finish card)
   { name: 'interface', form: 'objeto', ui: true, minCloth: 0 },
   { name: 'interface-montada', form: 'montada', ui: true, minCloth: 0 },
@@ -228,6 +235,11 @@ try {
         await evaluate(`document.querySelector('canvas').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))`);
       }
       await sleep(600);
+      if (shot.shoot !== undefined) {
+        const fired = await evaluate(`(() => { const b = document.querySelector('.shoot-btn'); if (!b || b.disabled) return false; b.click(); return true; })()`);
+        if (!fired) failures.push(`${shot.name}: the shoot button is missing or disabled`);
+        await sleep(shot.shoot);
+      }
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(path.join(outDir, `${shot.name}.png`), Buffer.from(data, 'base64'));
       // Scan the screenshot in the page itself (no image library needed in Node).

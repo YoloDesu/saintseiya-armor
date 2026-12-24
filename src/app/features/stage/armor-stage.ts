@@ -50,6 +50,12 @@ const COACH_MS = 9000;
         [attr.data-tip]="i18n.t('raiseCosmo')" (click)="raiseCosmo()">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1v3M8 12v3M1 8h3M12 8h3M3.2 3.2l2.1 2.1M10.7 10.7l2.1 2.1M3.2 12.8l2.1-2.1M10.7 5.3l2.1-2.1" /><circle cx="8" cy="8" r="1.6" /></svg>
       </button>
+      @if (shotForms().length) {
+        <button class="shoot-btn" type="button" [disabled]="!canShoot()" [attr.aria-label]="i18n.t('shoot')"
+          [attr.data-tip]="i18n.t('shoot')" (click)="shoot()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3c6 4 6 14 0 18M9 3 5 12l4 9M3 12h18M18 9l3 3-3 3M5 12 3 10M5 12l-2 2" /></svg>
+        </button>
+      }
       <i class="rail-sep" aria-hidden="true"></i>
       <button type="button" [attr.aria-pressed]="state.autoRotate()" [attr.aria-label]="i18n.t('rotate')" [attr.data-tip]="i18n.t('rotate')" (click)="tool('rotate')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7a8 8 0 0 1 14 0M19 3v4h-4M19 17a8 8 0 0 1-14 0M5 21v-4h4M12 8v8" /></svg>
@@ -173,6 +179,10 @@ export class ArmorStage {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private viewer: ArmorViewer | null = null;
   private readonly viewerReady = signal(false);
+  /** The forms whose arrow the visitor can shoot, and whether it can be shot right now. */
+  protected readonly shotForms = signal<FormId[]>([]);
+  protected readonly canShoot = computed(() =>
+    this.state.ready() && this.shotForms().includes(this.state.form()) && !this.state.transitioning() && !this.state.exploded());
   private raf = 0;
   private coachTimer = 0;
   private readonly points = new Map<string, ScreenPoint>();
@@ -237,6 +247,7 @@ export class ArmorStage {
           if (t.object) this.state.clothThumb.set(t.object);
         },
         height: (h) => this.state.formHeight.set(h),
+        release: () => this.audio.twang(),
       });
       this.viewer.resize(this.state.stageScale());
       this.viewer.load(model, {
@@ -247,6 +258,7 @@ export class ArmorStage {
         // ?intro=0 skips the opening animation (handy for links straight to a form)
         intro: new URLSearchParams(location.search).get('intro') !== '0',
       });
+      this.shotForms.set(this.viewer.shotForms());
       if (isDevMode()) (window as unknown as { __viewer?: unknown }).__viewer = this.viewer;
       // ?debug=1: temporary diagnostics panel for the renderer audit (loaded only on demand)
       if (new URLSearchParams(location.search).get('debug') === '1') {
@@ -309,6 +321,10 @@ export class ArmorStage {
   protected raiseCosmo() {
     this.audio.cosmo();
     this.state.cosmoPulse.update((n) => n + 1);
+  }
+
+  protected shoot() {
+    this.viewer?.shoot();
   }
 
   protected setForm(id: FormId) {

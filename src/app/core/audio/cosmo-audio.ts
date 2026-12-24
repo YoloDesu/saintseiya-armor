@@ -1,5 +1,5 @@
 // Interface sounds synthesised with WebAudio (no audio files): a soft tick for buttons, a metallic
-// clink when a piece lands and a rising chord when the cosmo burns.
+// clink when a piece lands, a rising chord when the cosmo burns and the bow string let go.
 import { Injectable, inject } from '@angular/core';
 import { ViewerState } from '../state/viewer-state';
 
@@ -60,6 +60,41 @@ export class CosmoAudio {
       o.start(now);
       o.stop(now + 0.6);
     }
+  }
+
+  /** The bow string let go: a low pluck that sinks in pitch, and the hiss of the arrow leaving. */
+  twang() {
+    const a = this.audio();
+    if (!a || !this.master) return;
+    const t = a.currentTime;
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(196, t);
+    o.frequency.exponentialRampToValueAtTime(92, t + 0.35);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.3, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.55);
+    const noise = a.createBuffer(1, Math.floor(a.sampleRate * 0.5), a.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = a.createBufferSource();
+    src.buffer = noise;
+    const band = a.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 1.2;
+    band.frequency.setValueAtTime(5200, t);
+    band.frequency.exponentialRampToValueAtTime(900, t + 0.45);
+    const hiss = a.createGain();
+    hiss.gain.setValueAtTime(0.0001, t);
+    hiss.gain.exponentialRampToValueAtTime(0.1, t + 0.03);
+    hiss.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    src.connect(band).connect(hiss).connect(this.master);
+    src.start(t);
+    src.stop(t + 0.5);
   }
 
   cosmo() {

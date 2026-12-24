@@ -16,12 +16,13 @@ const out = resolve(process.argv[2] ?? 'tmp/poses.json');
 const entry = `
 import * as THREE from 'three';
 import * as S from './src/app/cloths/sagittarius/model/sagittarius.model';
-import { wingPose, FEATHERS, SECONDARIES } from './src/app/cloths/sagittarius/model/detailed';
+import { wingPose, jointDelta, FEATHERS, SECONDARIES } from './src/app/cloths/sagittarius/model/detailed';
 import { BOW } from './src/app/cloths/sagittarius/model/pieces';
 
 const model = S.makeModel(true);
 const form = (mode) => {
-  const { wings, draw } = model.channels[mode];
+  const ch = model.channels[mode];
+  const { wings, draw } = ch;
   const arm = new THREE.Object3D();
   const primary = Array.from({ length: FEATHERS }, () => new THREE.Object3D());
   const secondary = Array.from({ length: SECONDARIES }, () => new THREE.Object3D());
@@ -41,13 +42,17 @@ const form = (mode) => {
       ...Object.fromEntries(primary.map((o, i) => ['asa_pena' + i, matrix(o)])),
       ...Object.fromEntries(secondary.map((o, i) => ['asa_sec' + i, matrix(o)])),
     },
-    joints: Object.fromEntries(Object.entries(S.JOINTS).map(([part, joints]) => [part, Object.fromEntries(
-      Object.entries(joints).map(([name, { p, q }]) => {
+    // each articulated child as the viewer drives it with this form's channels (detailed.ts jointed())
+    joints: Object.fromEntries(Object.entries(S.JOINTS).map(([part, sets]) => {
+      const names = [...new Set(Object.values(sets).flatMap((j) => Object.keys(j)))];
+      return [part, Object.fromEntries(names.map((name) => {
+        const { p, q } = jointDelta(sets, name, ch);
         const o = new THREE.Object3D();
-        o.position.copy(p).multiplyScalar(draw);
-        o.quaternion.slerp(q, draw);
+        o.position.copy(p);
+        o.quaternion.copy(q);
         return [name, matrix(o)];
-      }))])),
+      }))];
+    })),
     string: [[0, BOW.tip, BOW.rest], [0, BOW.nock, BOW.rest - BOW.draw * draw], [0, -BOW.tip, BOW.rest]],
   };
 };
@@ -60,6 +65,9 @@ export default {
     shoulderL: at(S.shoulderL), elbowL: at(S.elbowL), wristL: at(S.wristL),
     shoulderR: at(S.shoulderR), elbowR: at(S.elbowR), wristR: at(S.wristR),
   },
+  wornArcher: Object.fromEntries(['head', 'aim', 'nock', 'grip', 'shoulderL', 'elbowL', 'wristL', 'handL', 'shoulderR', 'elbowR', 'wristR']
+    .map((k) => [k, at(S.WORN_ARCHER[k])])),
+  reach: [S.UPPER_ARM, S.FOREARM],
 };
 `;
 

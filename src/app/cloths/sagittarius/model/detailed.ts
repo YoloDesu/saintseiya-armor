@@ -59,6 +59,8 @@ function sided(node: THREE.Object3D, side: 1 | -1): THREE.Object3D {
 }
 
 const lerp = THREE.MathUtils.lerp;
+/** Every channel at rest: how the pieces come out of the GLB. */
+export const REST: Channels = { wings: 0, draw: 0, totem: 0, archer: 0 };
 
 /** The worn value of the wings channel (see the model's channels). */
 export const WORN_WINGS = 0.35;
@@ -100,7 +102,7 @@ function wing(node: THREE.Object3D, side: 1 | -1): BuiltPiece {
   const feathers = pick('asa_pena', FEATHERS);
   const secondaries = pick('asa_sec', SECONDARIES);
   const apply = (ch: Channels) => wingPose(arm, feathers, secondaries, ch.wings);
-  apply({ wings: 0, draw: 0 });
+  apply(REST);
   return { root: sided(node, side), apply };
 }
 
@@ -123,7 +125,7 @@ function bow(node: THREE.Object3D): BuiltPiece {
       segments[i].scale.y = Math.hypot(rise, pull);
     });
   };
-  apply({ draw: 0, wings: 0 });
+  apply(REST);
   return { root, apply };
 }
 
@@ -137,29 +139,51 @@ function cloneNode(name: string): THREE.Object3D | null {
   return node;
 }
 
-/** Where an articulated child of a piece goes at full draw, from its rest place in the GLB. */
+/** Where an articulated child of a piece goes when its channel is full, from its rest place in the GLB. */
 export interface JointPose {
   p: THREE.Vector3;
   q: THREE.Quaternion;
 }
 
-/** Drives the articulated children of a piece (by node name) with the draw channel. */
-function jointed(node: THREE.Object3D, joints: Record<string, JointPose>): BuiltPiece['apply'] {
-  const moving = Object.entries(joints).flatMap(([name, to]) => {
+/** The channels that move articulated children, and the joints of a piece each one drives (by node name). */
+export type JointChannel = 'totem' | 'archer';
+export type JointSets = Partial<Record<JointChannel, Record<string, JointPose>>>;
+
+/**
+ * Where one articulated child goes for the given channels: each channel's pose, scaled by its value,
+ * on top of the rest place (only one is full in any form; between forms they cross-fade).
+ */
+export function jointDelta(sets: JointSets, name: string, ch: Channels): JointPose {
+  const p = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  for (const [channel, joints] of Object.entries(sets) as [JointChannel, Record<string, JointPose>][]) {
+    const to = joints[name];
+    if (!to) continue;
+    p.addScaledVector(to.p, ch[channel]);
+    q.multiply(new THREE.Quaternion().slerp(to.q, ch[channel]));
+  }
+  return { p, q };
+}
+
+/** Drives the articulated children of a piece (by node name) with their channels. */
+function jointed(node: THREE.Object3D, sets: JointSets): BuiltPiece['apply'] {
+  const names = new Set(Object.values(sets).flatMap((joints) => Object.keys(joints ?? {})));
+  const moving = [...names].flatMap((name) => {
     const part = node.getObjectByName(name);
-    return part ? [{ part, to, p: part.position.clone(), q: part.quaternion.clone() }] : [];
+    return part ? [{ name, part, p: part.position.clone(), q: part.quaternion.clone() }] : [];
   });
-  return ({ draw }) => {
-    for (const { part, to, p, q } of moving) {
-      part.position.copy(to.p).multiplyScalar(draw).applyQuaternion(q).add(p);
-      part.quaternion.identity().slerp(to.q, draw).premultiply(q);
+  return (ch) => {
+    for (const { name, part, p, q } of moving) {
+      const to = jointDelta(sets, name, ch);
+      part.position.copy(to.p).applyQuaternion(q).add(p);
+      part.quaternion.copy(q).multiply(to.q);
     }
   };
 }
 
 /** Builder that clones a node of the detailed model, or falls back to the procedural one. */
 export function glbPiece(
-  name: string, side: 1 | -1, fallback: PieceModel['build'], joints?: Record<string, JointPose>,
+  name: string, side: 1 | -1, fallback: PieceModel['build'], joints?: JointSets,
 ): PieceModel['build'] {
   return (bank, owner) => {
     const node = cloneNode(name);
@@ -169,7 +193,7 @@ export function glbPiece(
     if (name === 'dorsal') {
       // The sockets seat the worn wings. On the centaur the wings ride higher and would leave them bare.
       const sockets = node.getObjectByName('dorsal_encaixes');
-      return { root: sided(node, side), apply: ({ draw }) => { if (sockets) sockets.visible = draw < 0.5; } };
+      return { root: sided(node, side), apply: ({ totem }) => { if (sockets) sockets.visible = totem < 0.5; } };
     }
     if (joints) return { root: sided(node, side), apply: jointed(node, joints) };
     if (name === 'arco') return bow(node);

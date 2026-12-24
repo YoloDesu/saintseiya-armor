@@ -6,9 +6,9 @@ Cada armadura tem três estados, e as peças voam de um para o outro:
 
 - **Caixa de Pandora**: o baú dourado com o signo em relevo. Ele sobe pelo pedestal e abre para libertar a armadura.
 - **Objeto**: a forma de totem. Em Sagitário, é o centauro arqueiro com o arco tensionado.
-- **Montada**: a vestimenta completa e vazia, sem cavaleiro dentro: as cascas são abertas e o interior escuro aparece pela gola, pelos punhos e pelas laterais.
+- **Montada**: a vestimenta completa e vazia, sem cavaleiro dentro: as cascas são abertas e o interior escuro aparece pela gola, pelos punhos e pelas laterais. Em Sagitário, ela também segura o arco tensionado, de lado para o alvo.
 
-Também é possível desmontar a armadura (vista explodida), trocar o acabamento (Ouro Clássico, Polido, Envelhecido ou Traço de Anime), ver o desenho técnico com cotas, ativar os pinos das 19 peças (mais a estrutura do centauro), elevar o cosmo, abrir o dossiê, alternar entre PT e EN e compartilhar um link que restaura a configuração.
+Também é possível desmontar a armadura (vista explodida), trocar o acabamento (Ouro Clássico, Polido, Envelhecido ou Traço de Anime), ver o desenho técnico com cotas, ativar os pinos das 19 peças (mais a estrutura do centauro), elevar o cosmo, disparar a flecha (Objeto e Montada: a flecha parte num rastro de cosmo e outra se forma no arco), abrir o dossiê, alternar entre PT e EN e compartilhar um link que restaura a configuração.
 
 > Projeto de fã, sem fins lucrativos. Saint Seiya © Masami Kurumada / Toei Animation. Os modelos são interpretações próprias, esculpidas em código. Fotos oficiais de figuras e o anime serviram só como referência visual: nenhuma imagem ou modelo de terceiros está incluído no projeto.
 
@@ -42,7 +42,7 @@ npm run build
 node tools/qa/viewer-shots.mjs tmp/qa
 ```
 
-Abre o build no Edge ou Chrome headless e captura 38 cenas, incluindo as três formas, os acabamentos, o desenho técnico, o modelo leve, a armadura inteira e por peça e a interface. Mede a carga do palco e a taxa de quadros com a câmera em movimento. O script falha com erro de página, armadura ausente ou pixels verdes ou vermelhos saturados. Sem GPU, use `SHOT_GL=swiftshader`. `SHOT_ONLY=classica-elmo,classica-saiote` roda só essas cenas. Uma cena com `focus: '<peça>'` enquadra a peça pelo painel `?debug=1`. A taxa de quadros varia com a carga da placa de vídeo. Compare com uma cena de controle (seção 8.2 do pipeline). No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
+Abre o build no Edge ou Chrome headless e captura 41 cenas, incluindo as três formas, os acabamentos, o desenho técnico, o modelo leve, a armadura inteira e por peça, a flecha em voo e a interface. Mede a carga do palco e a taxa de quadros com a câmera em movimento. O script falha com erro de página, armadura ausente ou pixels verdes ou vermelhos saturados. Sem GPU, use `SHOT_GL=swiftshader`. `SHOT_ONLY=classica-elmo,classica-saiote` roda só essas cenas. Uma cena com `focus: '<peça>'` enquadra a peça pelo painel `?debug=1`. A taxa de quadros varia com a carga da placa de vídeo. Compare com uma cena de controle (seção 8.2 do pipeline). No site, `?ao=0` desliga as sombras de contato e `?lod=full|lite` força o nível de detalhe.
 
 ## Modelo detalhado (Blender)
 
@@ -53,7 +53,7 @@ Sagitário tem uma versão só, a **clássica**: o desenho original do anime, co
 ```bash
 blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagittarius.py -- --out public/models/sagittarius-classic.glb --lite public/models/sagittarius-classic-lite.glb
 # o ciclo inteiro em cerca de 5 min (seção 8 do pipeline): os três níveis em três Blenders para tmp/build,
-# as verificações sem navegador ao mesmo tempo (publicando em public/models) e as 38 cenas em sete navegadores
+# as verificações sem navegador ao mesmo tempo (publicando em public/models) e as 41 cenas em sete navegadores
 node tools/qa/build-all.mjs
 node tools/qa/check-all.mjs --publish
 SHOT_JOBS=7 node tools/qa/viewer-shots.mjs tmp/qa
@@ -74,7 +74,7 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_pedesta
 - A densidade é global: os passos em espaço de folha são multiplicados por `DETAIL` (variável `ARMOR_DETAIL`, padrão 0,5). O topo de cada placa, onde ficam os entalhes, é triangulado nessa densidade; a face interna fica esparsa. Os entalhes são sulcos usinados (fundo arredondado e paredes íngremes) definidos por fileiras de pontos paralelas ao traço, e `chased_plate(..., panel=)` grava a linha de painel que acompanha o contorno da placa.
 - `tools/blender/armorkit/bake.py` assa a oclusão no Cycles (GPU quando houver) e grava em `COLOR_0`: R é a oclusão próxima (entalhes, frestas, base dos rebites), G a distante (interior das cascas, vãos entre placas) e B as bordas convexas. Cada peça é assada isolada; penas, tampa, porta e lâminas articuladas são assadas sozinhas, porque se movem no site.
 - `tools/blender/sagittarius/` contém as peças: elmo de crista com asas, couraça com placas peitorais e abdominais, ombreiras em calha, asas com 11 penas longas, braços, pernas com botas, arco, flecha e a **estrutura de objeto**. A estrutura é a armação interna que dá corpo ao centauro, como as peças de *object frame* das figuras colecionáveis, e some quando a armadura é montada.
-- As peças do lado direito são espelhadas a partir das esquerdas. Penas, calotas e braçadeiras dos ombros, placas do saiote, joelheiras, tornozeleiras e botas têm nós próprios, com origem na junta: abrem as asas e dobram com o corpo do centauro na forma Objeto (`JOINTS`, em `sagittarius.model.ts`). Os acabamentos do site usam os materiais `gold`, `trim`, `pale`, `dark`, `gem` e `inner`.
+- As peças do lado direito são espelhadas a partir das esquerdas. Penas, calotas e braçadeiras dos ombros, placas do saiote, joelheiras, tornozeleiras e botas têm nós próprios, com origem na junta: abrem as asas e dobram com o corpo do centauro na forma Objeto, e as do ombro acompanham os braços erguidos da Montada (`JOINTS`, em `sagittarius.model.ts`). Os acabamentos do site usam os materiais `gold`, `trim`, `pale`, `dark`, `gem` e `inner`.
 - A armadura é vazia: não há manequim, máscara, dedos ou forro com aspecto de pele. As manoplas têm falanges ocas, as braçadeiras abrem no lado interno e o abdômen é feito de lâminas sobrepostas.
 - O alvo da clássica são as formas da estátua em tamanho real: silhueta, volumes e proporções medidos na foto (seção 4.6.2 do pipeline). As placas da ombreira, da coxa, do joelho e das asas têm o campo liso, prontas para receber detalhes à mão. Arco, elmo, couraça, saiote, bracelete e perneira têm entalhes e volutas modelados na malha.
 - Na forma Objeto, a estrutura completa o centauro: barril em lâminas sobre um núcleo escuro, flancos e garupa em placas, cauda, cintura e braços segmentados, gola, e as pernas que faltam, com as mesmas formas do coxal e da perneira. O arqueiro veste as próprias peças da armadura; os coxais armam as patas dianteiras e as perneiras, as traseiras. Os encaixes das asas (`dorsal_encaixes`) somem nessa forma.
@@ -113,7 +113,7 @@ src/styles/      tokens do tema e layout do palco (desenhado em 1728×995 na pai
 
 1. Crie `src/app/cloths/<signo>/<signo>.info.ts` com um `ClothInfo`: textos, formas, peças e dossiê.
 2. Crie `model/pieces.ts` com os construtores das peças. Cada um recebe `(bank, owner)` e devolve `{ root, apply? }`. Monte as peças com `shell`, `plate`, `groove` e `rimRow` do kit e com `Rigid` de `materials.ts`.
-3. Crie `model/<signo>.model.ts` exportando um `ClothModel`. Ele define a pose de cada peça nas formas `object` e `worn` (veja os helpers `P`, `aimPose`, `basisPose`, `compose` e `mirrorPose`), a ordem de montagem, os canais de articulação e a câmera de cada forma.
+3. Crie `model/<signo>.model.ts` exportando um `ClothModel`. Ele define a pose de cada peça nas formas `object` e `worn` (veja os helpers `P`, `aimPose`, `basisPose`, `compose` e `mirrorPose`), a ordem de montagem, os canais de articulação, a câmera de cada forma e, se a armadura atira, o disparo (`shots`).
 4. Em `registry.ts`, preencha `info`, `constellation` e `model: () => import(...)` da armadura. Ela passa a ficar disponível no seletor.
 
 Os ids das peças servem também como nomes de nó. Se no futuro houver modelos `.glb`, basta trocar o construtor procedural de uma peça pelo nó correspondente, sem mudar o restante.

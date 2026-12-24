@@ -12,7 +12,7 @@ import { Cosmo } from './cosmo';
 import { createStage, type Stage } from './environment';
 import { InkPass } from './ink-pass';
 import { MaterialBank } from './materials';
-import type { BodyForm, BuiltPiece, Channels, ClothModel, PieceModel } from './model';
+import type { BodyForm, BuiltPiece, Channels, ClothModel, PieceModel, ShotModel } from './model';
 import { PandoraBox } from './pandora-box';
 import { type Flight, type Pose, clonePose, evalFlight, flightProgress } from './pose';
 
@@ -23,6 +23,8 @@ export interface ViewerEvents {
   dims(d: BlueprintDims | null): void;
   thumbs(forms: Partial<Record<FormId, string>>): void;
   height(h: number): void;
+  /** The bow string is let go (shoot()). */
+  release?(): void;
 }
 
 /** Internals handed to the ?debug=1 diagnostics panel (debug-panel.ts). */
@@ -66,6 +68,61 @@ interface Scheduled {
   fn: () => void;
   done: boolean;
 }
+
+/** A shot in progress (shoot()): what it moves and where it has got to. */
+interface ShotRun {
+  t: number;
+  spec: ShotModel;
+  arrow: Runtime;
+  bow: Runtime;
+  hand: Runtime[];
+  /** Direction of the shot, normalised. */
+  aim: THREE.Vector3;
+  /** Front and back of the arrow along its own z, in its own units. */
+  tip: number;
+  tail: number;
+  /** This frame: string pull, hand pull, the arrow's travel along the aim, its length (0..1), the bow's rock. */
+  draw: number;
+  pull: number;
+  x: number;
+  grow: number;
+  shown: boolean;
+  rock: number;
+  released: boolean;
+  /** Where the arrow's nock was last frame, for its trail. */
+  trail: THREE.Vector3 | null;
+}
+
+/**
+ * The shot, in seconds from the click: the archer holds and tightens, lets go, the string snaps
+ * forward and shivers while the arrow flies off; the draw hand follows through, then the string
+ * tensions again by itself as a new arrow forms on it, until the hand meets it and draws it home.
+ */
+const SHOT = {
+  release: 0.42,
+  /** The string's run from full draw to its rest. */
+  snap: 0.11,
+  /** The arrow's flight, until it is out of sight, and how it speeds up on its cosmo (m/s²). */
+  flight: 0.45,
+  thrust: 10,
+  follow: 0.16,
+  handBack: 1.2,
+  reform: 1.35,
+  meet: 2.2,
+  done: 3.1,
+  /** The string's pull where the hand meets it again. */
+  meetPull: 0.76,
+  /** How far the hand slides back past full draw, and the extra pull before the release (in pulls). */
+  followPull: 0.13,
+  set: 0.03,
+  rockDeg: 7,
+};
+const smooth = (u: number) => {
+  const k = THREE.MathUtils.clamp(u, 0, 1);
+  return k * k * (3 - 2 * k);
+};
+const easeOut = (u: number) => 1 - (1 - THREE.MathUtils.clamp(u, 0, 1)) ** 3;
+const RIGHT = new THREE.Vector3(1, 0, 0);
 
 interface CamGoal {
   t: number;
@@ -117,8 +174,9 @@ export class ArmorViewer {
   private tTrans = 0;
   private transitioning = false;
   private schedule: Scheduled[] = [];
-  private ch: Channels = { wings: 0, draw: 0 };
-  private chTarget: Channels = { wings: 0, draw: 0 };
+  private ch: Channels = { wings: 0, draw: 0, totem: 0, archer: 0 };
+  private chTarget: Channels = { ...this.ch };
+  private shotRun: ShotRun | null = null;
   private explode = 0;
   private explodeTarget = 0;
   private boxOpenTarget = 0;
@@ -311,6 +369,7 @@ export class ArmorViewer {
     this.tTrans = 0;
     this.schedule = [];
     this.setTransition(true);
+    this.shotRun = null;
     this.chTarget = { ...this.model.channels[form] };
 
     let start = 0;
@@ -383,7 +442,10 @@ export class ArmorViewer {
   setExploded(on: boolean) {
     if (this.explodeTarget === (on ? 1 : 0)) return;
     this.explodeTarget = on ? 1 : 0;
-    if (on) this.cosmoTarget = Math.max(this.cosmoTarget, 0.35);
+    if (on) {
+      this.cosmoTarget = Math.max(this.cosmoTarget, 0.35);
+      this.shotRun = null;
+    }
     if (this.model && !this.transitioning) this.glide(this.form, 0.9);
   }
 
@@ -437,6 +499,29 @@ export class ArmorViewer {
     setTimeout(() => {
       if (this.model && !this.disposed) this.chTarget = { ...this.model.channels[this.form] };
     }, 2600);
+  }
+
+  /** The forms whose arrow can be shot. */
+  shotForms(): BodyForm[] {
+    return Object.keys(this.model?.shots ?? {}) as BodyForm[];
+  }
+
+  /** Shoots the arrow and draws the next one. False when the cloth cannot shoot now. */
+  shoot(): boolean {
+    const spec = this.form === 'box' ? undefined : this.model?.shots?.[this.form];
+    if (!spec || this.transitioning || this.explodeTarget || this.explode > 0.01 || this.shotRun) return false;
+    const find = (id: string) => this.pieces.find((r) => r.model.id === id);
+    const arrow = find(spec.arrow);
+    const bow = find(spec.bow);
+    if (!arrow || !bow) return false;
+    const hand = Object.keys(spec.hand?.(1) ?? {}).flatMap((id) => find(id) ?? []);
+    const { tip, tail } = alongZ(arrow.built.root);
+    this.shotRun = {
+      t: 0, spec, arrow, bow, hand, tip, tail, aim: new THREE.Vector3(...spec.aim).normalize(),
+      draw: 1, pull: 1, x: 0, grow: 1, shown: true, rock: 0, released: false, trail: null,
+    };
+    this.cosmoTarget = Math.max(this.cosmoTarget, 0.45);
+    return true;
   }
 
   zoom(dir: 1 | -1) {
@@ -598,12 +683,13 @@ export class ArmorViewer {
       }
     }
 
-    this.ch.wings += (this.chTarget.wings - this.ch.wings) * ease(2.2);
-    this.ch.draw += (this.chTarget.draw - this.ch.draw) * ease(2.6);
+    for (const k of CHANNELS) this.ch[k] += (this.chTarget[k] - this.ch[k]) * ease(k === 'wings' ? 2.2 : 2.6);
     this.explode += (this.explodeTarget - this.explode) * ease(3.2);
     const ex = this.form === 'box' && !this.transitioning ? 0 : this.explode;
 
+    this.stepShot(dt);
     this.placePieces(ex);
+    this.poseShot();
 
     if (this.box) {
       this.box.open += (this.boxOpenTarget - this.box.open) * ease(this.boxOpenTarget > this.box.open ? 4 : 5);
@@ -629,8 +715,8 @@ export class ArmorViewer {
     const moving =
       this.transitioning ||
       Math.abs(this.explodeTarget - this.explode) > 1e-3 ||
-      Math.abs(this.chTarget.wings - this.ch.wings) > 1e-3 ||
-      Math.abs(this.chTarget.draw - this.ch.draw) > 1e-3 ||
+      this.shotRun !== null ||
+      CHANNELS.some((k) => Math.abs(this.chTarget[k] - this.ch[k]) > 1e-3) ||
       (this.box !== null && (Math.abs(this.boxOpenTarget - this.box.open) > 1e-3 || Math.abs(this.boxPresenceTarget - this.box.presence) > 1e-3));
     if (moving || this.shadowFrames > 0) {
       this.renderer.shadowMap.needsUpdate = true;
@@ -667,6 +753,98 @@ export class ArmorViewer {
     }
   }
 
+  /** Advances the shot: the string's pull this frame, the arrow, the hand and the bow (applied by poseShot). */
+  private stepShot(dt: number) {
+    const s = this.shotRun;
+    if (!s) return;
+    s.t += dt;
+    const t = s.t;
+    const withHand = s.hand.length > 0 && !!s.spec.hand;
+    const meet = withHand ? SHOT.meetPull : 1;
+    const end = withHand ? SHOT.done : SHOT.meet + 0.25;
+    const fly = t - SHOT.release - SHOT.snap;
+    const set = 1 + SHOT.set;
+    // the string
+    if (t < SHOT.release) s.draw = 1 + SHOT.set * smooth(t / SHOT.release);
+    else if (fly < 0) s.draw = set * (1 - ((t - SHOT.release) / SHOT.snap) ** 2);
+    else if (t < SHOT.reform) s.draw = this.reduced ? 0 : -0.12 * Math.exp(-fly / 0.11) * Math.sin((fly * 2 * Math.PI) / 0.075);
+    else if (t < SHOT.meet) s.draw = meet * smooth((t - SHOT.reform) / (SHOT.meet - SHOT.reform));
+    else s.draw = meet + (1 - meet) * smooth((t - SHOT.meet) / (end - SHOT.meet));
+    // the draw hand: tightens with the string, follows through, comes back to meet it
+    const back = set + SHOT.followPull;
+    if (t < SHOT.release) s.pull = s.draw;
+    else if (t < SHOT.handBack) s.pull = set + SHOT.followPull * easeOut((t - SHOT.release) / SHOT.follow);
+    else if (t < SHOT.meet) s.pull = back + (meet - back) * smooth((t - SHOT.handBack) / (SHOT.meet - SHOT.handBack));
+    else s.pull = s.draw;
+    // the arrow rides the string, flies off, and forms again on the string
+    const travel = s.spec.travel;
+    if (fly < 0) {
+      s.x = travel * (1 - s.draw);
+      s.grow = 1;
+      s.shown = true;
+    } else if (t < SHOT.reform) {
+      const v = (2 * set * travel) / SHOT.snap;
+      s.x = travel * set + v * fly + 0.5 * SHOT.thrust * fly * fly;
+      s.shown = fly < SHOT.flight;
+    } else {
+      s.x = travel * (1 - s.draw);
+      s.grow = smooth((t - SHOT.reform) / 0.5);
+      s.shown = s.grow > 0.02;
+    }
+    // the bow rocks forward on the fist after the release and settles back
+    const u = (t - SHOT.release) / 1.0;
+    s.rock = u < 0 ? 0 : u < 0.18 ? easeOut(u / 0.18) : 1 - smooth((u - 0.18) / 0.82);
+    this.ch.draw = s.draw;
+    if (t >= SHOT.release && !s.released) {
+      s.released = true;
+      this.events.release?.();
+      this.cosmoTarget = Math.max(this.cosmoTarget, 0.9);
+    }
+    if (t >= end) {
+      this.ch.draw = this.chTarget.draw;
+      this.shotRun = null;
+    }
+  }
+
+  /** Puts the shot's pieces where stepShot says, over the places placePieces gave them. */
+  private poseShot() {
+    const s = this.shotRun;
+    if (!s) return;
+    const a = s.arrow.built.root;
+    a.position.copy(s.arrow.base.p).addScaledVector(s.aim, s.x);
+    a.scale.copy(s.arrow.base.s);
+    a.scale.z *= Math.max(0.02, s.grow);
+    a.visible = s.shown;
+    const b = s.bow.built.root;
+    b.quaternion.copy(s.bow.base.q).multiply(new THREE.Quaternion().setFromAxisAngle(RIGHT, s.rock * SHOT.rockDeg * THREE.MathUtils.DEG2RAD));
+    if (s.spec.hand) {
+      const poses = s.spec.hand(s.pull);
+      for (const r of s.hand) {
+        const p = poses[r.model.id];
+        if (!p) continue;
+        r.built.root.position.copy(p.p);
+        r.built.root.quaternion.copy(p.q);
+        r.built.root.scale.copy(p.s);
+      }
+    }
+    // cosmo: gathering on the arrow, a burst at the release, a trail behind it, sparks where it forms
+    const z = (k: number) => tmpV.set(0, 0, s.tail + (s.tip - s.tail) * k).applyMatrix4(a.matrixWorld);
+    a.updateMatrixWorld(true);
+    const t = s.t;
+    if (t < SHOT.release) {
+      if (Math.random() < 0.7) this.cosmo.emit(z(Math.random()), 0.03, 1, 0.12);
+    } else if (a.visible && t < SHOT.reform) {
+      const nock = z(0).clone();
+      if (!s.trail) this.cosmo.emit(nock, 0.06, 36, 0.8);
+      const from = s.trail ?? nock;
+      const steps = Math.min(60, Math.ceil(from.distanceTo(nock) / 0.022));
+      for (let i = 1; i <= steps; i++) this.cosmo.emit(from.clone().lerp(nock, i / steps), 0.012, 1, 0.05);
+      s.trail = nock;
+    } else if (a.visible && s.grow < 1) {
+      this.cosmo.emit(z(1), 0.025, 2, 0.2);
+    }
+  }
+
   private setTransition(on: boolean) {
     this.transitioning = on;
     this.events.transition(on);
@@ -684,7 +862,8 @@ export class ArmorViewer {
 
   private clothBox(): THREE.Box3 {
     const b = new THREE.Box3();
-    for (const r of this.pieces) if (r.built.root.visible) b.expandByObject(r.built.root);
+    const flying = this.shotRun && this.shotRun.t > SHOT.release ? this.shotRun.arrow : null;
+    for (const r of this.pieces) if (r.built.root.visible && r !== flying) b.expandByObject(r.built.root);
     if (b.isEmpty() && this.box?.root.visible) b.setFromObject(this.box.root);
     return b;
   }
@@ -904,6 +1083,22 @@ export class ArmorViewer {
     const hit = this.ray.intersectObjects(this.pickables, false).find((h) => isShown(h.object));
     return hit ? (hit.object.userData['piece'] as string) : null;
   }
+}
+
+const CHANNELS = ['wings', 'draw', 'totem', 'archer'] as const satisfies readonly (keyof Channels)[];
+
+/** Where a piece starts and ends along its own z (an arrow's nock and point), in its own units. */
+function alongZ(root: THREE.Object3D): { tip: number; tail: number } {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    box.union(m.geometry.boundingBox!.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld)));
+  });
+  return box.isEmpty() ? { tip: 1, tail: 0 } : { tip: box.max.z, tail: box.min.z };
 }
 
 /** Same rule as the model's level of detail: no extra passes on phones or modest machines. */

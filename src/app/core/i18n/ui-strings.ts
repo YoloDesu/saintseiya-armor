@@ -19,6 +19,7 @@ export const UI = {
   finish: t('ACABAMENTO', 'FINISH'),
   background: t('CENÁRIO', 'BACKGROUND'),
   raiseCosmo: t('ELEVAR O COSMO', 'RAISE THE COSMO'),
+  shoot: t('DISPARAR A FLECHA', 'SHOOT THE ARROW'),
   explode: t('DESMONTAR', 'DISASSEMBLE'),
   assemble: t('MONTAR', 'ASSEMBLE'),
   resetView: t('REDEFINIR VISTA', 'RESET VIEW'),

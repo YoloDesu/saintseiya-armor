@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { MaterialBank } from '../../../three/materials';
 import { SAGITTARIUS_PIECES } from '../sagittarius.info';
 import {
-  BOW_SCALE, FOREARM, JOINTS, SAGITTARIUS_MODEL, UPPER_ARM, aim, elbowL, elbowR, grip, head as headCenter, makeModel, nock, shoulderL, shoulderR,
-  wristL, wristR,
+  type Archer, BOW_SCALE, FOREARM, JOINTS, SAGITTARIUS_MODEL, UPPER_ARM, WORN_ARCHER, aim, elbowL, elbowR, grip, head as headCenter, makeModel,
+  nock, shoulderL, shoulderR, wristL, wristR,
 } from './sagittarius.model';
 import { BOW } from './pieces';
 import stance from './stance.json';
@@ -39,36 +39,86 @@ describe('Sagittarius model', () => {
     }
   });
 
-  it('draws the bow like an archer in the object form', () => {
+  /** An archer at full draw, wherever it stands. */
+  function expectFullDraw(a: Archer) {
     const reach = UPPER_ARM + FOREARM + 1e-6;
-    expect(wristL.distanceTo(shoulderL), 'bow hand within reach').toBeLessThanOrEqual(reach);
-    expect(wristL.distanceTo(grip), 'fist round the grip').toBeCloseTo(0.07, 6);
-    expect(wristR.distanceTo(shoulderR), 'draw hand within reach').toBeLessThanOrEqual(reach);
-    expect(elbowR.distanceTo(shoulderR)).toBeCloseTo(UPPER_ARM, 6);
-    expect(elbowR.distanceTo(wristR)).toBeCloseTo(FOREARM, 6);
+    expect(a.wristL.distanceTo(a.shoulderL), 'bow hand within reach').toBeLessThanOrEqual(reach);
+    expect(a.wristL.distanceTo(a.grip), 'fist round the grip').toBeCloseTo(0.07, 6);
+    expect(a.wristR.distanceTo(a.shoulderR), 'draw hand within reach').toBeLessThanOrEqual(reach);
+    expect(a.elbowR.distanceTo(a.shoulderR)).toBeCloseTo(UPPER_ARM, 6);
+    expect(a.elbowR.distanceTo(a.wristR)).toBeCloseTo(FOREARM, 6);
+    expect(a.elbowL.distanceTo(a.shoulderL)).toBeCloseTo(UPPER_ARM, 6);
+    expect(a.elbowL.distanceTo(a.wristL)).toBeCloseTo(FOREARM, 6);
     // The draw hand comes back beside the face, clear of the helmet, not behind it...
-    const head = headCenter;
+    const { head, aim } = a;
     const along = (v: THREE.Vector3) => v.clone().sub(head).dot(aim);
     const aside = (v: THREE.Vector3) => {
       const d = v.clone().sub(head);
       return d.addScaledVector(aim, -d.dot(aim)).length();
     };
-    expect(along(wristR), 'draw hand not behind the head').toBeGreaterThan(-0.12);
-    expect(aside(wristR), 'draw hand outside the helmet').toBeGreaterThan(0.12);
+    expect(along(a.wristR), 'draw hand not behind the head').toBeGreaterThan(-0.12);
+    expect(aside(a.wristR), 'draw hand outside the helmet').toBeGreaterThan(0.12);
     // ...the arrow runs clear of the head...
-    expect(aside(nock), 'arrow clear of the head').toBeGreaterThan(0.11);
+    expect(aside(a.nock), 'arrow clear of the head').toBeGreaterThan(0.11);
     // ...and the draw elbow is straight behind the hand, at the arrow's height or a little above.
-    const deg = (a: THREE.Vector3, b: THREE.Vector3) => THREE.MathUtils.radToDeg(a.angleTo(b));
-    expect(along(elbowR), 'elbow behind the head').toBeLessThan(-0.12);
-    expect(deg(wristR.clone().sub(elbowR), aim), 'forearm along the arrow').toBeLessThan(25);
-    const arrowY = nock.y + aim.y * elbowR.clone().sub(nock).dot(aim);
-    expect(elbowR.y - arrowY, 'elbow not dropped').toBeGreaterThan(-0.01);
-    expect(elbowR.y - arrowY, 'elbow not over the head').toBeLessThan(0.1);
+    const deg = (u: THREE.Vector3, v: THREE.Vector3) => THREE.MathUtils.radToDeg(u.angleTo(v));
+    expect(along(a.elbowR), 'elbow behind the head').toBeLessThan(-0.12);
+    expect(deg(a.wristR.clone().sub(a.elbowR), aim), 'forearm along the arrow').toBeLessThan(25);
+    const arrowY = a.nock.y + aim.y * a.elbowR.clone().sub(a.nock).dot(aim);
+    expect(a.elbowR.y - arrowY, 'elbow not dropped').toBeGreaterThan(-0.01);
+    expect(a.elbowR.y - arrowY, 'elbow not over the head').toBeLessThan(0.1);
     // The bow arm is all but straight and the shoulders lie along the arrow.
-    const bend = 180 - deg(shoulderL.clone().sub(elbowL), wristL.clone().sub(elbowL));
+    const bend = 180 - deg(a.shoulderL.clone().sub(a.elbowL), a.wristL.clone().sub(a.elbowL));
     expect(bend, 'bow arm extended, not locked').toBeGreaterThan(5);
     expect(bend, 'bow arm extended').toBeLessThan(25);
-    expect(deg(shoulderL.clone().sub(shoulderR), aim), 'shoulders along the arrow').toBeLessThan(20);
+    expect(deg(a.shoulderL.clone().sub(a.shoulderR), aim), 'shoulders along the arrow').toBeLessThan(20);
+    // The string at full draw is where the arrow's nock sits.
+    expect(a.grip.clone().sub(a.nock).dot(aim)).toBeCloseTo((BOW.draw - BOW.rest) * a.bowScale, 3);
+  }
+
+  it('draws the bow like an archer in the object form', () => {
+    expectFullDraw({ ...WORN_ARCHER, aim, grip, nock, head: headCenter, shoulderL, elbowL, wristL, shoulderR, elbowR, wristR, bowScale: BOW_SCALE });
+  });
+
+  it('draws the bow like an archer when worn, side-on with the chest to the front', () => {
+    expectFullDraw(WORN_ARCHER);
+    expect(WORN_ARCHER.aim.x, 'shoots to its left').toBeGreaterThan(0.99);
+    const model = makeModel(true);
+    const at = (id: string) => model.pieces.find((p) => p.id === id)!.poses.worn;
+    expect(at('flecha').p.distanceTo(WORN_ARCHER.nock), 'arrow on the string').toBeLessThan(1e-9);
+    expect(at('arco').p.distanceTo(WORN_ARCHER.grip), 'bow in the fist').toBeLessThan(1e-9);
+    expect(at('manopla-e').p.distanceTo(WORN_ARCHER.wristL), 'bow fist on the wrist').toBeLessThan(1e-9);
+    expect(at('bracelete-d').p.distanceTo(WORN_ARCHER.elbowR), 'draw forearm from the elbow').toBeLessThan(1e-9);
+    // its legs stand as they always did, and the bow keeps above the plinth
+    expect(at('perneira-e').p.y).toBeGreaterThan(0);
+    expect(WORN_ARCHER.grip.y - BOW.tip * WORN_ARCHER.bowScale, 'bow tip above the ground').toBeGreaterThan(0.5);
+  });
+
+  it('can shoot from both forms, the draw hand riding the string when worn', () => {
+    const model = makeModel(true);
+    const ids = new Set(model.pieces.map((p) => p.id));
+    for (const form of ['object', 'worn'] as const) {
+      const shot = model.shots![form]!;
+      expect(ids.has(shot.arrow) && ids.has(shot.bow), form).toBe(true);
+      expect(Math.hypot(...shot.aim), `${form} aim`).toBeCloseTo(1, 6);
+      // the arrow flies the way it points
+      const arrow = model.pieces.find((p) => p.id === shot.arrow)!.poses[form];
+      const along = new THREE.Vector3(0, 0, 1).applyQuaternion(arrow.q);
+      expect(along.angleTo(new THREE.Vector3(...shot.aim)), `${form} arrow along the aim`).toBeLessThan(1e-6);
+    }
+    expect(model.shots!.object!.hand, 'the totem draws with the frame, not a hand').toBeUndefined();
+    const hand = model.shots!.worn!.hand!;
+    for (const [id, pose] of Object.entries(hand(1))) {
+      const worn = model.pieces.find((p) => p.id === id)!.poses.worn;
+      expect(pose.p.distanceTo(worn.p), `${id} at full draw`).toBeLessThan(1e-9);
+      expect(pose.q.angleTo(worn.q), `${id} at full draw`).toBeLessThan(1e-6);
+    }
+    // it follows through past the jaw and reaches forward to meet the string, always within reach
+    for (const pull of [1.16, 0.76]) {
+      const wrist = hand(pull)['manopla-d'].p;
+      expect(wrist.distanceTo(WORN_ARCHER.shoulderR), `pull ${pull}`).toBeLessThanOrEqual(UPPER_ARM + FOREARM);
+      expect(wrist.distanceTo(WORN_ARCHER.wristR)).toBeCloseTo(Math.abs(1 - pull) * BOW.draw * WORN_ARCHER.bowScale, 6);
+    }
   });
 
   it('bends the bow in the site as it is measured in the stance', () => {
@@ -93,7 +143,7 @@ describe('Sagittarius model', () => {
     for (const id of ['perneira-e', 'perneira-d']) {
       const { p, q, s } = model.pieces.find((piece) => piece.id === id)!.poses.object;
       const place = new THREE.Matrix4().compose(p, q, s);
-      const { q: turn } = JOINTS[id]['perneira_sapata'];
+      const { q: turn } = JOINTS[id].totem!['perneira_sapata'];
       // three points of the sole, 66 mm under the ankle (perneira_hybrid.py SOLE and limbs.py ANKLE)
       const sole = [[0, 0.18], [0, -0.07], [0.04, 0.05]].map(([x, z]) =>
         new THREE.Vector3(x, -0.066, z).applyQuaternion(turn).add(new THREE.Vector3(0, -0.42, 0)).applyMatrix4(place).y);
@@ -108,8 +158,9 @@ describe('Sagittarius model', () => {
     }
   });
 
-  it('mirrors left and right pieces across the body', () => {
-    for (const left of pieces.filter((p) => p.id.endsWith('-e'))) {
+  it('mirrors left and right pieces across the body, except the arms that draw the bow', () => {
+    const archerArms = /^(ombreira|bracelete|manopla)-/;
+    for (const left of pieces.filter((p) => p.id.endsWith('-e') && !archerArms.test(p.id))) {
       const right = pieces.find((p) => p.id === left.id.replace(/-e$/, '-d'))!;
       expect(right, left.id).toBeTruthy();
       expect(right.poses.worn.p.x).toBeCloseTo(-left.poses.worn.p.x, 6);
@@ -121,7 +172,7 @@ describe('Sagittarius model', () => {
     const bank = new MaterialBank();
     for (const p of pieces) {
       const built = p.build(bank, p.id);
-      built.apply?.({ wings: 1, draw: 1 });
+      built.apply?.({ wings: 1, draw: 1, totem: 1, archer: 1 });
       built.root.updateMatrixWorld(true);
       let meshes = 0;
       built.root.traverse((o) => {

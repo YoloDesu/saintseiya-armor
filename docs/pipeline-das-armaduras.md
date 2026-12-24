@@ -11,7 +11,7 @@ Estado de referência após a revisão das formas de Sagitário clássico (23/12
 | Build no Blender | cerca de **100 s** para os três níveis, em três processos ao mesmo tempo (`node tools/qa/build-all.mjs`, RX 9070 XT, 23/12/2026): o completo leva de 95 a 100 s, o médio 45 s e o leve 38 s. |
 | Carga no site | cerca de **0,7 a 0,8 s** até o palco ficar pronto com o navegador já aquecido, e 2,8 s na primeira carga (`perf-benchmark.mjs`, 23/12/2026) |
 | Desempenho | 180 quadros/s até 1440p e **143 fps (Montada) / 141 fps (Objeto) em 4K HiDPI (`3840×2160`)** na RX 9070 XT, com a máquina livre. O modelo de 4,07 milhões dava 135 e 131 fps na mesma máquina |
-| Testes | QA visual com 38 cenas, 21 testes unitários, auditoria de malha no build, verificação da postura do totem, teste de desmontagem |
+| Testes | QA visual com 41 cenas (três delas no meio do disparo da flecha), 23 testes unitários, auditoria de malha no build, verificação da postura do totem, teste de desmontagem |
 
 ## 1. O que se buscou
 
@@ -87,7 +87,7 @@ O fluxo é sempre o mesmo: **código Python gera a malha no Blender → bake →
 
 - Cada peça é um nó raiz com o id da peça (`elmo`, `peitoral`, `asa`…). O site procura os nós pelo nome.
 - Só o lado esquerdo é modelado; o site espelha para o direito (`sided()` em `detailed.ts`).
-- Partes articuladas são filhos com nome próprio e origem na articulação: `asa_pena0..4`, `asa_sec0..5`, `asa_braco`, `ombreira_calota`, `ombreira_lames`, `saiote_aba`, `saiote_placas`, `coxal_joelho`, `perneira_tornozeleira`, `perneira_sapata`, `caixa_tampa`, `caixa_frente`, `dorsal_encaixes`. O site os anima pelos canais `wings` e `draw` (seção 4.7).
+- Partes articuladas são filhos com nome próprio e origem na articulação: `asa_pena0..4`, `asa_sec0..5`, `asa_braco`, `ombreira_calota`, `ombreira_lames`, `saiote_aba`, `saiote_placas`, `coxal_joelho`, `perneira_tornozeleira`, `perneira_sapata`, `caixa_tampa`, `caixa_frente`, `dorsal_encaixes`. O site os anima pelos canais `wings`, `totem` e `archer` (seção 4.7); `draw` puxa a corda do arco.
 - O nome do material escolhe o acabamento no site: `gold`, `trim`, `pale`, `dark`, `gem` e `inner`. O site descarta os materiais do GLB e usa os seus. Os slots `marble` e `stone` (não metálicos, `blend.DIELECTRIC`) são do pedestal; um GLB de armadura que os traga falha na verificação.
 - `COLOR_0` carrega a oclusão assada (seção 6).
 - A estrutura da forma Objeto (`estrutura`) é modelada já nas coordenadas do mundo dessa forma; as demais peças são modeladas no próprio referencial e posicionadas pelas poses em TypeScript.
@@ -207,18 +207,18 @@ As medidas vêm da estátua em tamanho real, corrigidas pela perspectiva da foto
 
 O tronco do arqueiro usa as mesmas peças da Montada: elmo, peitoral, dorsal, cinturão, saiote, ombreiras, braceletes e manoplas. Os coxais armam as patas dianteiras e as perneiras, as traseiras. `frame.py` completa cada perna com as mesmas formas (`limbs._thigh_plates`, `limbs.knee`, `plain_greave`, `boot`, `anklet`), então as quatro pernas leem iguais, como no modelo 3D de referência. Até `ad7bfd8`, a dorsal virava sela, o cinturão virava cilha e as patas tinham cascos.
 
-Uma peça dobra onde o corpo dobra. As partes que cedem são filhos com origem na junta, e `JOINTS` (em `sagittarius.model.ts`) diz para onde cada uma vai no totem, pelo canal `draw`:
+Uma peça dobra onde o corpo dobra. As partes que cedem são filhos com origem na junta, e `JOINTS` (em `sagittarius.model.ts`) diz para onde cada uma vai, por canal: `totem` na forma Objeto, `archer` na Montada com o arco tensionado (seção 4.8.1). Cada forma liga só o seu canal (`channels` do modelo: caixa 0/0, Objeto `totem` 1, Montada `archer` 1), e na troca de forma um apaga enquanto o outro acende. `jointDelta` (em `detailed.ts`) soma as poses dos canais, cada uma pesada pelo valor dele, e `export-poses.mjs` exporta o resultado de cada forma para o Blender.
 
-| Nó | O que faz no totem |
-| --- | --- |
-| `ombreira_calota` | Acompanha parte do giro do braço erguido (60% no esquerdo, 90% no direito) |
-| `ombreira_lames` | Acompanha o braço inteiro |
-| `saiote_aba` | Deita sobre o dorso do cavalo (82°) |
-| `saiote_placas` | Abre sobre a coxa erguida (36°) |
-| `coxal_joelho` | É só o escudo do joelho; o núcleo escuro e os pinos (`limbs.hinge`) ficam no `coxal`. Gira metade da dobra, como a rótula de uma armadura de verdade, e recolhe contra a dobradiça até 22 mm (`kneeTuck`, no `stance.json`, vezes o seno da dobra). Sem recolher, o escudo flutuava na frente do joelho erguido: a folga que ele precisa com a perna reta sobra quando ela dobra |
-| `perneira_sapata` | Fica nivelada no chão, com a perneira inclinada |
-| `perneira_tornozeleira` | Gira metade do que a bota gira |
-| `dorsal_encaixes` | Some (`draw > 0,5`): as asas do totem têm raiz própria |
+| Nó | Canal | O que faz |
+| --- | --- | --- |
+| `ombreira_calota` | `totem` e `archer` | Acompanha parte do giro do braço erguido (60% no esquerdo, 90% no direito) |
+| `ombreira_lames` | `totem` e `archer` | Acompanha o braço inteiro |
+| `saiote_aba` | `totem` | Deita sobre o dorso do cavalo (82°) |
+| `saiote_placas` | `totem` | Abre sobre a coxa erguida (36°) |
+| `coxal_joelho` | `totem` | É só o escudo do joelho; o núcleo escuro e os pinos (`limbs.hinge`) ficam no `coxal`. Gira metade da dobra, como a rótula de uma armadura de verdade, e recolhe contra a dobradiça até 22 mm (`kneeTuck`, no `stance.json`, vezes o seno da dobra). Sem recolher, o escudo flutuava na frente do joelho erguido: a folga que ele precisa com a perna reta sobra quando ela dobra |
+| `perneira_sapata` | `totem` | Fica nivelada no chão, com a perneira inclinada |
+| `perneira_tornozeleira` | `totem` | Gira metade do que a bota gira |
+| `dorsal_encaixes` | `totem` | Some (`totem > 0,5`): as asas do totem têm raiz própria |
 
 - Depois de qualquer mudança na estrutura, renderize a forma Objeto de vários ângulos e confira cada peça.
 - Detalhes que só fazem sentido numa forma ficam num nó filho e são escondidos pelo canal.
@@ -254,6 +254,23 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/stance_check.
 - A distância da corda (`BOW.draw`, escala 1,15 do arco) tem de caber no braço do arco, e o arco do site (`BOW`) tem de bater com `draw` e `arrowRest` da postura. Os testes de `sagittarius.model.spec.ts` conferem isso, as pernas e as solas sem o Blender.
 - A coxa erguida sai de baixo do saiote em curva (`_muscle`). Reta, atravessava o avental.
 - A linha do ventre (`tuck`, em `frame.py`) é mais funda no peito e sobe para o flanco.
+
+### 4.8.1 Pose de disparo da Montada
+
+A Montada atira como o totem: de lado para o alvo, peito para a frente, ombros na linha da flecha, flecha para a esquerda da armadura (`+x`) com a mesma elevação (`aimPitch`), elmo virado para o alvo pelo mesmo `headYaw`, cotovelo do arco para trás e para baixo. Pernas, cintura e asas não mudam. As duas formas saem da mesma função, `fullDraw` (em `sagittarius.model.ts`): cabeça, ombros, direção do peito e do tiro entram, e saem arco, flecha, os dois braços e o elmo. O totem continua lendo `stance.json`, que `frame.py` também lê; a Montada usa as juntas `B` do corpo invisível.
+
+- **O arco tem o tamanho da puxada de quem o segura.** Com a escala 1,15 do totem, o pulso do arco ficava a 0,623 m do ombro, além dos 0,57 m do braço: o peito da Montada é mais estreito que o do centauro. A puxada de uma pessoa é cerca de um 2,5 avos da envergadura; a da Montada (envergadura de ~1,87 m) dá 0,75 m, e o arco dela fica em `WORN_BOW_SCALE` 1,06 (entre o 1,0 antigo da Montada e o 1,15 do totem). Os valores vizinhos mostram a margem: 1,05 dobra o braço do arco 27°, 1,07 o deixa quase travado (9°).
+- **A calota do braço da corda fica mais afastada na Montada** (`WORN_RAISED`, `out` 0,035 em vez de 0,01): com o peito estreito, ela raspava a lateral do peitoral e da dorsal sob o braço (44 e 94 triângulos no `qa_crossings.py --form worn`).
+- Os testes conferem as duas formas com as mesmas regras (`expectFullDraw`): alcance, punho na empunhadura, mão da corda ao lado do rosto e fora do elmo, cotovelo atrás e na altura da flecha, braço do arco entre 5 e 25° e ombros na linha da flecha. O teste de espelhamento deixa de fora ombreiras, braceletes e manoplas, que agora são diferentes de cada lado.
+
+| Medida (Montada) | Valor |
+| --- | ---: |
+| Flexão do braço do arco | 20,1° (o totem tem 21,7°) |
+| Pulso do arco até o ombro | 0,561 m de 0,57 m |
+| Puxada (corda até a empunhadura) | 0,753 m |
+| Cruzamentos fora dos contatos esperados | 0 |
+
+Contatos esperados na Montada (`qa_crossings.py --form worn`): manopla esquerda com o arco e a flecha, manopla direita com a flecha e a corda, arco com flecha e corda, e as asas nos encaixes da dorsal.
 
 ### 4.9 Acabamento de close-up (`kit.premium`)
 
@@ -363,7 +380,7 @@ Técnicas consolidadas na lapidação final de Sagitário clássico que se aplic
   - **Raiz escondida no braço:** a origem de cada pena fica sobre a linha do braço, a raiz é cortada na inclinação dele (`slant`) e as coberturas entram no metal (`tuck`). Raízes apoiadas na face externa aparecem como degraus quadrados de perto.
   - **A ordem das fileiras vale até a raiz:** de trás para a frente, cobertura, secundária e primária. Quando só a cobertura entrava no braço, ela mergulhava por baixo da secundária, que aparecia como uma aba reta entre a cobertura e o braço. Por isso a secundária também entra (`tuck` de 20 mm; a cobertura de trás, 30 mm). Confira de trás e de cima, nas duas formas, porque no totem as penas giram mais.
   - **Uma tabela de posições:** `wing.json` guarda, por pena, a raiz, o comprimento, a largura, a curva e o ângulo em cada forma. O Blender e o site leem o mesmo arquivo; para redesenhar a silhueta, mexa ali.
-- **Partes que dobram dentro de uma peça (`JOINTS`):** braçadeira, calota, joelheira, tornozeleira e placas do saiote vivem como nós filhos, com origem na junta. Uma tabela só (peça, nó, posição e giro no totem) as anima pelo canal `draw`, sem criar peça nova nem código por peça (`jointed`, em `detailed.ts`). `export-poses.mjs` exporta a mesma tabela para o Blender.
+- **Partes que dobram dentro de uma peça (`JOINTS`):** braçadeira, calota, joelheira, tornozeleira e placas do saiote vivem como nós filhos, com origem na junta. Uma tabela só (peça, canal, nó, posição e giro) as anima pelos canais `totem` e `archer`, sem criar peça nova nem código por peça (`jointed`, em `detailed.ts`). `export-poses.mjs` exporta a mesma tabela para o Blender.
 
 ### 4.11 Arquitetura híbrida (nativo + Geometry Nodes)
 
@@ -403,6 +420,23 @@ O `armorkit` combina três camadas complementares — escolha a camada que resol
 | Resolução interna | `armor-viewer.ts` | Até 2,5 pixels físicos por pixel de palco nos aparelhos capazes (1,75 nos demais); se o quadro cair abaixo de ~45 fps, o limite desce em passos de 15% até 1,75. |
 | Nível de detalhe | `detailed.ts` | Completo em desktop, leve em celular ou máquina modesta; `?lod=full|lite` força. |
 
+### 7.2 Disparo da flecha
+
+O botão **Disparar a flecha** (trilho da direita, ao lado de Elevar o cosmo) aparece para as armaduras cujo modelo declara `shots` e fica ativo nas formas que atiram, fora das transições e da vista desmontada. O modelo diz qual peça é a flecha e qual é o arco, a direção do tiro, quanto a corda corre da puxada ao repouso (`travel`) e, na Montada, onde ficam as peças da mão da corda para cada puxada (`hand`, de `drawHand`). No totem o braço da corda é parte da `estrutura`, então a mão não se move.
+
+`shoot()`, em `armor-viewer.ts`, segue um roteiro em segundos a partir do clique (`SHOT`):
+
+| Tempo | O que acontece |
+| --- | --- |
+| 0 a 0,42 | O arqueiro firma: a corda e a mão recuam mais 3% e o cosmo junta faíscas sobre a flecha |
+| 0,42 | Solta: a corda corre ao repouso em 0,11 s levando a flecha, passa um pouco e vibra até parar (sem vibração com `prefers-reduced-motion`); o arco balança 7° para a frente no punho; som de corda (`CosmoAudio.twang`) |
+| 0,53 a 0,98 | A flecha voa na direção do tiro, acelerando, com rastro de cosmo, e some |
+| 0,42 a 1,2 | Na Montada, a mão segue para trás junto ao maxilar (follow-through) |
+| 1,35 a 2,2 | A corda se tensiona sozinha enquanto uma flecha nova se forma nela, da ponta para trás; a mão volta e a encontra a 76% da puxada |
+| 2,2 a 3,1 | Mão, corda e flecha puxam juntas até a puxada completa. No totem, a corda vai direto ao fim em 2,45 s |
+
+A corda é o canal `draw`, que o roteiro escreve quadro a quadro; o resto é aplicado por cima das poses depois de `placePieces` (`poseShot`), então trocar de forma ou desmontar no meio do disparo só cancela o roteiro. As cenas `montada-disparo`, `montada-recarga` e `objeto-disparo` do `viewer-shots.mjs` apertam o botão (`shoot: <ms>`) e capturam a flecha em voo e a recarga.
+
 ### 7.1 Pedestal do Santuário
 
 O pedestal é comum a todas as armaduras e segue o mesmo pipeline: `tools/blender/build_pedestal.py` gera, assa e exporta `public/models/pedestal.glb` (1,15 M triângulos, 2 MB) e `pedestal-lite.glb` (0,33 M, 0,7 MB):
@@ -427,7 +461,7 @@ git show HEAD:public/models/sagittarius-classic-lite.glb > tmp/build/head-lite.g
 node tools/qa/build-all.mjs                            # os três níveis em três Blenders, para tmp/build (cerca de 100 s)
 node tools/qa/check-all.mjs --publish --base tmp/build/head.glb --expect <nós> \
      --base-lite tmp/build/head-lite.glb --expect-lite <nós>   # publica e roda 7 verificações (cerca de 20 s)
-SHOT_JOBS=7 node tools/qa/viewer-shots.mjs tmp/qa     # as 38 cenas em sete navegadores (cerca de 80 s)
+SHOT_JOBS=7 node tools/qa/viewer-shots.mjs tmp/qa     # as 41 cenas em sete navegadores (cerca de 80 s)
 ```
 
 O `build-all.mjs` resume cada build (triângulos, auditoria dos estágios, orçamento) e guarda o log inteiro em `tmp/build/build-<nível>.log`; nunca escreve em `public/models`. O `check-all.mjs --publish` copia o completo e o leve para `public/models`, exporta as poses e roda ao mesmo tempo os diffs de nós, a postura do totem, as suítes do auditor e do kit, os testes unitários e o build do site, com os logs em `tmp/check/`. Os dois acham o Blender sozinhos (`tools/qa/blender-path.mjs`; `BLENDER=<caminho>` escolhe outro). Isso não substitui o olhar: depois das cenas, monte folhas de contato com `qa_sheet.py`, antes e depois lado a lado, e olhe uma por uma. O teste de desmontagem e o benchmark de desempenho ficam de fora porque disputam a placa de vídeo: rode-os depois, com a máquina livre (passo 6 e seção 8.2).
@@ -439,7 +473,7 @@ Toda iteração passa por estas etapas, nesta ordem:
 2. **Auditoria em 3 estágios com uma política só (seção 8.3).** O build audita a geometria base e a avaliada pelo `Depsgraph` antes do bake, inclusive a pilha não destrutiva da perneira híbrida antes da fusão, e depois a GLB exportada e decodificada, com o contrato de nós. A GLB sai num arquivo `.staged.glb` e só substitui o destino quando o resultado não é FAIL. Nas peças em desenvolvimento, use `qa_closeup.py --shots` (5 modos: `studio`, `clay`, `matcap`, `zebra`, `wireframe`) e `live.audit(root)` no Blender MCP. As capturas da zebra lado a lado não podem mostrar dobras. A suíte de regressão do auditor roda com `blender -b --factory-startup --python-exit-code 1 -P tools/blender/tests/test_audit.py`.
 3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas. O estágio 3 compara ainda o grafo inteiro com `sagittarius/glb_contract.json`. Depois, `python tools/qa/glb_diff.py tmp/antes.glb public/models/<glb> --expect <nós>` confirma que só os nós esperados mudaram (o antes sai de `git show HEAD:public/models/<glb>`).
 4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
-5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 38 cenas, incluindo a clássica inteira, as costas nas duas formas, o perfil do centauro e os closes das peças (inclusive emblema do peito, punho externo do bracelete, dorso da manopla, estrutura, arco, flecha e porta da caixa). Para terminar em menos tempo, `SHOT_JOBS=7` divide as cenas entre sete navegadores (cerca de 80 s em vez de 4 a 5 min); os quadros por segundo medidos em paralelo não servem de comparação. Uma cena que não carrega ou trava (com vários navegadores, a placa às vezes para de desenhar num deles) é repetida uma vez no fim e só então conta como falha. O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
+5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 41 cenas, incluindo a clássica inteira, as costas nas duas formas, o perfil do centauro, os closes das peças (inclusive emblema do peito, punho externo do bracelete, dorso da manopla, estrutura, arco, flecha e porta da caixa) e três momentos do disparo da flecha (seção 7.2). Para terminar em menos tempo, `SHOT_JOBS=7` divide as cenas entre sete navegadores (cerca de 80 s em vez de 4 a 5 min); os quadros por segundo medidos em paralelo não servem de comparação. Uma cena que não carrega ou trava (com vários navegadores, a placa às vezes para de desenhar num deles) é repetida uma vez no fim e só então conta como falha. O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
    - `SHOT_ONLY=classica-perto,montada node tools/qa/viewer-shots.mjs <pasta>` roda só essas cenas.
    - Uma cena com `focus: '<peça>'` abre o site com `?debug=1` e enquadra a peça pelo "focar componente…" do painel, que some da captura com o resto da interface. As setas e o zoom só giram em volta do alvo fixo na cintura, então não servem para enquadrar o peito.
    - **Antes e depois no próprio site.** O servidor de QA lê os modelos de `public/models/` e a aplicação de `dist/`. Capture a referência antes de substituir o GLB em `public/models/`. Repita as mesmas cenas em outra pasta após a troca. Recompile para atualizar também os modelos distribuídos em `dist/`.
@@ -452,7 +486,7 @@ O passo 4 usa `tools/qa/export-poses.mjs` (poses do TypeScript para JSON, via es
 
 ### 8.1 Iteração ao vivo pelo MCP do Blender
 
-Com o MCP do Blender, uma IA roda Python no Blender que o usuário tem aberto (ferramenta `execute_blender_code`) e vê o resultado com `look`; `get_scene_info` e `get_addon_status` só leem. Em 23/12/2026 o addon instalado era o 2.7 (protocolo 20) e o servidor esperava o protocolo 23: tudo o que esta seção usa funcionou, mas o `get_addon_status` avisa da diferença. Atualize o addon só com o acordo do usuário, porque o Blender é dele. Reconstruir uma peça leva cerca de 10 s, contra uns 5 min do build completo. É o caminho para iterar, mas o GLB final sai sempre do build em linha de comando (seção 3).
+Com o MCP do Blender, uma IA roda Python no Blender que o usuário tem aberto (ferramenta `execute_blender_code`) e vê o resultado com `look`; `get_scene_info` e `get_addon_status` só leem. Desde 23/12/2026 o addon é o 2.11 (protocolo 23, o do servidor). Atualize o addon só com o acordo do usuário, porque o Blender é dele. O `get_addon_status(update=True)` não o atualizou; o que funcionou foi `uvx mcp-for-blender install-addon` com `PYTHONIOENCODING=utf-8 PYTHONUTF8=1`, porque no Windows o instalador quebra (`UnicodeEncodeError`, cp1252) ao imprimir a mensagem final. O Blender aberto continua com a versão antiga na memória: recarregue o addon sem reiniciar, num `bpy.app.timers.register` que chama `addon_utils.disable('blender_mcp')`, tira o módulo de `sys.modules` e chama `addon_utils.enable('blender_mcp', default_set=True, persistent=True)`. A conexão cai uma vez e volta já na versão nova. Reconstruir uma peça leva cerca de 10 s, contra uns 5 min do build completo. É o caminho para iterar, mas o GLB final sai sempre do build em linha de comando (seção 3).
 
 **O Blender aberto é do usuário.** Regras:
 1. **Nunca** chame `blend.reset()` nem o `main()` do `build_sagittarius.py` nele. O `reset()` recarrega as configurações de fábrica e joga fora o arquivo inteiro do usuário.
@@ -589,6 +623,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 
 | Sintoma | Causa | Solução |
 | --- | --- | --- |
+| Tensionar o arco da Montada abriria o saiote, dobraria joelhos e esconderia os encaixes das asas | Um canal só (`draw`) puxava a corda e também movia todas as juntas do totem | Um canal para cada coisa: `draw` só puxa a corda, `totem` move as juntas da forma Objeto e `archer` as da Montada (seção 4.7). |
 | Dentes escuros ao longo da borda de uma faixa em relevo polida (crista do arco da asa no `close-elmo`), visíveis com todas as sombras desligadas | O topo da faixa é suave até o chanfro: a normal do primeiro anel do chanfro tinge os triângulos do topo que tocam nele, e eles vão até o ponto mais próximo da grade hexagonal. O limite interno do tingimento segue a grade e serrilha. A tesselação adaptativa dobrou o passo da grade e espaçou o contorno, e os dentes cresceram | `slab(..., fine_edge=True)` (e `chased_plate`): contorno com amostragem uniforme fina e um anel de apoio no topo a um terço do raio do chanfro, só no modelo completo. Medido em `tools/blender/tests/test_kit.py` (largura da faixa tingida). Confira na zebra: o degrau some da linha de reflexo. |
 | Partes escuras demais no site e pretas no AO distante | Componentes com normais invertidas (o `recalc_face_normals` do Blender erra em fundidos que se cruzam) | `_orient_outward` vira todo componente de volume negativo; `audit` impede a regressão. |
 | Casca aberta do avesso (tiras da barriga, cabeça do arqueiro na caixa) | O volume medido a partir da origem do mundo, numa superfície aberta, só diz se ela aponta para longe da origem | Volume em torno do centroide de cada componente (`_tri_volumes`), igual para peças fechadas. |
