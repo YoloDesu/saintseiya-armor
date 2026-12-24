@@ -34,7 +34,7 @@ const SHOT_FRAMES = {
   'disparo-descida': [0.5, 1.16, 1, 0],
 };
 const form = (mode, frame) => {
-  const ch = { ...model.channels[mode], ...(frame ? { draw: frame.string } : {}) };
+  const ch = { ...model.channels[mode], ...(frame?.channels ?? {}), ...(frame ? { draw: frame.string } : {}) };
   const { wings, draw } = ch;
   const arm = new THREE.Object3D();
   const primary = Array.from({ length: FEATHERS }, () => new THREE.Object3D());

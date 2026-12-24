@@ -6,6 +6,7 @@ import type { V3 } from '../../../three/kit/geometry';
 import { DEG, sagittariusGlyph } from '../../../three/kit/geometry';
 import type { ClothModel, JointPose, PieceModel, ShotFrame, ShotModel } from '../../../three/model';
 import { P, aimPose, basisPose, basisQuatYZ, clonePose, compose, mirrorPose, type Pose } from '../../../three/pose';
+import { type BodyMoves, type Leg, Rig, carry } from '../../../three/rig';
 import { type JointSets, WORN_WINGS, glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
 import {
   BOW, buildArrow, buildBack, buildBelt, buildBow, buildBracer, buildChest, buildGauntlet,
@@ -48,6 +49,12 @@ const wornHips = P([0, B.waist[1] - 0.005, 0], [0, 0, 0], [0.79, 0.83, 0.82]);
 /** At rest the bow hangs in the left hand and the arrow in the right. */
 const wornBow: Pose = { p: new THREE.Vector3(0.397, 0.835, 0.07), q: basisQuatYZ([0, 1, 0], [1, 0, 0]), s: new THREE.Vector3(1, 1, 1) };
 const wornArrow: Pose = { p: new THREE.Vector3(-0.367, 1.155, 0.075), q: basisQuatYZ([0, 0, 1], [0, -1, 0]), s: new THREE.Vector3(1, 1, 1) };
+/**
+ * The wearer's skeleton for the worn cloth's animations (three/rig.ts): the hips turn between the hip
+ * joints, the spine bends at the small of the back and the head turns on the top of the neck, at the
+ * heights of the game model's Waist, Stomach and Neck bones scaled to this wearer.
+ */
+export const RIG = new Rig({ hips: [0, B.hip[1], -0.01], spine: [0, 1.2, -0.03], neck: [0, 1.66, -0.01], hip: B.hip, knee: B.knee, ankle: B.ankle });
 
 // ---------- object: the centaur archer, facing +x ----------
 // The stance (turn and lean of the waist, aim, leg joints) lives in stance.json, which
@@ -332,20 +339,28 @@ function shoulderJoints(
 const swung = (deg: number): JointPose => P([0, 0, 0], [-deg, 0, 0]);
 
 /** The boot stands flat under a greave that leans, and the anklet between them takes half of the turn. */
-function ankleJoints({ q, s }: Pose): Record<string, JointPose> {
-  const level = vec([0, 0, 1]).applyQuaternion(q).setY(0).applyQuaternion(q.clone().invert()).divide(s);
-  const turn = Math.atan2(-level.y, level.z) / DEG;
+function ankleJoints(pose: Pose, from = 0): Record<string, JointPose> {
+  const turn = ankleTurn(pose) - from;
   return { perneira_sapata: P([0, 0, 0], [turn, 0, 0]), perneira_tornozeleira: P([0, 0, 0], [turn / 2, 0, 0]) };
+}
+/** How far the boot turns back (degrees) to stand level under a greave posed so. */
+function ankleTurn({ q, s }: Pose): number {
+  const level = vec([0, 0, 1]).applyQuaternion(q).setY(0).applyQuaternion(q.clone().invert()).divide(s);
+  return Math.atan2(-level.y, level.z) / DEG;
 }
 
 /**
  * The kneecap stands halfway between the thigh guard and the lower leg that folds under it. The plates it
  * has to clear on a straight leg turn away as the leg bends, so it comes in against the hinge.
  */
-function kneeJoint({ q, s }: Pose, { knee, ankle }: { knee: number[]; ankle: number[] }): Record<string, JointPose> {
+function kneeJoint(thigh: Pose, { knee, ankle }: { knee: number[]; ankle: number[] }, from = 0): Record<string, JointPose> {
+  const bend = kneeBend(thigh, knee, ankle);
+  return { coxal_joelho: compose(P([0, 0, 0], [(bend - from) / DEG / 2, 0, 0]), P([0, 0, -stance.kneeTuck * (Math.sin(bend) - Math.sin(from))])) };
+}
+/** How far the lower leg folds back under a thigh posed so (radians). */
+function kneeBend({ q, s }: Pose, knee: number[], ankle: number[]): number {
   const shank = vec(ankle as V3).sub(vec(knee as V3)).applyQuaternion(q.clone().invert()).divide(s);
-  const bend = Math.atan2(-shank.z, -shank.y);
-  return { coxal_joelho: compose(P([0, 0, 0], [bend / DEG / 2, 0, 0]), P([0, 0, -stance.kneeTuck * Math.sin(bend)])) };
+  return Math.atan2(-shank.z, -shank.y);
 }
 
 /** The articulated children of the pieces in the object form, by piece id, channel and node name. */
@@ -458,12 +473,12 @@ function armBetween(side: 1 | -1, to: ArmAim, k: number, bias: { upper: V3; fore
 }
 
 /**
- * The worn cloth through its shot (ShotModel.stance): from the rest, the bow comes up in the left fist,
- * the right hand carries the arrow to the string and the head turns to the target (`ready`); then the
- * bow arm pushes out (`reach`) as the draw hand pulls the string to the jaw (`pull`). The bow rides the
- * left fist and the arrow the right hand, and the plates of the pauldrons follow the arms.
+ * The arms through the shot, in the frame of the chest at rest: from the rest, the bow comes up in the
+ * left fist, the right hand carries the arrow to the string and the head turns to the target (`ready`);
+ * then the bow arm pushes out (`reach`) as the draw hand pulls the string to the jaw (`pull`). The bow
+ * rides the left fist and the arrow the right hand, and the plates of the pauldrons follow the arms.
  */
-export function wornShot(detailed: boolean): NonNullable<ShotModel['stance']> {
+export function wornArms(detailed: boolean): NonNullable<ShotModel['stance']> {
   const a = WORN_ARCHER;
   const gloveAt = (arm: ArmAim) => aimPose(arr(arm.wrist), arr(arm.wrist.clone().add(arm.hand)), arr(arm.glove));
   const arrowRest = relativeTo(mirrorPose(wornL.gauntlet, 'x'), wornArrow);
@@ -507,6 +522,106 @@ export function wornShot(detailed: boolean): NonNullable<ShotModel['stance']> {
       },
     };
   };
+}
+
+/**
+ * How the whole body takes part in the shot (three/rig.ts), on top of the arms (wornArms). As it takes up
+ * the bow (`ready`) the archer steps its front foot toward the target, settles its weight between the
+ * feet with the knees soft, and opens its hips to the target while the chest stays square; at full draw
+ * the shoulders turn a little further into the draw. After the release (`pull` past the hold) it gives
+ * back from the bow and the wings flare out on the burst of cosmo, folding again as the bow comes down.
+ * Degrees and metres.
+ */
+export const SHOT_BODY = {
+  step: 0.11, shift: 0.035, settle: 0.004, knees: 0.1, hips: 5, draw: 2.5, recoil: 1.5,
+  /** The wings' turn round their root (about y, then z) and how much further the feathers fan out. */
+  flare: [0, 10, 12] as V3, fan: 0,
+};
+/** The pull at which the string is let go and the follow-through's reach (armor-viewer.ts SHOT.set, followPull). */
+const HELD = 1.03;
+const FOLLOW = 0.13;
+
+/** The body's bones for a moment of the shot, and how far the wings flare (0..1). */
+export function shotBody(ready: number, pull: number): { moves: BodyMoves; flare: number } {
+  const k = clamp01(ready);
+  const drawn = clamp01(pull);
+  const after = clamp01((pull - HELD) / FOLLOW);
+  const turn = SHOT_BODY.hips * k + SHOT_BODY.draw * drawn;
+  return {
+    moves: {
+      hips: { turn: [0, SHOT_BODY.hips * k, 0], shift: [SHOT_BODY.shift * k, -SHOT_BODY.settle * k, 0] },
+      spine: { turn: [0, -turn, SHOT_BODY.recoil * after * k] },
+      // the head keeps its way: the helmet's own turn (wornArms) aims the face
+      neck: { turn: [0, turn, -SHOT_BODY.recoil * after * k] },
+      feet: { L: [SHOT_BODY.step * k, 0, 0] },
+      knees: { L: SHOT_BODY.knees * k, R: SHOT_BODY.knees * k },
+    },
+    flare: after * k,
+  };
+}
+
+/** The thigh guard and the greave on one leg, as wornL places them at rest. */
+function legPieces(side: 1 | -1, leg: Leg, front: THREE.Vector3) {
+  const left = (p: THREE.Vector3): V3 => [p.x * side, p.y, p.z];
+  const f = left(front);
+  const pose = (from: THREE.Vector3, to: THREE.Vector3, s: THREE.Vector3) => {
+    const pz = aimPose(left(from), left(to), f, [s.x, s.y, s.z]);
+    return side === 1 ? pz : mirrorPose(pz, 'x');
+  };
+  return { thigh: pose(leg.hip, leg.knee, wornL.thigh.s), greave: pose(leg.knee, leg.ankle, wornL.greave.s) };
+}
+
+const wornWing = (side: 1 | -1, flare: number): Pose => {
+  const [x, y, z] = SHOT_BODY.flare.map((d) => d * flare);
+  const turn = compose(P(B.wing), compose(P([0, 0, 0], [x, y, z]), P(arr(vec(B.wing).negate()))));
+  const pz = compose(turn, wornL.wing);
+  return side === 1 ? pz : mirrorPose(pz, 'x');
+};
+
+/**
+ * The worn cloth through its shot (ShotModel.stance): the arms of wornArms, carried by the chest, and the
+ * body of shotBody. The trunk and everything the arms hold ride the spine, the helmet the neck, the belt
+ * and the skirt the hips; the legs reach from the hips to the planted feet with the boots kept level; the
+ * wings ride the spine and flare round their roots, and their feathers fan out (channels.wings).
+ */
+export function wornShot(detailed: boolean): NonNullable<ShotModel['stance']> {
+  const arms = wornArms(detailed);
+  const turnAtRest = { L: ankleTurn(wornL.greave), R: ankleTurn(mirrorPose(wornL.greave, 'x')) };
+  const bentAtRest = kneeBend(wornL.thigh, B.knee, B.ankle);
+  const knee = (thigh: Pose, leg: Leg) => kneeJoint(thigh, { knee: arr(leg.knee), ankle: arr(leg.ankle) }, bentAtRest);
+  return (ready, pull, reach): ShotFrame => {
+    const frame = arms(ready, pull, reach);
+    const { moves, flare } = shotBody(ready, pull);
+    const body = RIG.pose(moves);
+    const poses: Record<string, Pose> = {};
+    for (const [id, pose] of Object.entries(frame.poses)) poses[id] = carry(id === 'elmo' ? body.neck : body.spine, pose);
+    poses['peitoral'] = carry(body.spine, wornTrunk);
+    poses['dorsal'] = carry(body.spine, wornTrunk);
+    poses['cinturao'] = carry(body.hips, wornHips);
+    poses['saiote'] = carry(body.hips, wornHips);
+    poses['asa-e'] = carry(body.spine, wornWing(1, flare));
+    poses['asa-d'] = carry(body.spine, wornWing(-1, flare));
+    const front = vec([0, 0, 1]).applyQuaternion(body.hips.q);
+    const L = legPieces(1, body.L, front);
+    const R = legPieces(-1, body.R, front);
+    Object.assign(poses, { 'coxal-e': L.thigh, 'perneira-e': L.greave, 'coxal-d': R.thigh, 'perneira-d': R.greave });
+    return {
+      poses,
+      joints: {
+        ...frame.joints,
+        'perneira-e': ankleJoints(L.greave, turnAtRest.L), 'perneira-d': ankleJoints(R.greave, turnAtRest.R),
+        'coxal-e': knee(L.thigh, body.L), 'coxal-d': knee(R.thigh, body.R),
+      },
+      channels: { wings: WORN_WINGS + SHOT_BODY.fan * flare },
+    };
+  };
+}
+
+/** The worn shot; the arrow flies along the line it lies on at full draw, where the body has turned it. */
+function wornShotModel(detailed: boolean): ShotModel {
+  const stanceAt = wornShot(detailed);
+  const aimed = vec([0, 0, 1]).applyQuaternion(stanceAt(1, 1, 1).poses['flecha'].q);
+  return { ...shot(WORN_ARCHER, aimed), stance: stanceAt };
 }
 
 /** The cloth's pieces; `detailed` uses the Blender-sculpted GLB (see detailed.ts). */
@@ -585,7 +700,7 @@ export function makeModel(detailed: boolean): ClothModel {
     },
     shots: {
       object: shot(archer, aim.clone().applyQuaternion(FACING.q)),
-      worn: { ...shot(WORN_ARCHER, WORN_ARCHER.aim), stance: wornShot(detailed) },
+      worn: wornShotModel(detailed),
     },
     view: {
       box: { target: [0, 0.5, 0], dist: 5.4 },

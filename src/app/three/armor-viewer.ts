@@ -12,7 +12,7 @@ import { Cosmo } from './cosmo';
 import { createStage, type Stage } from './environment';
 import { InkPass } from './ink-pass';
 import { MaterialBank } from './materials';
-import type { BodyForm, BuiltPiece, Channels, ClothModel, PieceModel, ShotModel } from './model';
+import type { BodyForm, BuiltPiece, Channels, ClothModel, PieceModel, ShotFrame, ShotModel } from './model';
 import { PandoraBox } from './pandora-box';
 import { type Flight, type Pose, clonePose, evalFlight, flightProgress } from './pose';
 
@@ -102,6 +102,8 @@ interface ShotRun {
   released: boolean;
   /** Where the arrow's nock was last frame, for its trail. */
   trail: THREE.Vector3 | null;
+  /** This frame's body (ShotModel.stance at ready, pull and reach), null for the totem. */
+  frame: ShotFrame | null;
 }
 
 /**
@@ -538,7 +540,7 @@ export class ArmorViewer {
     const ready = spec.stance ? 0 : 1;
     this.shotRun = {
       t: 0, spec, arrow, bow, body, from, release, end, tip, tail, aim: new THREE.Vector3(...spec.aim).normalize(),
-      draw: ready, pull: ready, ready, reach: ready, x: 0, grow: 1, shown: true, rock: 0, released: false, trail: null,
+      draw: ready, pull: ready, ready, reach: ready, x: 0, grow: 1, shown: true, rock: 0, released: false, trail: null, frame: null,
     };
     this.cosmoTarget = Math.max(this.cosmoTarget, 0.45);
     return true;
@@ -785,6 +787,9 @@ export class ArmorViewer {
     const travel = s.spec.travel;
     if (s.spec.stance) this.stepStance(s);
     else this.stepTotem(s);
+    // the body for this frame; the channels it holds (the wings' flare) reach the pieces in placePieces
+    s.frame = s.spec.stance?.(s.ready, s.pull, s.reach) ?? null;
+    if (s.frame?.channels) Object.assign(this.ch, s.frame.channels);
     // the string snaps forward from the pull it was let go at and shivers while the arrow flies off on its cosmo
     if (since >= 0 && fly < 0) s.draw = set * (1 - (since / SHOT.snap) ** 2);
     if (since >= 0 && fly < 0) {
@@ -867,7 +872,7 @@ export class ArmorViewer {
     // off the string: from the release until the arrow is out of sight (the totem's until it forms again)
     const fly = s.t - s.release - SHOT.snap;
     const flying = s.t >= s.release && (s.spec.stance ? fly < SHOT.flight : s.t < SHOT.reform);
-    const frame = s.spec.stance?.(s.ready, s.pull, s.reach);
+    const frame = s.frame;
     if (frame) {
       for (const r of s.body) {
         const p = frame.poses[r.model.id];

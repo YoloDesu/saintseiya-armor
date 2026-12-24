@@ -45,6 +45,7 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | 24/12/2026 | Bota de armadura | Salto em bloco, sola fina em arco e bico baixo e afilado, pela captura do jogo (`perneira_costas_jogo.png`); a sola chata de 18 mm, mais larga que o pé, parecia um tênis (seção 4.6.2). |
 | 24/12/2026 | Formas pelo modelo do jogo | O modelo 3D de Sagitário de um jogo (`Armaduras_Classicas/`, só na máquina) virou a régua das formas, medido por `qa_reference.py`: elmo em máscara, ombreira em capuz com a calota em cúpula, tronco em V sem placas peitorais, gola reta, cinto e saiote mais curtos, asas rentes às costas, placa da espinha, pernas mais juntas e para trás, uma lâmina só no calcanhar e a coxa em bico. As ombreiras ganharam um jeito novo de erguer o braço no totem e no disparo, a cintura da dorsal ficou redonda dentro do cinto e o braço da estrutura começa sob a calota (seção 4.6.3). |
 | 24/12/2026 | Ajuste por silhueta | Duas ferramentas novas medem a armadura inteira contra o modelo do jogo (`qa_silhouette.py`) e buscam sozinhas onde cada grupo de peças deve ficar (`qa_fit.py`). Pernas mais juntas, mais finas de frente e mais fundas de lado, quadril 5% mais estreito, bracelete 10% mais fundo, luva 8% maior e asas 2,5 cm mais perto da espinha: a silhueta frontal da armadura inteira foi de 0,675 para 0,735, a das pernas de 0,688 para 0,799 (seção 4.6.3). |
+| 24/12/2026 | Esqueleto das animações | A Montada ganhou um esqueleto (`three/rig.ts`) com a cadeia dos esqueletos do jogo nas juntas do nosso portador. No disparo o corpo todo se move: passo em direção ao alvo, peso entre os pés, joelhos soltos, quadril aberto, ombros girando na puxada, recuo depois do disparo e asas abrindo no estouro do cosmo (seção 4.8.2). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -310,9 +311,9 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/stance_check.
 
 A Montada fica em repouso: braços caídos, o arco na mão esquerda junto ao quadril, a flecha na direita, elmo para a frente (`wornL`, `wornBow`, `wornArrow` em `sagittarius.model.ts`). Só o botão **Disparar a flecha** a põe em posição de tiro e a traz de volta (seção 7.2). Entre 23/12 (`d53e627`) e esta versão ela ficava sempre com o arco tensionado; o usuário preferiu a pose de repouso, com o corpo todo se movendo para atirar.
 
-A posição de tiro é a do totem: de lado para o alvo, peito para a frente, ombros na linha da flecha, flecha para a esquerda da armadura (`+x`) com a mesma elevação (`aimPitch`), elmo virado para o alvo pelo mesmo `headYaw`, cotovelo do arco para trás e para baixo. Pernas, cintura e asas não mudam. As duas formas saem da mesma função, `fullDraw`: cabeça, ombros, direção do peito e do tiro entram, e saem arco, flecha, os dois braços e o elmo. O totem continua lendo `stance.json`, que `frame.py` também lê; a Montada usa as juntas `B` do corpo invisível (`WORN_ARCHER`).
+A posição de tiro é a do totem: de lado para o alvo, peito para a frente, ombros na linha da flecha, flecha para a esquerda da armadura (`+x`) com a mesma elevação (`aimPitch`), elmo virado para o alvo pelo mesmo `headYaw`, cotovelo do arco para trás e para baixo. Desde 24/12/2026 o corpo inteiro acompanha, pelo esqueleto da seção 4.8.2. As duas formas saem da mesma função, `fullDraw`: cabeça, ombros, direção do peito e do tiro entram, e saem arco, flecha, os dois braços e o elmo. O totem continua lendo `stance.json`, que `frame.py` também lê; a Montada usa as juntas `B` do corpo invisível (`WORN_ARCHER`).
 
-`wornShot(detailed)` devolve a função `stance(ready, pull, reach)` do `ShotModel`, que diz onde ficam elmo, ombreiras, braceletes, manoplas, arco e flecha, e as calotas e braçadeiras das ombreiras, em cada momento:
+`wornArms(detailed)` diz onde ficam elmo, ombreiras, braceletes, manoplas, arco e flecha, e as calotas e braçadeiras das ombreiras, em cada momento, no referencial do peito em repouso; `wornShot(detailed)` leva tudo isso pelo esqueleto (seção 4.8.2) e devolve a função `stance(ready, pull, reach)` do `ShotModel`:
 
 - **`ready`** vai do repouso (0) à flecha encaixada (1): o arco sobe no punho esquerdo, a mão direita leva a flecha do quadril à corda e o elmo vira para o alvo. Cada braço gira no ombro e no cotovelo, com os ossos do tamanho certo, passando por uma direção intermediária à frente do corpo (`armBetween`, `arcDir`), para a mão não atravessar o peito. Resolver o cotovelo pelo pulso interpolado não serve: com o braço quase reto do repouso, o cotovelo pulava 7 cm no começo do movimento.
 - **`reach`** é o braço do arco, de recolhido a estendido. A flecha é encaixada com o arco perto do peito, mais baixo e um pouco à frente (`NOCKING`: 0,45 m para trás na linha do tiro, 0,25 m abaixo e 0,12 m à frente). Com o braço já esticado, a mão da corda precisaria cruzar o corpo inteiro até a corda frouxa: chegava a `x` = +0,37 m, na altura do rosto. O braço empurra o arco até a mira enquanto a outra mão puxa, como fazem os arqueiros.
@@ -322,11 +323,12 @@ A posição de tiro é a do totem: de lado para o alvo, peito para a frente, omb
 - **A ombreira do braço da corda sobe e rola, sem inclinar.** Com o capuz, a inclinação do totem enterrava a borda de trás na dorsal em todos os momentos. Na Montada ela gira [0, 10, 20] e sobe 2 cm. A calota fica mais afastada (`out` 0,035 em vez de 0,01: com o peito estreito, ela raspava o peitoral sob o braço) e não rola (`roll` 0). A braçadeira rola −100°, mas só no fim (`ease` 2), quando o cotovelo chega perto do bracelete: com o giro linear ela tocava o peitoral no começo do movimento ou o bracelete no fim. O `qa_crossings` passa nos sete momentos.
 
 Os testes conferem:
-- a posição de tiro com as mesmas regras do totem (`expectFullDraw`);
+- a posição de tiro com as mesmas regras do totem (`expectFullDraw`), nos braços de `wornArms`;
 - que `stance(0, 0, 0)` é exatamente a pose de repouso, com as placas no lugar;
 - que `stance(1, 1, 1)` é a de tiro;
 - que, ao longo de 240 passos, os braços ficam inteiros e ao alcance e nenhuma peça salta entre dois passos;
-- que a flecha fica na corda em qualquer puxada.
+- que a flecha fica na corda em qualquer puxada;
+- que o corpo leva os braços como um bloco, que as pernas mantêm o comprimento dos ossos, que o pé direito não sai do lugar e que o esquerdo dá o passo inteiro.
 
 O teste de espelhamento volta a cobrir todas as peças, porque o repouso é simétrico.
 
@@ -337,6 +339,28 @@ O teste de espelhamento volta a cobrir todas as peças, porque o repouso é sim�
 | Puxada (corda até a empunhadura) | 0,753 m |
 
 **Cruzamentos.** `export-poses.mjs` exporta, além das formas, sete momentos do disparo como formas `disparo-*` (`SHOT_FRAMES`: subida, meio, encaixe, puxada, tensa, seguimento e descida), e `qa_crossings.py --form disparo-tensa` monta cada um. Contatos esperados: manopla esquerda com o arco e a flecha, manopla direita com a flecha e a corda, arco com flecha e corda, bracelete direito com a flecha que ele carrega (como no repouso) e as asas nos encaixes da dorsal. O repouso e a puxada completa não têm outros. Nos momentos de passagem (meio, encaixe, puxada e descida), a borda interna da calota ainda toca o peitoral ou a dorsal (200 a 770 triângulos), sempre por baixo da casca da ombreira. As capturas de perto, de frente, de cima e por trás no Blender não mostram nada atravessando, e o contato dura frações de segundo. Rolar as placas pelo quanto o braço saiu do repouso, em vez do quanto chegou à mira, piorou.
+
+### 4.8.2 O esqueleto das animações (`three/rig.ts`)
+
+A Montada é uma armadura vazia sobre um corpo invisível, e desde 24/12/2026 esse corpo tem esqueleto. Ele segue a cadeia dos esqueletos dos modelos do jogo (`Waist`, `Stomach`, `Chest`, `Neck`, `Head`; `Leg1`, `Leg2`, `Foot`), mas nas juntas do nosso portador: os modelos do jogo não trazem animações, só o esqueleto, e nada dele entra no site. Em Sagitário (`RIG`):
+
+| Osso | Pivô | Leva |
+| --- | --- | --- |
+| Quadril | entre as juntas do quadril, (0; 1,091; −0,01) | cinto, saiote e a coluna |
+| Coluna | lombar, (0; 1,2; −0,03), a altura do `Stomach` do jogo | peitoral, dorsal, asas, ombreiras, braços, arco e flecha |
+| Pescoço | alto do pescoço, (0; 1,66; −0,01) | elmo |
+| Pernas | quadril → joelho → tornozelo, com os pés plantados | coxal e perneira |
+
+Uma peça anda com o osso dela: o movimento do osso desde o repouso (um movimento rígido no mundo, `carry`) é aplicado à pose de repouso da peça. Em repouso nenhum osso se move e todas as peças ficam exatamente onde estavam. As pernas não giram: saem do quadril e chegam ao tornozelo que se mandou, com o joelho por alcance de dois ossos (`twoBone`). A bota fica nivelada sob a perneira inclinada (`ankleJoints`) e a joelheira acompanha metade da dobra (`kneeJoint`), as duas descontando o que já tinham em repouso.
+
+O disparo (`shotBody`, `SHOT_BODY`), por cima dos braços:
+
+- **Ao pegar o arco** (`ready`), o pé esquerdo dá um passo de 11 cm em direção ao alvo, o peso vai 3,5 cm para o meio dos pés, o quadril desce 4 mm e abre 5° para o alvo, e a coluna desfaz esse giro para o peito continuar de frente.
+- **Na puxada** (`pull`), os ombros giram mais 2,5° para o lado da corda. A flecha voa na linha em que está na puxada completa (`wornShotModel`), com o giro do corpo incluído.
+- **Depois do disparo** (`pull` além de 1,03), a coluna recua 1,5° do arco e as asas abrem em volta da raiz ([0; 10; 12]°), fechando de novo enquanto o arco desce. O pescoço desfaz os giros da coluna, e o elmo continua apontado pelo giro dele mesmo (`helmetQ`).
+- O quadro do disparo pode trazer canais (`ShotFrame.channels`): o visualizador os aplica antes de pôr as peças, e o `export-poses` os passa aos momentos `disparo-*`. O leque das penas (`fan`) ficou em 0: com 0,22, a ponta da pena de fora virava para a luz no auge do cosmo e acendia uma bola no bloom.
+
+- **Joelho quase reto dobra muito.** Com a perna quase esticada, encurtar 1 cm dobra o joelho cerca de 7 cm para fora da linha. Na primeira versão o quadril descia 1,2 cm e o lado da dobra vinha do pequeno desvio do joelho em repouso, que aponta para dentro: os joelhos se cruzavam no meio (até 2700 pares nos momentos do disparo). Agora o quadril desce 4 mm e o joelho é empurrado 10 cm para a frente antes de os comprimentos decidirem a dobra; `qa_crossings` limpo nos sete momentos.
 
 ### 4.9 Acabamento de close-up (`kit.premium`)
 
@@ -494,11 +518,11 @@ O botão **Disparar a flecha** (trilho da direita, ao lado de Elevar o cosmo) ap
 
 | Tempo | O que acontece |
 | --- | --- |
-| 0 a 1,0 | O arco sobe no punho esquerdo, a mão direita leva a flecha do quadril à corda e o elmo vira para o alvo (`ready`) |
+| 0 a 1,0 | O arco sobe no punho esquerdo, a mão direita leva a flecha do quadril à corda e o elmo vira para o alvo (`ready`); o pé esquerdo dá um passo para o alvo e o quadril se acomoda entre os pés (seção 4.8.2) |
 | 1,0 a 1,95 | Puxa a corda até o rosto enquanto o braço do arco o empurra até a mira (`pull` e `reach`); faíscas de cosmo começam a juntar na flecha |
 | 1,95 a 2,4 | Firma: a corda e a mão recuam mais 3%, e as faíscas aumentam |
 | 2,4 | Solta: a corda corre ao repouso em 0,11 s levando a flecha e vibra até parar (sem vibração com `prefers-reduced-motion`); o arco balança 7° para a frente no punho; som de corda (`CosmoAudio.twang`) |
-| 2,51 a 2,96 | A flecha voa na direção do tiro, acelerando, com rastro de cosmo, e some; a mão segue para trás junto ao maxilar (follow-through) |
+| 2,51 a 2,96 | A flecha voa na direção do tiro, acelerando, com rastro de cosmo, e some; a mão segue para trás junto ao maxilar (follow-through), o tronco recua do arco e as asas se abrem |
 | 3,25 a 4,55 | Os braços descem, o arco volta ao quadril e o elmo para a frente |
 | 3,7 a 4,4 | Uma flecha nova se forma na mão direita, da ponta para trás; às 4,65 a armadura está no repouso de novo |
 

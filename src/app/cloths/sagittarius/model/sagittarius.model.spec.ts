@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { MaterialBank } from '../../../three/materials';
 import { SAGITTARIUS_PIECES } from '../sagittarius.info';
 import {
-  type Archer, BOW_SCALE, FOREARM, JOINTS, NOCKING, SAGITTARIUS_MODEL, UPPER_ARM, WORN_ARCHER, aim, elbowL, elbowR, grip, head as headCenter,
-  makeModel, nock, shoulderL, shoulderR, wristL, wristR,
+  type Archer, BOW_SCALE, FOREARM, JOINTS, NOCKING, RIG, SAGITTARIUS_MODEL, SHOT_BODY, UPPER_ARM, WORN_ARCHER, aim, elbowL, elbowR, grip,
+  head as headCenter, makeModel, nock, shoulderL, shoulderR, shotBody, wornArms, wristL, wristR,
 } from './sagittarius.model';
 import { BOW } from './pieces';
 import stance from './stance.json';
@@ -93,7 +93,8 @@ describe('Sagittarius model', () => {
   it('draws the bow like an archer when worn, side-on with the chest to the front', () => {
     expectFullDraw(WORN_ARCHER);
     expect(WORN_ARCHER.aim.x, 'shoots to its left').toBeGreaterThan(0.99);
-    const { poses } = makeModel(true).shots!.worn!.stance!(1, 1, 1);
+    // the arms, in the frame of the chest at rest
+    const { poses } = wornArms(true)(1, 1, 1);
     expect(poses['flecha'].p.distanceTo(WORN_ARCHER.nock), 'arrow on the string').toBeLessThan(1e-9);
     expect(poses['arco'].p.distanceTo(WORN_ARCHER.grip), 'bow in the fist').toBeLessThan(1e-9);
     expect(poses['manopla-e'].p.distanceTo(WORN_ARCHER.wristL), 'bow fist on the wrist').toBeLessThan(1e-9);
@@ -139,8 +140,9 @@ describe('Sagittarius model', () => {
       const ready = Math.min(1, k * 3);
       const drawn = Math.max(0, (k - 1 / 3) * 1.5);
       const { poses } = stanceOf(ready, drawn, drawn);
+      const arms = wornArms(true)(ready, drawn, drawn).poses;
       for (const [bracer, glove, shoulder] of sides) {
-        const [elbow, wrist] = [poses[bracer].p, poses[glove].p];
+        const [elbow, wrist] = [arms[bracer].p, arms[glove].p];
         // (the rest pose was drawn by eye, its arms 5 mm longer than the two bones)
         expect(wrist.distanceTo(shoulder), `${glove} within reach at ${k}`).toBeLessThanOrEqual(UPPER_ARM + FOREARM + 0.006);
         expect(Math.abs(elbow.distanceTo(wrist) - FOREARM), `${bracer} forearm at ${k}`).toBeLessThan(0.012);
@@ -154,13 +156,41 @@ describe('Sagittarius model', () => {
 
   it('keeps the worn arrow on the string while it draws, the bow pushed out to the aim as the string comes back', () => {
     const a = WORN_ARCHER;
-    const stanceOf = makeModel(true).shots!.worn!.stance!;
+    const stanceOf = wornArms(true);
     for (const [pull, reach] of [[0, 0], [0.5, 0.6], [1, 1], [1.16, 1]]) {
       const { poses } = stanceOf(1, pull, reach);
       const onString = poses['arco'].p.clone().add(a.nock.clone().sub(a.grip)).addScaledVector(a.aim, BOW.draw * a.bowScale * (1 - pull));
       expect(poses['flecha'].p.distanceTo(onString), `arrow nocked at pull ${pull}`).toBeLessThan(1e-6);
       expect(poses['arco'].p.distanceTo(a.grip.clone().addScaledVector(NOCKING, 1 - reach)), `bow at reach ${reach}`).toBeLessThan(1e-9);
     }
+  });
+
+  it('moves the whole worn body through the shot, carrying the arms and keeping the feet planted', () => {
+    const model = makeModel(true);
+    const stanceOf = model.shots!.worn!.stance!;
+    const worn = (id: string) => model.pieces.find((p) => p.id === id)!.poses.worn;
+    for (const [ready, pull, reach] of [[0.5, 0, 0], [1, 0.5, 0.6], [1, 1.03, 1], [1, 1.16, 1], [0.5, 1.16, 1]]) {
+      const { poses, channels } = stanceOf(ready, pull, reach);
+      const arms = wornArms(true)(ready, pull, reach).poses;
+      // the arms and what they hold ride the chest rigidly: the bow keeps its place on the fist
+      const fist = (o: typeof poses) => o['arco'].p.distanceTo(o['manopla-e'].p);
+      expect(Math.abs(fist(poses) - fist(arms)), `bow on the fist at ${ready}, ${pull}`).toBeLessThan(1e-9);
+      // each leg keeps its bones' lengths from the hip to the knee and down to the ankle
+      for (const side of ['e', 'd']) {
+        const [thigh, greave] = [poses[`coxal-${side}`], poses[`perneira-${side}`]];
+        const rest = [worn(`coxal-${side}`), worn(`perneira-${side}`)];
+        expect(Math.abs(thigh.p.distanceTo(greave.p) - rest[0].p.distanceTo(rest[1].p)), `thigh ${side}`).toBeLessThan(1e-6);
+      }
+      // the right foot stays put; the left steps toward the target
+      const shin = new THREE.Vector3(...RIG.bones.ankle).distanceTo(new THREE.Vector3(...RIG.bones.knee));
+      const sole = (pose: { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }) =>
+        new THREE.Vector3(0, -shin / pose.s.y, 0).multiply(pose.s).applyQuaternion(pose.q).add(pose.p);
+      expect(sole(poses['perneira-d']).distanceTo(sole(worn('perneira-d'))), `right foot at ${ready}`).toBeLessThan(1e-6);
+      expect(sole(poses['perneira-e']).x - sole(worn('perneira-e')).x, `left step at ${ready}`).toBeCloseTo(SHOT_BODY.step * ready, 6);
+      expect(channels?.wings, 'wings flare only after the release').toBeCloseTo(model.channels.worn.wings + SHOT_BODY.fan * shotBody(ready, pull).flare, 9);
+    }
+    expect(shotBody(1, 1).flare, 'no flare before the release').toBe(0);
+    expect(shotBody(1, 1.16).flare, 'full flare at the follow-through').toBeCloseTo(1, 9);
   });
 
   it('bends the bow in the site as it is measured in the stance', () => {

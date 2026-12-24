@@ -27,6 +27,8 @@ export interface ShotFrame {
   poses: Record<string, Pose>;
   /** Articulated children by piece id and node name (the plates of the pauldrons follow the arms). */
   joints: Record<string, Record<string, JointPose>>;
+  /** Channels this moment holds, over the form's (the wings flaring at the release). */
+  channels?: Partial<Channels>;
 }
 
 /** How a form shoots its arrow (the viewer's shoot()). */
