@@ -18,6 +18,14 @@ O desenho original do anime.
 | `luvas_punhos_serrados.png` | Close de luva sem dedos (punho cerrado) mostrando cobertura completa da mão, nós dos dedos facetados e base aberta das falanges com apenas os dedos para fora | Enviada pelo usuário | Desenho da manopla/luva clássica: luva cobrindo dorso, palma e base dos dedos/polegar, com nós facetados e aberturas curtas deixando apenas os dedos para fora |
 | `perneira_costas_jogo.png` | A armadura vestida, de costas e um pouco de lado, num templo, com o Pégaso ao fundo | Captura de um jogo de Saint Seiya, enviada pelo usuário em 24/12/2026 | Bota de armadura: salto em bloco, sola fina em arco, bico afilado, peito do pé em placas e o cano subindo direto da perneira. Também a panturrilha com voluta grande do lado de fora |
 
+### Modelo 3D do jogo (`Armaduras_Classicas/`, fora do git)
+
+Desde 24/12/2026 a raiz do repositório tem a pasta `Armaduras_Classicas/`, enviada pelo usuário: os modelos 3D das doze armaduras de ouro com os seus cavaleiros, extraídos de um jogo de Saint Seiya. **Não versione a pasta** (está no `.gitignore`) nem copie as malhas para o build: elas servem só para medir as formas, com `tools/blender/qa_reference.py` (seção 4.6.3 do pipeline).
+
+| Arquivo | O que mostra | Decide |
+| --- | --- | --- |
+| `Armaduras_Classicas/09_Sagitario_Aiolos.glb` | Aiolos vestido com a armadura de Sagitário, em T, com seis texturas | Silhueta e seções de todas as peças vestidas: elmo em máscara, ombreira em capuz e calota em cúpula, tronco em V sem placas peitorais, gola reta, placa da espinha, cinto e saiote, asas rentes às costas, pernas e lâmina do calcanhar. O braço de cima e o deltoide deformam quando o esqueleto desce da pose em T: não meça ali. |
+
 ## EX (`ex/`, arquivada)
 
 A linha Myth Cloth EX, fora do escopo desde 17/12/2026: não use estas imagens para decidir a clássica. Fotos de produto da Bandai/Tamashii Nations da figura de Sagitário com o Seiya, enviadas pelo usuário. Só a armadura interessa; o personagem não é modelado.

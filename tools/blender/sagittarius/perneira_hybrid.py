@@ -476,18 +476,19 @@ def _ankle_cuff():
 
 
 def _heel_wing():
-    """One wing on the outer side of the ankle: three broad feathers cast as a single fan that rises
-    behind the boss, up and away from the heel."""
-    fan = outline([(-0.008, 0.020), (0.030, 0.092), (0.078, 0.156), (0.128, 0.204, 1), (0.124, 0.164), (0.112, 0.130, 1),
-                   (0.136, 0.134, 1), (0.128, 0.100), (0.106, 0.072, 1), (0.128, 0.066, 1), (0.104, 0.034), (0.054, 0.004),
-                   (0.004, -0.014)])
-    cuts = [([(0.012, 0.020), (0.060, 0.080), (0.112, 0.130)], 0.0034, 0.0030),
-            ([(0.014, 0.010), (0.058, 0.042), (0.106, 0.072)], 0.0034, 0.0030)]
+    """One wing on the outer side of the ankle, as on the game model (Armaduras_Classicas, docs 4.6.3):
+    a single tall blade from behind the boss, its back edge almost upright behind the heel and its
+    front edge sweeping up to the point. Sheet x runs back, y up."""
+    fan = outline([(0.000, -0.031, 1), (0.045, -0.032), (0.090, -0.020), (0.130, 0.012, 1), (0.140, 0.070),
+                   (0.150, 0.140), (0.158, 0.207, 1), (0.136, 0.178), (0.110, 0.136), (0.074, 0.090), (0.040, 0.052),
+                   (0.012, 0.022)])
+    cuts = [([(0.040, -0.008), (0.096, 0.016), (0.126, 0.070), (0.140, 0.150)], 0.0034, 0.0030)]
     cuts = [(kit.spline(path, False, 16), w, h) for path, w, h in cuts]
-    cupped = Surface(lambda x, y: np.stack([x, y, 0.006 - 1.1 * (x - 0.05) ** 2 - 0.35 * (y - 0.08) ** 2], axis=1))
+    cupped = Surface(lambda x, y: np.stack([x, y, 0.006 - 0.9 * (x - 0.08) ** 2 - 0.3 * (y - 0.08) ** 2], axis=1))
     geos = [chased_plate(cupped, fan, 0.0070, cuts, bevel=0.0032, step=0.0028),
             plate_rim(cupped, fan, 0.0072, 0.0022, 0.0020, 0.0064, 'trim')]
-    back, up = np.array([0.42, 0.0, -0.907]), np.array([0.15, 0.989, 0.0])
+    # straight back from the heel; it leans out as it rises
+    back, up = np.array([0.10, 0.0, -0.995]), np.array([0.28, 0.960, 0.0])
     F = np.eye(4)
     F[:3, 0] = back
     F[:3, 2] = np.cross(back, up) / np.linalg.norm(np.cross(back, up))

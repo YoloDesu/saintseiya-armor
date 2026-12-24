@@ -198,6 +198,11 @@ def _ring_lame(r, **arc):
     return [band, rim]
 
 
+# where the arm core starts, as a share of the way from the shoulder to the elbow: inside the mouth of
+# the deltoid cap, past the hooded pauldron, which a raised arm would otherwise pierce (docs 4.6.3)
+ARM_FROM = 0.4
+
+
 def _arms():
     """The archer's arms between the pieces they carry: a dark core from the shoulder to the wrist, and
     the gold lames that close the elbow, from the biceps band to the mouth of the bracer."""
@@ -206,8 +211,8 @@ def _arms():
         a, b, c = (A[k + s] for k in ('shoulder', 'elbow', 'wrist'))
         u, v = _unit(b - a), _unit(c - b)
         turn = [b - 0.05 * u * (1 - t) ** 2 + 0.05 * v * t ** 2 for t in np.linspace(0, 1, 9)]
-        # it starts under the deltoid cap, clear of the breastplate's armhole
-        path = np.array([a + (turn[0] - a) * t for t in np.linspace(0.2, 1, 12)[:-1]] + turn
+        # it starts under the deltoid cap (ARM_FROM), clear of the breastplate's armhole
+        path = np.array([a + (turn[0] - a) * t for t in np.linspace(ARM_FROM, 1, 12)[:-1]] + turn
                         + [turn[-1] + (c - turn[-1]) * t for t in np.linspace(0, 1, 9)[1:]])
         run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         geos.append(tube(path, np.interp(run / run[-1], [0, 0.3, 0.54, 0.68, 1], [0.042, 0.044, 0.038, 0.038, 0.028]),

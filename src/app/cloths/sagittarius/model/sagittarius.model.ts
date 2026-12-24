@@ -25,10 +25,10 @@ const B = {
   elbow: [0.275, 1.292, 0],
   wrist: [0.33, 1.04, 0.035],
   hand: [0.352, 0.865, 0.055],
-  hip: [0.11, 1.091, 0],
-  knee: [0.124, 0.624, 0.006],
-  ankle: [0.124, 0.0845, 0.006],
-  wing: [0.0756, 1.512, -0.126],
+  hip: [0.11, 1.091, -0.03],
+  knee: [0.1, 0.624, -0.024],
+  ankle: [0.1, 0.0845, -0.024],
+  wing: [0.088, 1.476, -0.164],
 } satisfies Record<string, V3>;
 /** The torso's plates are modelled at the centaur's size (see C); the wearer's are this much smaller. */
 const FIT = 0.84;
@@ -38,8 +38,9 @@ const wornL = {
   bracer: aimPose(B.elbow, B.wrist),
   gauntlet: aimPose(B.wrist, B.hand),
   thigh: aimPose(B.hip, B.knee, [0, 0, 1], 1.08),
-  greave: aimPose(B.knee, B.ankle, [0, 0, 1], [1.16, 1.28, 1.16]),
-  wing: basisPose(B.wing, [1, 0, -0.32], [0, 1, 0]),
+  greave: aimPose(B.knee, B.ankle, [0, 0, 1], [1.12, 1.28, 1.16]),
+  // flat against the back and a little smaller, as on the game model (docs 4.6.3)
+  wing: basisPose(B.wing, [1, 0, -0.08], [0, 1, 0], 0.85),
 };
 const wornTrunk = P(B.chest, [0, 0, 0], [FIT, 0.9, FIT]);
 const wornHips = P(B.waist, [0, 0, 0], FIT);
@@ -264,22 +265,34 @@ function legs(detailed: boolean) {
  * What a raised arm asks of the plates round its shoulder, on the unmirrored left piece. The pauldron
  * turns (degrees round x, y and z) and rises on the strap at its inner corner. The deltoid cap follows a
  * share of the arm's swing and the biceps band all of it, and both roll round the arm to where they
- * clear their neighbours (stance_check.py).
+ * clear their neighbours (stance_check.py); `ease` holds a roll back until late in the raise (w ** ease).
  */
-const RAISED = {
-  left: { turn: [0, 0, 0] as V3, rise: 0, cap: { share: 0.6, roll: 144, out: 0.02 }, band: { share: 1, roll: 0, out: 0 } },
-  right: { turn: [-20, 20, 0] as V3, rise: 0.015, cap: { share: 0.9, roll: -36, out: 0.01 }, band: { share: 1, roll: -82, out: 0 } },
+type Plate = { share: number; roll: number; out: number; ease?: number };
+type Raised = Record<'left' | 'right', { turn: V3; rise: number; cap: Plate; band: Plate }>;
+const RAISED: Raised = {
+  left: { turn: [-3, 0, 0], rise: 0.02, cap: { share: 0.8, roll: 144, out: 0.02 }, band: { share: 1, roll: 0, out: 0 } },
+  right: { turn: [0, 5, 5], rise: 0, cap: { share: 0.9, roll: -36, out: 0.01 }, band: { share: 1, roll: -82, out: 0 } },
 };
 /**
- * The worn chest is narrower than the centaur's, and the cap of the draw arm would graze it under the arm:
- * it stands a little further out along the arm.
+ * The worn archer's own tune, for the shot (wornShot): the worn chest is narrower than the centaur's and
+ * the hooded pauldrons reach further down its back (tuned with qa_crossings.py at every shot moment).
  */
-const WORN_RAISED: typeof RAISED = { ...RAISED, right: { ...RAISED.right, cap: { ...RAISED.right.cap, out: 0.035 } } };
+const WORN_RAISED: Raised = {
+  left: { turn: [0, 0, 0], rise: 0.012, cap: { share: 0.6, roll: 144, out: 0.02 }, band: { share: 1, roll: 0, out: 0 } },
+  // pitching the draw-side pauldron would sink its rear lip into the back plate, so the shoulder rises,
+  // rolls its outer end up and turns back a little; its cap then clears the chest unrolled, and the band
+  // rolls only once the elbow nears the bracer
+  right: {
+    turn: [0, 10, 20], rise: 0.02,
+    cap: { share: 0.9, roll: 0, out: 0.035 },
+    band: { share: 1, roll: -100, out: 0.01, ease: 2 },
+  },
+};
 const STRAP: V3 = [-0.115, 0.075, 0];
-const raisedOn = (side: 1 | -1, raised = RAISED) => (side === 1 ? raised.left : raised.right);
+const raisedOn = (side: 1 | -1, raised: Raised = RAISED) => (side === 1 ? raised.left : raised.right);
 /** The pauldron `k` of the way from its rest to where the raised arm tips it. */
-const tipped = (side: 1 | -1, k = 1): Pose => {
-  const { turn: [x, y, z], rise } = raisedOn(side);
+const tipped = (side: 1 | -1, k = 1, raised: Raised = RAISED): Pose => {
+  const { turn: [x, y, z], rise } = raisedOn(side, raised);
   const about = compose(P([STRAP[0], STRAP[1] + rise * k, STRAP[2]], [0, y * k, 0]), compose(P([0, 0, 0], [0, 0, z * k]), P([0, 0, 0], [x * k, 0, 0])));
   return compose(about, P(arr(vec(STRAP).negate())));
 };
@@ -297,18 +310,18 @@ const RESTING_ARM = vec(B.elbow).sub(vec(B.shoulder)).normalize();
  * stand out along the arm with `lift`, which comes as soon as the arm leaves its rest.
  */
 function shoulderJoints(
-  side: 1 | -1, upperArm: THREE.Vector3, chest: THREE.Quaternion, raised = RAISED, w = 1, lift = w,
+  side: 1 | -1, upperArm: THREE.Vector3, chest: THREE.Quaternion, raised: Raised = RAISED, w = 1, lift = w,
 ): Record<string, JointPose> {
   const hanging = vec([0.1, -0.28, 0]).normalize();  // the arm the plates are modelled round (classic.py)
   const from = w >= 1 ? hanging : mixDir(RESTING_ARM, hanging, w);
   const arm = upperArm.clone().applyQuaternion(chest.clone().invert()).normalize();
   arm.x *= side;
-  const { q, p } = tipped(side, w);
+  const { q, p } = tipped(side, w, raised);
   const back: Pose = { p: p.clone().negate().applyQuaternion(q.clone().invert()), q: q.clone().invert(), s: ONE() };
   const { cap, band } = raisedOn(side, raised);
-  const on = ({ share, roll, out }: typeof cap): JointPose => compose(back, {
+  const on = ({ share, roll, out, ease = 1 }: Plate): JointPose => compose(back, {
     p: arm.clone().multiplyScalar((out + PASSING * (1 - w)) * lift),
-    q: new THREE.Quaternion().setFromAxisAngle(arm, roll * w * DEG)
+    q: new THREE.Quaternion().setFromAxisAngle(arm, roll * w ** ease * DEG)
       .multiply(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, arm), share)),
     s: ONE(),
   });
@@ -338,7 +351,7 @@ function kneeJoint({ q, s }: Pose, { knee, ankle }: { knee: number[]; ankle: num
 export const JOINTS: Record<string, JointSets> = {
   'ombreira-e': { totem: shoulderJoints(1, elbowL.clone().sub(shoulderL), trunk.q) },
   'ombreira-d': { totem: shoulderJoints(-1, elbowR.clone().sub(shoulderR), trunk.q) },
-  saiote: { totem: { saiote_aba: swung(82), saiote_placas: swung(36) } },  // on the horse's back, over the raised thigh
+  saiote: { totem: { saiote_aba: swung(82), saiote_placas: swung(48) } },  // on the horse's back, over the raised thigh
   'coxal-e': { totem: kneeJoint(legs(true).thighL, stance.legs.foreL) },
   'coxal-d': { totem: kneeJoint(legs(true).thighR, stance.legs.foreR) },
   'perneira-e': { totem: ankleJoints(legs(true).greaveL) },
@@ -474,8 +487,8 @@ export function wornShot(detailed: boolean): NonNullable<ShotModel['stance']> {
     return {
       poses: {
         elmo: { p: vec(B.head), q: new THREE.Quaternion().slerp(a.helmetQ, k), s: ONE() },
-        'ombreira-e': compose(wornL.shoulder, tipped(1, wL.w)),
-        'ombreira-d': mirrorPose(compose(wornL.shoulder, tipped(-1, wR.w)), 'x'),
+        'ombreira-e': compose(wornL.shoulder, tipped(1, wL.w, WORN_RAISED)),
+        'ombreira-d': mirrorPose(compose(wornL.shoulder, tipped(-1, wR.w, WORN_RAISED)), 'x'),
         'bracelete-e': L.bracer,
         'manopla-e': L.glove,
         'bracelete-d': R.bracer,

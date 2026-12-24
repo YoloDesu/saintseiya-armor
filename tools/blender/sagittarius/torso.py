@@ -6,7 +6,7 @@ import numpy as np
 
 from armorkit import kit
 from armorkit.kit import M, Surface, ellipse, lathe, ribbon, slab, spiral, spline
-from .common import back_surface, bump, chased_plate, chest_surface, outline, plate_rim, plate_rivets, sym, turned
+from .common import back_surface, bump, chased_plate, chest_surface, front_shift, outline, plate_rim, plate_rivets, sym, turned
 from .limbs import _s_scroll
 from .chasing import leaf
 
@@ -78,9 +78,20 @@ def _statue_collar_surface():
         th = u / 0.074
         rise = np.maximum(0.0, v - 0.142)
         front = np.maximum(0.0, np.cos(th))
-        rx = 0.056 + (0.075 + 0.22 * front) * rise
+        shift = 0.0
+        if kit.PREMIUM:
+            # no crease where the flare starts (a fold in the plate's outer face), and the front
+            # follows the chest back under the pauldrons, blended out with a smooth step by the
+            # side of the neck (a kink there folded the lip)
+            d = v - 0.142
+            rise = 0.5 * (d + np.sqrt(d * d + 0.004 ** 2)) - 0.002
+            c = np.cos(th)  # the flare's front weight without its corner by the neck (a fold there)
+            front = (0.5 * (c + np.sqrt(c * c + 0.15 ** 2)) - 0.075) / 0.9306
+            w = np.clip((np.cos(th) + 0.2) / 0.8, 0, 1)
+            shift = front_shift(0.142) * w * w * (3 - 2 * w)
+        rx = (0.064 if kit.PREMIUM else 0.056) + (0.075 + 0.22 * front) * rise
         rz = 0.091 + (0.15 + 0.10 * front) * rise
-        return np.stack([rx * np.sin(th), v, 0.016 + rz * np.cos(th)], axis=1)
+        return np.stack([rx * np.sin(th), v, 0.016 + shift + rz * np.cos(th)], axis=1)
     return Surface(fn)
 
 
@@ -91,6 +102,8 @@ def _statue_chest_surface():
     def fn(x, y):
         P = base.fn(x, y)
         P[:, 2] += _soft_bump(x, y, 0.0, -0.025, 0.19, 0.085, 0.010, 1.4)
+        # a shallow seat under the inner end of each hooded pauldron, beside the medallion
+        P[:, 2] -= _soft_bump(np.abs(x), y, 0.082, 0.034, 0.055, 0.070, 0.014, 1.4)
         return P
     return Surface(fn)
 
@@ -104,7 +117,8 @@ def _statue_badge(shell):
     - Continuous standing U-collar wrapping from the front throat dip up around both sides of
       the neck, framing the central trapezoidal oval cabochon panel and two small side bosses.
     """
-    die = Surface(lambda x, y: np.column_stack((x, y, .158 - .74*x*x - .50*(y-.074)**2)))
+    # follows the chest's centre line, which leans back under the pauldrons (front_shift)
+    die = Surface(lambda x, y: np.column_stack((x, y, .158 + front_shift(y) - .74*x*x - .50*(y-.074)**2)))
     shield = np.array([(-45, 152), (-81, 92), (-62, 20), (0, -15),
                        (62, 20), (81, 92), (45, 152)]) * .001
     # Loft the solid shield backing from inside the chest shell out to the recessed well floor
@@ -141,6 +155,9 @@ def _statue_badge(shell):
         (0, 75, .65, 1.4), (0, 64, 4.0, 6.5), (0, 52, 9.2, 11.4), (0, 41, 10.0, 12.0),
         (0, 29, 8.2, 10.2), (0, 14, 4.8, 6.2), (0, 1, .38, .75),
     ]))
+    if kit.PREMIUM:  # a little narrower, to sit between the inner ends of the hooded pauldrons
+        for g in parts:
+            g.V[:, 0] *= .93
 
     # Continuous standing U-collar on _statue_collar_surface: one seamless piece sweeping from
     # the low flat front dip above the throat oval up around both sides of the neck (no slit).
@@ -150,16 +167,21 @@ def _statue_badge(shell):
         (0.124, 0.222, 1), (0.104, 0.231), (0.078, 0.229), (0.056, 0.214),
         (0.037, 0.194, 1), (0.0, 0.196),
     ]
+    if kit.PREMIUM:  # level along the top, without the horns, like the game model's stand-up collar
+        collar_half = [
+            (0.0, 0.138), (0.048, 0.142), (0.094, 0.160), (0.132, 0.180, 1),
+            (0.130, 0.200, 1), (0.104, 0.203), (0.078, 0.202), (0.056, 0.199),
+            (0.037, 0.194, 1), (0.0, 0.196),
+        ]
     collar_loop = outline(sym(collar_half))
     parts.append(chased_plate(neck, collar_loop, .010, [], bevel=.0030, step=.0020, inner='inner'))
     parts.append(plate_rim(neck, collar_loop, .0048, .0025, .0024, .0095, 'trim'))
     # Continuous inner accent rim tracing the top curved lip from one side down across the throat
     # and up the other side (stays clear of the central oval bezel below it).
-    lip_line = spline([
-        (-0.118, 0.215), (-0.096, 0.220), (-0.070, 0.214), (-0.044, 0.189),
-        (0.0, 0.189),
-        (0.044, 0.189), (0.070, 0.214), (0.096, 0.220), (0.118, 0.215),
-    ], False, 16)
+    lip = [(0.118, 0.215), (0.096, 0.220), (0.070, 0.214), (0.044, 0.189)]
+    if kit.PREMIUM:
+        lip = [(0.118, 0.190), (0.096, 0.193), (0.070, 0.192), (0.044, 0.189)]
+    lip_line = spline([(-x, y) for x, y in lip] + [(0.0, 0.189)] + lip[::-1], False, 16)
     parts.append(neck.wrap(ribbon(lip_line, .0013, .0012, z0=.0096, taper=.06, slot='pale')))
     # Two crisp diagonal V-ribs framing the central throat cabochon trapezoid (from the upper
     # corners of the shield up to the front corners of the collar U-dip), plus the small teardrop
@@ -234,11 +256,13 @@ def chest():
         # central sternum point dipping gently down, soft arches rising over each upper side
         # of the abdomen, then dropping into sculpted outer ribcage wings before sweeping up
         # toward the armpits. Mirror-smooth polished field with a bold raised perimeter lip.
+        # The top runs low under the hooded pauldrons (game model, docs 4.6.2) and rises only
+        # beside the medallion, inside their inner ends.
         half = [
             (0.0, -0.066, 1), (0.036, -0.052), (0.072, -0.045), (0.118, -0.052),
             (0.168, -0.068), (0.204, -0.062), (0.244, -0.022), (0.278, 0.042),
-            (0.288, 0.098), (0.278, 0.142), (0.222, 0.168), (0.168, 0.212, 1), (0.112, 0.200),
-            (0.072, 0.166), (0.036, 0.142), (0.0, 0.134),
+            (0.288, 0.098), (0.270, 0.108), (0.225, 0.098), (0.170, 0.090), (0.122, 0.088),
+            (0.092, 0.086, 1), (0.074, 0.100), (0.054, 0.132), (0.030, 0.142), (0.0, 0.134),
         ]
         ctrl = sym(half)
         geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0026, step=0.0028, inner='inner'),
@@ -260,7 +284,7 @@ def chest():
     # Pectorals: tall, fairly flat plates whose top runs level from the medallion's upper corners
     # out to the shoulder, with a crisp rim and the lower edge sweeping up toward the armpit.
     psurf = _pec_surface()
-    for s in (1, -1):
+    for s in (() if statue else (1, -1)):  # premium: the hooded pauldrons cover the upper chest
         pec_ctrl = [(0.060 * s, 0.012, 1), (0.120 * s, 0.008), (0.176 * s, 0.026), (0.222 * s, 0.062),
                     (0.236 * s, 0.108), (0.210 * s, 0.152, 1), (0.150 * s, 0.154), (0.078 * s, 0.150, 1),
                     (0.070 * s, 0.092)]
@@ -343,6 +367,12 @@ def back():
         (0.0, -0.13), (0.08, -0.12), (0.16, -0.1), (0.235, -0.04), (0.27, 0.05),
         (0.262, 0.13), (0.2, 0.172), (0.15, 0.21, 1), (0.1, 0.19), (0.05, 0.172), (0.0, 0.168),
     ]
+    if kit.PREMIUM:  # low under the hooded pauldrons, up to the collar between their inner ends
+        half = [
+            (0.0, -0.13), (0.08, -0.12), (0.16, -0.1), (0.235, -0.04), (0.27, 0.05),
+            (0.268, 0.096), (0.215, 0.090), (0.150, 0.088), (0.105, 0.086, 1), (0.080, 0.104),
+            (0.064, 0.140), (0.036, 0.166), (0.0, 0.166),
+        ]
     ctrl = sym(half)
     low = []
     for s in (1, -1):
@@ -355,14 +385,24 @@ def back():
         geos = [chased_plate(surf, outline(ctrl), T, low, bevel=0.0022, step=0.0034, inner='inner', panel=0.032),
                 _border(ctrl, surf), _double(ctrl, surf), _rivets(ctrl, surf, inset=0.022)]
     # the figure's back plate is smooth, divided by a spine ridge and a curved band across the
-    # lower back
-    geos.append(_relief([(0.0, -0.11), (0.0, 0.15)], surf, w=0.005, h=0.004, taper=0.12))
+    # lower back; the close-up finish has the game model's raised spine plate above the band instead
+    # (Armaduras_Classicas, docs 4.6.2): narrow over the band, widest between the shoulder blades and
+    # closed under the collar relief, between the wing sockets
+    if kit.PREMIUM:
+        spine = sym([(0.0, -0.044, 1), (0.024, -0.042), (0.029, -0.010), (0.033, 0.022), (0.042, 0.048),
+                     (0.058, 0.064), (0.064, 0.072, 1), (0.050, 0.096), (0.036, 0.116), (0.014, 0.131), (0.0, 0.133)])
+        t = 0.022
+        geos += [chased_plate(surf, outline(spine), t, [], bevel=0.0040, step=0.0030, lift=T - 0.0010, slot='gold'),
+                 plate_rim(surf, outline(spine), 0.0058, 0.0028, 0.0024, T - 0.0017 + t, 'trim')]
+    else:
+        geos.append(_relief([(0.0, -0.11), (0.0, 0.15)], surf, w=0.005, h=0.004, taper=0.12))
     band = spline([(-0.24, -0.020), (-0.12, -0.046), (0.0, -0.056), (0.12, -0.046), (0.24, -0.020)], False, 18)
     if kit.PREMIUM:
         for s in (-1, 1):
             line = spline([(0.007 * s, -0.056), (0.112 * s, -0.047), (0.213 * s, -0.022)], False, 20)
             geos.append(_relief(line, surf, w=0.0040, h=0.0034, taper=0.045))
-            collar = spline([(0.019 * s, 0.142), (0.093 * s, 0.139), (0.185 * s, 0.106)], False, 20)
+            collar = spline([(0.019 * s, 0.147), (0.040 * s, 0.140), (0.056 * s, 0.112), (0.075 * s, 0.078),
+                             (0.100 * s, 0.068), (0.150 * s, 0.068), (0.205 * s, 0.070)], False, 24)
             geos.append(_relief(collar, surf, w=0.0034, h=0.0030, taper=0.10))
         # the loins: a second plate tucked under the first, down into the belt and round to the seam
         loins = sym([(0.0, -0.246, 1), (0.150, -0.244), (SEAM, -0.240, 1), (SEAM, -0.100), (SEAM, 0.040, 1),
@@ -377,8 +417,10 @@ def back():
 
 
 def back_sockets():
-    """Wing sockets: bosses that reach back to the wing roots at (±0.09, 0.06, -0.15). A separate
-    node, hidden in the object form, where the wings ride higher and would leave them bare."""
+    """Wing sockets: bosses that reach back to the wing roots at (±0.09, 0.06, -0.15), with the close-up
+    finish at (±0.105, 0.02) below the hooded pauldrons' rear edge and either side of the spine plate (the wings hang flat against the back,
+    docs 4.6.3). A separate node, hidden in the object form, where the wings ride higher and would leave
+    them bare."""
     geos = []
     for s in (1, -1):
         if kit.PREMIUM:
@@ -391,7 +433,7 @@ def back_sockets():
                 ([(29, 7), (33, 6), (36, 7), (37, 9), (36, 11), (34, 12), (31, 12), (29, 11)], 'pale', True)
             ]:
                 g = lathe(np.array(profile) / 1000, seg=kit.dense(80, 32), slot=slot, closed_profile=closed)
-                geos.append(surf.wrap(g.xform(M((-0.089 * s, 0.060, 0), (90, 0, 0)))))
+                geos.append(surf.wrap(g.xform(M((-0.105 * s, 0.020, 0), (90, 0, 0)))))
             continue
         prof = [(0.0, 0.0), (0.032, 0.0), (0.036, 0.008), (0.03, 0.024), (0.024, 0.036), (0.0, 0.04)]
         boss = lathe(prof, seg=28, slot='trim').xform(M((0.09 * s, 0.08, -0.098), (-90, 0, 0)))
@@ -426,18 +468,22 @@ def _waist_band(surf):
 
 
 BELT_R = 0.175
+# The close-up belt follows the game model's waist: narrower and nearly round (docs 4.6.2).
+BELT_R_FINE, BELT_DEPTH_FINE = 0.145, 0.80
 
 
 def belt():
     """Cinturão: waist band with square studs and the plain hexagonal buckle."""
     geos = []
+    R = BELT_R_FINE if kit.PREMIUM else BELT_R
+
     def ring_surface(r_fn):
         def fn(x, y):
             th = x / 0.16
             r = r_fn(y)
-            return np.stack([r * np.sin(th), y, r * (0.64 if kit.PREMIUM else 0.7) * np.cos(th)], axis=1)
+            return np.stack([r * np.sin(th), y, r * (BELT_DEPTH_FINE if kit.PREMIUM else 0.7) * np.cos(th)], axis=1)
         return Surface(fn)
-    rs = ring_surface(lambda y: BELT_R + 0.0 * y)
+    rs = ring_surface(lambda y: R + 0.0 * y)
     # wraps the full waist (2*pi*0.16 = 1.005) with the ends overlapping slightly at the back
     band = [(-0.507, -0.034, 1), (0.507, -0.034, 1), (0.507, 0.034, 1), (-0.507, 0.034, 1)]
     fine = kit.PREMIUM
@@ -481,7 +527,7 @@ def belt():
         if fine:
             profile = [(0, 0), (0.018, 0), (0.019, 0.003), (0.018, 0.005),
                        (0.014, 0.008), (0.009, 0.0095), (0, 0.010)]
-            geos.append(lathe(profile, seg=kit.dense(64, 28), slot='pale').xform(M(((BELT_R + 0.003) * s, 0, 0), (0, 0, -90 * s))))
+            geos.append(lathe(profile, seg=kit.dense(64, 28), slot='pale').xform(M(((R + 0.003) * s, 0, 0), (0, 0, -90 * s))))
         else:
             geos.append(lathe([(0.0, 0.0), (0.018, 0.0), (0.02, 0.006), (0.012, 0.014), (0.0, 0.016)], seg=20, slot='pale').xform(M((0.163 * s * 0.98, 0, 0.0), (0, 0, -90 * s))))
     return geos
@@ -508,6 +554,11 @@ def _apron_scrolls(front):
     return parts
 
 
+def _shorter(y, top, k):
+    """A skirt outline's height scaled by k below `top` (the part under the belt keeps its shape)."""
+    return y if y >= top else top + (y - top) * k
+
+
 def _hip_surface(r=0.2, rz=0.72, tilt=0.12):
     def fn(x, y):
         th = x / r
@@ -520,13 +571,13 @@ def _side_tassets(s):
     """The two plates over one hip (s: 1 left, -1 right), the rear one under the front one. The front one
     folds where it turns from the apron to the hip, and its point hangs from that fold."""
     fine, geos = kit.PREMIUM, []
-    side = _hip_surface(0.196, 0.72, 0.2) if fine else _hip_surface(0.185, 0.78, 0.2)
+    side = _hip_surface(0.182, 0.80, 0.2) if fine else _hip_surface(0.185, 0.78, 0.2)
     if fine:
         hips = side
 
         def folded(x, y):
-            p, th = hips.fn(x, y), x / 0.196
-            fold = 0.011 * np.clip(1 - (np.sqrt((np.abs(x) - 0.180) ** 2 + 1.2e-5) - 0.0035) / 0.075, 0, 1) ** 2
+            p, th = hips.fn(x, y), x / 0.182
+            fold = 0.011 * np.clip(1 - (np.sqrt((np.abs(x) - 0.167) ** 2 + 1.2e-5) - 0.0035) / 0.070, 0, 1) ** 2
             p[:, 0] += np.sin(th) * fold
             p[:, 2] += np.cos(th) * fold
             return p
@@ -542,21 +593,24 @@ def _side_tassets(s):
                        (0.232, -0.031), (0.152, -0.034, 1), (0.147, -0.130), (0.154, -0.258)],
                       [(0.372, -0.286, 1), (0.418, -0.238, 1), (0.424, -0.130), (0.416, -0.040, 1), (0.350, -0.036),
                        (0.292, -0.040, 1), (0.292, -0.130), (0.306, -0.244)]][i]
-            tasset = [(s * a, b) + tuple(r) for a, b, *r in tasset]
+            # shorter, ending level with the game model's skirt (its side points at y = -0.245)
+            tasset = [(s * a * 0.93, _shorter(b, -0.040, 0.737)) + tuple(r) for a, b, *r in tasset]
         tasset = outline(tasset)
         lift = -i * (0.0145 if fine else 0.004)
         geos.append(chased_plate(side, tasset, 0.012, [], step=0.0028,
                                  bevel=0.004, lift=lift, slot='gold', inner='inner', panel=0.015))
         geos.append(plate_rim(side, tasset, 0.007, 0.002, 0.0022, 0.011 + lift, 'trim'))
         # the figure's side tassets carry the same S-scroll as the front one
-        drop = (0.140 - i * 0.010) if fine else 0.150
+        drop = (0.140 - i * 0.010) * 0.80 if fine else 0.150
+        if fine:
+            x *= 0.93
         geos += _s_scroll(side, (x + s * 0.012, y - 0.040), (x - s * 0.004, y - drop), 0.013, 0.015,
                           0.012 + lift, side=s, w=0.0046, h=0.0045)
     return geos
 
 
 def _back_flap():
-    back = _hip_surface(0.17, 0.7, 0.12)
+    back = _hip_surface(0.17, 0.82, 0.2) if kit.PREMIUM else _hip_surface(0.17, 0.7, 0.12)
     bflap = [(0.0, -0.19, 1), (0.08, -0.15), (0.1, -0.056), (0.09, -0.036, 1), (-0.09, -0.036, 1), (-0.1, -0.056), (-0.08, -0.15)]
     if kit.PREMIUM:  # a pentagon, widest under the belt and brought to a blunt point
         bflap = [(0.0, -0.262, 1), (0.078, -0.222, 1), (0.099, -0.120), (0.098, -0.036, 1), (-0.098, -0.036, 1), (-0.099, -0.120), (-0.078, -0.222, 1)]
@@ -569,8 +623,8 @@ def _back_flap():
         # from under the flap's edge out to the rear side tasset
         th = x / 0.18
         u = np.clip((np.abs(np.pi - th) - 0.45) / 0.55, 0, 1)
-        r = 0.157 + 0.030 * u * u * (3 - 2 * u) - y * 0.14
-        return np.stack([r * np.sin(th), y, 0.7 * r * np.cos(th)], axis=1)
+        r = 0.150 + 0.008 * u * u * (3 - 2 * u) - y * 0.19
+        return np.stack([r * np.sin(th), y, 0.80 * r * np.cos(th)], axis=1)
     for s in (1, -1):
         gore = [(0.075, -0.232, 1), (0.090, -0.040, 1), (0.150, -0.038), (0.196, -0.042, 1), (0.204, -0.130), (0.196, -0.202, 1)]
         gore = outline([(0.18 * math.pi + s * a, b) + tuple(r) for a, b, *r in gore])
@@ -583,8 +637,8 @@ def _back_flap():
 # whose local z faces away from the body. The back flap lies down on the horse and the right side
 # tassets open over the raised thigh.
 SKIRT_HINGES = {
-    'saiote_aba': M((0, -0.038, -0.121), (0, 180, 0)),
-    'saiote_placas': M((-0.203, -0.048, 0.026), (0, -80, 0)),
+    'saiote_aba': M((0, -0.038, -0.145), (0, 180, 0)),
+    'saiote_placas': M((-0.189, -0.048, 0.024), (0, -80, 0)),
 }
 
 
@@ -597,7 +651,8 @@ def skirt_flaps():
 def skirt():
     """Saiote: big front shield with the mirrored S-scrolls, side tassets and a back flap."""
     geos = []
-    front = _hip_surface(0.182, 0.68, 0.16) if kit.PREMIUM else _hip_surface(0.172, 0.74, 0.16)
+    # (close-up: inside the side tassets' surface, which hangs over its edges)
+    front = _hip_surface(0.166, 0.80, 0.20) if kit.PREMIUM else _hip_surface(0.172, 0.74, 0.16)
     # hangs below the belt, so the hexagonal buckle shows whole as on the figure
     half = [(0.0, -0.32, 1), (0.05, -0.262), (0.096, -0.19), (0.118, -0.1), (0.122, -0.062), (0.112, -0.036, 1), (0.0, -0.036)]
     fine = kit.PREMIUM
@@ -607,13 +662,15 @@ def skirt():
         half = [(0, -.360, 1), (.064, -.320), (.098, -.269), (.142, -.231, 1),
                 (.151, -.145), (.149, -.044, 1), (.108, -.037),
                 (.066, -.010, 1), (.042, -.050, 1), (0, -.054)]
+        # shorter: the point ends where the game model's skirt does (y = -0.263)
+        half = [(x * 0.912, _shorter(y, -0.054, 0.683)) + tuple(r) for x, y, *r in half]
     ctrl = sym(half)
     geos.append(chased_plate(front, outline(ctrl), 0.013, [], bevel=0.0044, step=0.0025, inner='inner',
                              panel=None if fine else 0.02))
     geos.append(_border(ctrl, front, inset=0.009, w=0.003, h=0.0026, z=0.013, slot='trim'))
     if fine:
         # the reliefs were drawn for a smaller apron: stretch their sheet with it
-        geos += _apron_scrolls(Surface(lambda x, y: front.fn(1.22 * x, -0.015 + 1.2 * (y + 0.015))))
+        geos += _apron_scrolls(Surface(lambda x, y: front.fn(1.11 * x, -0.015 + 0.85 * (y + 0.015))))
     # the figure's front tasset: two mirrored S-scrolls in relief, hook curling out at the top and
     # an eye rolling in at the bottom, around a small hexagonal medallion with a round boss
     for s in (() if fine else (1, -1)):

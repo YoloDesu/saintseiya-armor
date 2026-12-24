@@ -95,9 +95,34 @@ def torso_x(y):
     return interp_c1(y, TORSO_Y, TORSO_X) if kit.PREMIUM else 1.0
 
 
+# The section of the game model's torso (Armaduras_Classicas, CLOTH_body2; docs 4.6.2), in this
+# frame: half-width at the side, depth at the front and at the back. Every published piece is built
+# with the close-up finish, so only the plain build keeps the section above. The upper chest slopes
+# back under the hooded pauldrons, which rest on it at their front edge.
+SEC_Y = [-0.30, -0.22, -0.153, -0.087, -0.02, 0.03, 0.07, 0.10, 0.15, 0.20, 0.24]
+SEC_A = [0.146, 0.142, 0.157, 0.190, 0.214, 0.212, 0.205, 0.198, 0.183, 0.145, 0.100]
+SEC_F = [0.118, 0.118, 0.147, 0.162, 0.156, 0.126, 0.093, 0.079, 0.068, 0.060, 0.055]
+SEC_B = [0.115, 0.119, 0.133, 0.147, 0.153, 0.152, 0.140, 0.112, 0.096, 0.086, 0.075]
+BACK_FLAT = 0.35  # the back is flatter than an ellipse: depth x (1 + BACK_FLAT sin^2)
+WAIST_Y, WAIST_IN, WAIST_PULL = (-0.25, -0.10), 0.005, 0.08  # ...above the waist, where it is round
+
+
+def section(y):
+    """(half-width, front depth, back depth) of the premium torso at height y."""
+    return interp_c1(y, SEC_Y, SEC_A), interp_c1(y, SEC_Y, SEC_F), interp_c1(y, SEC_Y, SEC_B)
+
+
+def front_shift(y):
+    """How far the premium chest moved forward from the plain one, at the centre line."""
+    return section(y)[1] - 0.64 * interp_c1(y, TORSO_Y, TORSO_W)
+
+
 def chest_surface(lift=0.0, pecs=True):
     def fn(x, y):
         th = x / R0
+        if kit.PREMIUM:
+            a, f, _ = section(y)
+            return np.stack([(a + lift) * np.sin(th), y, (f + lift) * np.cos(th)], axis=1)
         w = torso_w(y) + lift
         X = w * torso_x(y) * np.sin(th)
         Z = w * 0.64 * np.cos(th)
@@ -114,6 +139,17 @@ def chest_surface(lift=0.0, pecs=True):
 def back_surface(lift=0.0):
     def fn(x, y):
         th = math.pi + x / R0
+        if kit.PREMIUM:
+            a, _, b = section(y)
+            # the waist is round where the belt wraps it: below the shoulder blades the flat back eases
+            # out, draws in a little and pulls in its corners (not at the seam with the chest), so the
+            # loins stay inside the belt (totem, docs 4.6.3)
+            u = np.clip((y - WAIST_Y[0]) / (WAIST_Y[1] - WAIST_Y[0]), 0.0, 1.0)
+            u = u * u * (3 - 2 * u)
+            pull = 1 - WAIST_PULL * (1 - u) * np.sin(2 * th) ** 2
+            X = (a + lift) * np.sin(th) * pull
+            Z = (b - WAIST_IN * (1 - u) + lift) * np.cos(th) * (1 + BACK_FLAT * u * np.sin(th) ** 2) * pull
+            return np.stack([X, y, Z - bump(np.abs(X), y, 0.085, 0.07, 0.07, 0.08, 0.006, 2.4)], axis=1)
         w = torso_w(y) + lift
         X = w * torso_x(y) * np.sin(th)
         Z = w * 0.62 * np.cos(th)

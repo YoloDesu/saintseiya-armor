@@ -133,10 +133,11 @@ def build(piece, premium=None, into='v1'):
     return root
 
 
-def assemble(poses, glb, form='object', into='montagem', rebuild=()):
+def assemble(poses, glb, form='object', into='montagem', rebuild=(), only=()):
     """Assembles a whole form in the live scene as the site does: the pieces come from the exported
     `glb`, placed by the `poses` JSON of tools/qa/export-poses.mjs. Pieces named in `rebuild` are built
-    from the current code instead, to try a change before the full build. Returns {part: object}."""
+    from the current code instead, to try a change before the full build. `only` keeps just those
+    parts (as the poses name them: 'elmo', 'ombreira-e'...). Returns {part: object}."""
     import json
 
     import numpy as np
@@ -158,6 +159,8 @@ def assemble(poses, glb, form='object', into='montagem', rebuild=()):
         sources += [o for o in bpy.data.objects if o not in fresh]
     placed = {}
     for part, matrix in data['parts']:
+        if only and part not in only:
+            continue
         root = models[part.removesuffix('-d').removesuffix('-e')]
         copies = {o: o.copy() for o in [root] + list(root.children_recursive)}
         for source, ob in copies.items():

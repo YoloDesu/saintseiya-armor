@@ -55,3 +55,6 @@ __pycache__/
 /referencias/**/*.webp
 /referencias/**/*.gif
 /referencias/**/*.avif
+
+# Reference game models of the Gold Cloths (user-supplied, kept locally only)
+/Armaduras_Classicas/

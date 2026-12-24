@@ -650,7 +650,6 @@
    "materials": [
     "gold",
     "inner",
-    "pale",
     "trim"
    ],
    "mesh": true,
@@ -1071,7 +1070,7 @@
    "translation": [
     0.0,
     -0.03799999877810478,
-    -0.12099999934434891
+    -0.14499999582767487
    ]
   },
   "saiote_placas": {
@@ -1095,11 +1094,11 @@
     1.0
    ],
    "translation": [
-    -0.2029999941587448,
+    -0.1889999955892563,
     -0.04800000041723251,
-    0.026000000536441803
+    0.024000000208616257
    ]
   }
  },
- "note": "Contrato de n\u00f3s da GLB de Sagit\u00e1rio (os tr\u00eas perfis t\u00eam o mesmo grafo): nomes, pais, filhos, transla\u00e7\u00e3o, rota\u00e7\u00e3o (quat\u00e9rnio xyzw, q == -q), escala e materiais por n\u00f3. Regenerado em 23/12/2026, na revis\u00e3o das formas da cl\u00e1ssica: asa com 5 prim\u00e1rias e 6 secund\u00e1rias e as articula\u00e7\u00f5es coxal_joelho, ombreira_calota, perneira_tornozeleira, saiote_aba e saiote_placas; nenhum piv\u00f4 fora da asa mudou. Regenere s\u00f3 com uma mudan\u00e7a intencional de piv\u00f4 ou hierarquia, revisada."
+ "note": "Contrato de n\u00f3s da GLB de Sagit\u00e1rio (os tr\u00eas perfis t\u00eam o mesmo grafo): nomes, pais, filhos, transla\u00e7\u00e3o, rota\u00e7\u00e3o (quat\u00e9rnio xyzw, q == -q), escala e materiais por n\u00f3. Regenerado em 23/12/2026, na revis\u00e3o das formas da cl\u00e1ssica: asa com 5 prim\u00e1rias e 6 secund\u00e1rias e as articula\u00e7\u00f5es coxal_joelho, ombreira_calota, perneira_tornozeleira, saiote_aba e saiote_placas; nenhum piv\u00f4 fora da asa mudou. Regenere s\u00f3 com uma mudan\u00e7a intencional de piv\u00f4 ou hierarquia, revisada. Atualizado em 24/12/2026, nas formas pelo modelo do jogo: o elmo em m\u00e1scara n\u00e3o usa mais o material pale, e as dobradi\u00e7as saiote_aba e saiote_placas mudaram com o saiote mais curto (torso.py SKIRT_HINGES)."
 }
