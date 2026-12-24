@@ -47,6 +47,13 @@ CHAINS = [
     ('Arm1', 'Arm2', 'shoulder', 'elbow'), ('Arm2', 'handXR', 'elbow', 'wrist'),
     ('handXR', 'Middle1', 'wrist', 'hand'),
 ]
+# the joints written next to the baked meshes (<out>.joints.json), by the rig's bone whose head is there
+POSED = {
+    'waist': 'Waist', 'stomach': 'Stomach', 'chest': 'Chest', 'neck': 'Neck', 'head': 'Head',
+    'clavicle': 'LClavicle', 'shoulder': 'LArm1', 'elbow': 'LArm2', 'wrist': 'LhandXR', 'hand': 'LMiddle1',
+    'fingertip': 'LMiddle3', 'thumb': 'LThumb1', 'hip': 'LLeg1', 'knee': 'LLeg2', 'ankle': 'LFoot', 'toe': 'LToe',
+    'heel': 'Heel', 'tiptoe': 'Tiptoe',
+}
 BODY = ('FACE_normal', 'PARTS_face', 'PARTS_hair', 'SHARE_body', 'SHARE_leg', 'SHARE_finger', 'Arm')
 COLORS = {'ours': (0.80, 0.58, 0.24), 'ref': (0.35, 0.55, 0.85)}
 LOADED = {'objects': [], 'meshes': [], 'materials': [], 'collections': []}
@@ -84,13 +91,25 @@ def bake(glb, out, joints=None):
     height = lambda b: (mw @ pb[b].head).z
     meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o.parent is arm]
     dg = bpy.context.evaluated_depsgraph_get()
+    # the boots: CLOTH_foots, or the whole leg where the game model has no separate boot (Virgo)
+    names = [o.name.removeprefix('Mesh_') for o in meshes]
+    boots = 'CLOTH_foots' if any(n.startswith('CLOTH_foots') for n in names) else 'CLOTH_legs'
     sole = min(min((o.matrix_world @ v.co).z for v in o.evaluated_get(dg).to_mesh().vertices)
-               for o in meshes if o.name.removeprefix('Mesh_').startswith('CLOTH_foots'))
+               for o in meshes if o.name.removeprefix('Mesh_').startswith(boots))
     scale = float(np.mean([joints['shoulder'][1] / (height('LArm1') - sole),
                            joints['hip'][1] / (height('LLeg1') - sole),
                            joints['knee'][1] / (height('LLeg2') - sole)]))
     to_floor = Matrix.Translation((0, 0, -sole * scale)) @ Matrix.Scale(scale, 4)
     print(f'[qa_reference] scale {scale:.4f}, soles at {sole:.4f} m before scaling')
+    # where the posed and grounded rig's joints are (site axes, left side): a cloth built on the game
+    # model's own proportions (Virgo) takes its wearer from here
+    posed = {}
+    for key, bone in POSED.items():
+        if bone in pb:
+            w = to_floor @ mw @ pb[bone].head
+            posed[key] = [round(w.x, 4), round(w.z, 4), round(-w.y, 4)]
+    with open(out[:-6] + '.joints.json' if out.endswith('.blend') else out + '.joints.json', 'w', encoding='utf-8') as fh:
+        json.dump(posed, fh, indent=1)
     cloth = bpy.data.collections.new('ref_cloth')
     body = bpy.data.collections.new('ref_body')
     dg = bpy.context.evaluated_depsgraph_get()

@@ -46,6 +46,7 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | 24/12/2026 | Formas pelo modelo do jogo | O modelo 3D de Sagitário de um jogo (`Armaduras_Classicas/`, só na máquina) virou a régua das formas, medido por `qa_reference.py`: elmo em máscara, ombreira em capuz com a calota em cúpula, tronco em V sem placas peitorais, gola reta, cinto e saiote mais curtos, asas rentes às costas, placa da espinha, pernas mais juntas e para trás, uma lâmina só no calcanhar e a coxa em bico. As ombreiras ganharam um jeito novo de erguer o braço no totem e no disparo, a cintura da dorsal ficou redonda dentro do cinto e o braço da estrutura começa sob a calota (seção 4.6.3). |
 | 24/12/2026 | Ajuste por silhueta | Duas ferramentas novas medem a armadura inteira contra o modelo do jogo (`qa_silhouette.py`) e buscam sozinhas onde cada grupo de peças deve ficar (`qa_fit.py`). Pernas mais juntas, mais finas de frente e mais fundas de lado, quadril 5% mais estreito, bracelete 10% mais fundo, luva 8% maior e asas 2,5 cm mais perto da espinha: a silhueta frontal da armadura inteira foi de 0,675 para 0,735, a das pernas de 0,688 para 0,799 (seção 4.6.3). |
 | 24/12/2026 | Esqueleto das animações | A Montada ganhou um esqueleto (`three/rig.ts`) com a cadeia dos esqueletos do jogo nas juntas do nosso portador. No disparo o corpo todo se move: passo em direção ao alvo, peso entre os pés, joelhos soltos, quadril aberto, ombros girando na puxada, recuo depois do disparo e asas abrindo no estouro do cosmo (seção 4.8.2). |
+| 24/12/2026 | Virgem | A segunda armadura de ouro. As formas das peças vestidas são medidas no modelo do jogo (`Armaduras_Classicas/06_Virgem_Shaka.glb`) por raios suavizados e contornos (`virgo/measure.py` → `shapes.json`), e as placas são cortadas e curvadas pelo nosso kit: nenhuma malha do jogo vai para o build. O elmo, que o jogo não tem, e a forma Objeto, a donzela ajoelhada em prece com duas asas em leque, saem da miniatura Gold Cloth Object. O site ganhou um carregador de GLB genérico (`three/glb-library.ts`), e a descrição da caixa passou a ficar nos textos de cada armadura (seção 4.12). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -62,7 +63,10 @@ tools/blender/
     blend.py         objetos, materiais, limpeza de malha, auditoria, export glTF, prévias
     bake.py          oclusão por vértice no Cycles (COLOR_0), com realização prévia de modificadores/GN
   sagittarius/       específico de Sagitário (peças, superfícies, motivos, perneira_hybrid.py)
+  virgo/             específico de Virgem: measure.py (formas medidas no modelo do jogo), shapes.json,
+                     surfaces.py, pieces.py, frame.py (estrutura da forma Objeto), body.py (o portador)
   build_sagittarius.py   monta as peças, assa, exporta completo e leve, verifica o GLB
+  build_virgo.py         o mesmo para Virgem (seção 4.12)
   build_pedestal.py      o pedestal do Santuário, comum a todas as armaduras (seção 7.1)
   qa_closeup.py          QA de close-up de uma peça, com e sem kit.premium: medidas e capturas (seção 4.9)
   live.py                iteração ao vivo no Blender aberto, pelo MCP do Blender (seção 8.1)
@@ -76,6 +80,7 @@ tools/blender/
 tools/qa/build-all.mjs      os três níveis de uma vez, em três Blenders, para tmp/build (seção 8)
 tools/qa/check-all.mjs      as verificações sem navegador, todas ao mesmo tempo, e a publicação local das GLBs (seção 8)
 tools/qa/export-poses.mjs   poses do TypeScript em JSON, para montar as formas no Blender
+tools/qa/export-poses-virgo.mjs  o mesmo para Virgem (qa_crossings.py --build build_virgo)
 tools/qa/viewer-shots.mjs   QA visual do site (SHOT_JOBS=n divide as cenas entre n navegadores)
 tools/qa/perf-benchmark.mjs Benchmarks de carga, VRAM, frame time multi-resolução e diff visual de câmeras idênticas
 tools/qa/audit_triangles.py auditoria de triângulos por peça, objeto, categoria de detalhe e arestas planas-curtas
@@ -90,7 +95,7 @@ O fluxo é sempre o mesmo: **código Python gera a malha no Blender → bake →
 ### Contrato entre o Blender e o site
 
 - Cada peça é um nó raiz com o id da peça (`elmo`, `peitoral`, `asa`…). O site procura os nós pelo nome.
-- Só o lado esquerdo é modelado; o site espelha para o direito (`sided()` em `detailed.ts`).
+- Só o lado esquerdo é modelado; o site espelha para o direito (`sided()` em `three/glb-library.ts`).
 - Partes articuladas são filhos com nome próprio e origem na articulação: `asa_pena0..4`, `asa_sec0..5`, `asa_braco`, `ombreira_calota`, `ombreira_lames`, `saiote_aba`, `saiote_placas`, `coxal_joelho`, `perneira_tornozeleira`, `perneira_sapata`, `caixa_tampa`, `caixa_frente`, `dorsal_encaixes`. O site os anima pelos canais `wings` e `totem` (seção 4.7) e, no disparo da Montada, direto pelo roteiro (seção 4.8.1); `draw` puxa a corda do arco.
 - O nome do material escolhe o acabamento no site: `gold`, `trim`, `pale`, `dark`, `gem` e `inner`. O site descarta os materiais do GLB e usa os seus. Os slots `marble` e `stone` (não metálicos, `blend.DIELECTRIC`) são do pedestal; um GLB de armadura que os traga falha na verificação.
 - `COLOR_0` carrega a oclusão assada (seção 6).
@@ -480,6 +485,91 @@ O `armorkit` combina três camadas complementares — escolha a camada que resol
 - **Recursos nativos do Blender (`armorkit/native.py`):** use para cascas abertas com `SOLIDIFY` + `BEVEL` seletivo (`clamp_overlap=True`), painéis sobrepostos conformados com `SHRINKWRAP`, curvas Bézier 3D (`surface_bezier_curve`) com perfis `dome`/`leaf` e transporte paralelo `MINIMUM` (eliminando dobras e autointerseções de polilinhas), reparos cirúrgicos em BMesh e booleanas pontuais. Objetos auxiliares (perfis, guias, cortadores) usam `native.mark_helper()` para não vazarem no GLB.
 - **Geometry Nodes (`armorkit/geonodes.py`):** 6 grupos paramétricos reutilizáveis (`ArmorGN_Rivets`, `ArmorGN_OrnamentalTrim`, `ArmorGN_Arabesque`, `ArmorGN_DistributeOnCurve`, `ArmorGN_MetalFeather`, `ArmorGN_SegmentedPlates`) ideais para rebites, ornamentos seriados sobre curvas, placas segmentadas em telha e frisos sobre malhas arbitrárias. Todos realizam instâncias (`RealizeInstances`), aplicam material e smooth shading, e passam integralmente pelo bake Cycles (`COLOR_0`) e exportação Draco GLB.
 
+### 4.12 Virgem, pelo modelo do jogo (24/12/2026)
+
+A segunda armadura segue o caminho que Sagitário abriu na seção 4.6.3, só que desde o começo: **as formas vêm do modelo do jogo, e a geometria é toda nossa.** `Armaduras_Classicas/06_Virgem_Shaka.glb` (fora do git) mostra Shaka vestido, sem o elmo. O manifesto fica em `referencias/virgem/README.md`. Limpar e publicar as malhas do jogo seria redistribuir o modelo dele: em vez disso, medimos as formas e as reconstruímos com o kit.
+
+**Medir.** O `qa_reference.py bake` põe o personagem do jogo na nossa postura (escala 1,0086, sola em −0,111) e grava as juntas posadas em `tmp/ref/virgem.joints.json`. O `virgo/measure.py` lança raios de fora para dentro em volta de cada superfície. Um acerto só conta se a face olha de volta para o raio; as costas de uma face marcam abertura. Daí saem:
+
+- **Os raios.** Suavizados por uma gaussiana normalizada (8° em volta, 1,5 cm ao longo) e guardados numa grade de 7,5° × 1,5 cm.
+- **Os contornos.** Saem da cobertura fina (3,75° × 7,5 mm), borrada e traçada em 0,5 por *marching squares*, reamostrada a cada 6 mm e relaxada.
+
+O resultado fica em `virgo/shapes.json` (cerca de 135 KiB), com as juntas medidas.
+
+| Superfície | Malhas do jogo | Forma |
+| --- | --- | --- |
+| tronco | `CLOTH_body` | cilindro em volta do eixo do peito, simétrico; peitoral de −88° a 88°, dorsal de 92° a 268° |
+| ombreira, calota | `CLOTH_pad`, `CLOTH_shoulders2` | cilindro em volta do eixo x, na altura do ombro: a asa sobe até a ponta e desce num V pelo peito e pelas costas |
+| saiote (frente, lado, trás), cinto | `CLOTH_west_F/S/B`, mais `CLOTH_body` no cinto | cilindros na cintura; quatro abas |
+| braçal, bracelete, manopla, coxal, perneira | `CLOTH_arms`, `CLOTH_globe`, `CLOTH_legs` | cilindros ao longo de cada osso (`aimPose`), só as faces do lado esquerdo; `fill` fecha cada linha entre a primeira e a última coluna coberta |
+| bota | `CLOTH_legs` | do calcanhar ao bico, com a frente para cima |
+| cabeça | `FACE_normal`, `PARTS_hair` | esfera com os polos nas orelhas, para assentar o elmo |
+
+**Construir.** As placas (`virgo/pieces.py`) são recortadas do contorno medido e curvadas sobre a superfície medida com a face interna `t` abaixo dela, para a face externa ficar onde a do jogo está. A luva e a bota são *lofts* fechados das seções. O elmo é desenhado:
+
+- uma calota fechada sobre a cabeça medida;
+- dois chifres em crescente que sobem da testa (`spline3`, uma Catmull-Rom 3D, porque `kit.spline` é 2D);
+- guardas laterais longas até os ombros.
+
+Cada peça nasce no próprio referencial (`surfaces.FRAMES`) e o site a posiciona com as mesmas juntas (`body.json`). O tronco parte da junta do peito, cinto e saiote da cintura, o elmo do meio da cabeça, e cada guarda dos membros da junta de cima, com −y ao longo do osso.
+
+**A forma Objeto.** Vem da miniatura Gold Cloth Object (Tamashii, 2024): a donzela ajoelhada, com as mãos juntas em prece diante do rosto e a cabeça curvada e inclinada para a direita. O `virgo/body.py` escreve as juntas das duas formas com os mesmos ossos:
+
+- coxas 8° para trás e canelas deitadas no chão;
+- cabeça 12° para a frente e 5° para o lado, girando no alto do pescoço;
+- cotovelos baixos e um pouco abertos, para os antebraços subirem à frente das ombreiras;
+- punhos meio alinhados com os antebraços.
+
+A bota gira no tornozelo pelo canal `totem` (`perneira_sapata`, sola para cima). A estrutura (`virgo/frame.py`) é modelada já nas coordenadas da forma Objeto e tem três partes:
+
+- o rosto sob o elmo;
+- duas asas em leque pregueado, de dez lâminas, que saem da lombar e sobem até a altura do elmo;
+- um núcleo escuro que preenche os vãos entre as peças.
+
+**O que a montagem ensinou.**
+
+- **As pernas do jogo se encostam.** Os joelhos ficam a 5,9 cm do meio, e as nossas perneiras, coxais e botas, peças rígidas com espessura, se atravessavam (978 pares só nas perneiras). Cada perna abre 2,5° no quadril (`SPREAD`), nas duas formas.
+- **O tampo de baixo do leve é grosso.** O `slab` deixa a face interna com uma grade de até 4,8 cm no modelo leve, e entre os pontos a corda afunda alguns milímetros numa superfície curva. Por isso o cinto fica 10 mm acima da medida e as abas do saiote encolhem até 6 mm por dentro dele (`under_belt`: as duas superfícies têm o mesmo eixo). A ombreira e a calota têm 6 mm de folga sobre o tronco medido, contados ao longo da normal dele (`surface(..., clear=)`): no alto do ombro o tronco foge do eixo, e a mesma distância no raio dá menos de 1 mm.
+- **Juntas.** O braçal termina 3 cm acima do cotovelo e 2 cm abaixo do ombro, o bracelete começa 1,2 cm abaixo do cotovelo, a luva começa 6 mm abaixo do punho e o coxal termina onde começa a joelheira. Cada um foi conferido pelo `qa_crossings.py`.
+- **A prece tem contatos naturais.** Das poses testadas com o `qa_crossings.py`, a que lê como prece (mãos juntas e de pé diante do queixo) tem estes contatos esperados na forma Objeto:
+  - a dobra do cotovelo (braçal com bracelete);
+  - a borda da ombreira sobre o braçal erguido;
+  - o punho (bracelete com luva);
+  - a dobra do joelho ajoelhado (perneira com coxal);
+  - o núcleo escuro encostando por dentro.
+
+  Uma pose com menos contatos deixava os antebraços na horizontal e as mãos apontando para a frente, e não parecia prece.
+- **Na Montada sobram oito contatos pequenos.** São a borda da ombreira e a da calota contra a gola e o ombro do tronco, onde o jogo também as encosta.
+- **Tesselado de close-up na armadura inteira.** No modelo completo (`DETAIL` 0,5), os contornos medidos deixavam buracos e arestas não-manifold no `slab`. Havia lascas nos dentes do contorno, chanfros que se cruzavam nas quinas e pontos da grade em cima dos lados retos dos membros. O `build_virgo.py` constrói todas as peças dentro de `kit.premium()`, e as placas usam `edge_gap` de 1,6 mm.
+
+| Nível | Triângulos | GLB |
+| --- | ---: | ---: |
+| LOD0 (completo) | 345 mil | 0,82 MB |
+| LOD1 (médio) | 132 mil | 0,46 MB |
+| LOD2 (leve) | 72 mil | 0,30 MB |
+
+**No site.** O carregador de GLB que era de Sagitário virou genérico (`three/glb-library.ts`: `GlbLibrary`, `sided`, `jointed`, `jointDelta`, `wantsLite`). A caixa de Pandora agora é descrita nos textos de cada armadura (`ClothInfo.box`), e a URL `?armadura=virgem` abre a Virgem. O `viewer-shots.mjs` tem cenas `virgem-*` (`cloth: 'virgem'`), e o `virgo.model.spec.ts` confere:
+
+- as juntas medidas;
+- os ossos iguais nas duas formas;
+- a pose ajoelhada;
+- o espelho das peças direitas.
+
+**Para refazer:**
+
+```
+blender -b --factory-startup -P tools/blender/qa_reference.py -- bake Armaduras_Classicas/06_Virgem_Shaka.glb tmp/ref/virgem.blend
+blender -b --factory-startup -P tools/blender/virgo/measure.py -- tmp/ref/virgem.blend tools/blender/virgo/shapes.json
+python tools/blender/virgo/body.py
+blender -b --factory-startup -P tools/blender/build_virgo.py -- --out public/models/virgo-classic.glb \
+    --medium public/models/virgo-classic-medium.glb --lite public/models/virgo-classic-lite.glb
+node tools/qa/export-poses-virgo.mjs
+blender -b --factory-startup -P tools/blender/qa_crossings.py -- --form worn --poses tmp/poses-virgo.json \
+    --build build_virgo --glb public/models/virgo-classic-lite.glb
+```
+
+Quando uma peça ou um nó mudar de propósito, passe `--write-contract` uma vez para regravar `virgo/glb_contract.json`.
+
 ## 5. Materiais e acabamentos
 
 - Os acabamentos ficam em `src/app/three/materials.ts` (`PBR` e `TOON`), por slot.
@@ -695,9 +785,11 @@ O auditor e o QA visual dizem se algo está errado; estas ferramentas dizem onde
 | Ferramenta | Pergunta que responde | Exemplo | O que já achou |
 | --- | --- | --- | --- |
 | `qa_reference.py` | Quanto a silhueta de uma peça difere do modelo do jogo, e de que lado | `bake Armaduras_Classicas/09_Sagitario_Aiolos.glb tmp/ref/sagitario.blend` (segundo plano, uma vez); no Blender aberto, `qr.load()` e `qr.diff(['front:0:0:0,1.4,0:0.7'], <pasta>, ours='v1', ref=['CLOTH_body2'])` | As formas da seção 4.6.3. Dourado é só nosso, azul só do jogo; as frações dizem se a mudança aproximou. |
+| `virgo/measure.py` | Que forma tem cada peça vestida de Virgem no modelo do jogo | `blender -b --factory-startup -P tools/blender/virgo/measure.py -- tmp/ref/virgem.blend tools/blender/virgo/shapes.json` (depois do `qa_reference.py bake`) | Os raios e contornos da seção 4.12. Só conta a face que olha para o raio: as costas de uma face marcam abertura. |
+| `virgo/body.py` | Onde ficam as juntas do portador de Virgem, vestido e ajoelhado | `python tools/blender/virgo/body.py` | Escreve `src/app/cloths/virgo/model/body.json`, que o site e a estrutura leem. |
 | `qa_silhouette.py` | Quanto a Montada inteira difere do modelo do jogo, por grupo de peças e por vista | `tmp/sil/v1 --spec tools/blender/sagittarius/silhouette.json --scores tmp/sil/v1.json [--rebuild bracelete]` | A segunda rodada da seção 4.6.3. A IoU de uma placa fina (as asas do jogo vistas de lado ou de cima) não diz nada: qualquer espessura nossa a derruba. |
 | `qa_fit.py` | Onde um grupo de peças deve ficar para a silhueta bater com a do jogo | `legs tmp/fit-legs.json --poses tmp/poses.json --iters 3` | As pernas, o quadril e as asas da segunda rodada. Sempre confira os cruzamentos depois: a busca não os vê, só a folga entre as pernas. |
-| `qa_crossings.py` | Que peças se atravessam numa forma, e onde | `--form object --rebuild coxal` | As interseções da revisão das formas: a coxa erguida contra o saiote, a joelheira contra a guarda, a calota contra o braço. Contatos esperados no totem: a luva com o arco, a flecha e a corda; o bracelete com o braço; o arco com a flecha e a corda. |
+| `qa_crossings.py` | Que peças se atravessam numa forma, e onde | `--form object --rebuild coxal`; Virgem: `--poses tmp/poses-virgo.json --build build_virgo --glb public/models/virgo-classic-lite.glb` | As interseções da revisão das formas: a coxa erguida contra o saiote, a joelheira contra a guarda, a calota contra o braço. Contatos esperados no totem: a luva com o arco, a flecha e a corda; o bracelete com o braço; o arco com a flecha e a corda. |
 | `stance_check.py` | O totem fica em pé e atira como um centauro, com os pares críticos livres? | seção 4.8 | É a lista de aprovação. O `qa_crossings.py` lista todos os pares, inclusive os que ninguém previu. |
 | `qa_coplanar.py` | Que faces de fundidos diferentes estão uma sobre a outra, viradas para o mesmo lado, onde a câmera vê | `--form worn --parts asa-e,asa-d --detail 0.5` | Raízes das penas (primárias 3 e 4, secundárias 4 e 5) e o braço da asa contra a raiz. Faces costas com costas (uma placa colada noutra) só são somadas, porque não piscam. |
 | `qa_partmap.py` | Que peça cada pixel de uma vista mostra | `--form worn --view 180:5:0.21,1.42,-0.2:0.46 --out tmp/partmap/asa.png` | A secundária saindo por cima da cobertura na raiz da asa, que no render parecia uma aba chata do braço. `--split asa_braco` (padrão) separa as coberturas, que são fundidos do braço. |

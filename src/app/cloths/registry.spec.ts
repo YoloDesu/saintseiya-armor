@@ -8,8 +8,8 @@ describe('cloth registry', () => {
     expect(new Set(CLOTHS.map((c) => c.slug)).size).toBe(12);
   });
 
-  it('only Sagittarius is available for now', () => {
-    expect(CLOTHS.filter(isAvailable).map((c) => c.id)).toEqual(['sagittarius']);
+  it('has Virgo and Sagittarius available for now', () => {
+    expect(CLOTHS.filter(isAvailable).map((c) => c.id)).toEqual(['virgo', 'sagittarius']);
   });
 
   it('every available cloth describes the three forms and has bilingual texts', () => {

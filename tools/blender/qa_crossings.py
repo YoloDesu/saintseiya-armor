@@ -6,6 +6,9 @@ crossing after a change of shape or pose (docs/pipeline-das-armaduras.md, 8.4).
     blender -b --factory-startup --python-exit-code 1 -P tools/blender/qa_crossings.py -- \\
         --form object [--rebuild coxal,estrutura] [--detail 2.8] [--glb public/models/sagittarius-classic-lite.glb]
 
+For Virgo: node tools/qa/export-poses-virgo.mjs, then --poses tmp/poses-virgo.json --build build_virgo
+--glb public/models/virgo-classic-lite.glb.
+
 --form is object, worn or a moment of the worn cloth's shot (disparo-subida, -meio, -encaixe, -puxada,
 -tensa, -seguimento, -descida: export-poses.mjs SHOT_FRAMES).
 
@@ -80,6 +83,7 @@ def main():
     ap.add_argument('--detail', type=float, default=2.8)
     ap.add_argument('--glb', default=os.path.join(ROOT, 'public/models/sagittarius-classic-lite.glb'))
     ap.add_argument('--poses', default=os.path.join(ROOT, 'tmp/poses.json'))
+    ap.add_argument('--build', default='build_sagittarius', help='the cloth\'s build module (build_virgo)')
     args = ap.parse_args(argv)
     if not bpy.app.background:
         sys.exit('qa_crossings.py empties the scene: run it with blender -b, never in an open file')
@@ -88,7 +92,7 @@ def main():
     for ob in list(scn.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
     scn['live'], live.SCENE['name'] = True, scn.name
-    placed = live.assemble(args.poses, args.glb, form=args.form, rebuild=[p for p in args.rebuild.split(',') if p])
+    placed = live.assemble(args.poses, args.glb, form=args.form, rebuild=[p for p in args.rebuild.split(',') if p], build=args.build)
     rows = crossings(soup(placed))
     for n, a, b, lo, hi in rows:
         print(f'[crossings] {n:6} {a} x {b}  x {lo[0]:.2f}..{hi[0]:.2f} y {lo[1]:.2f}..{hi[1]:.2f} z {lo[2]:.2f}..{hi[2]:.2f}')

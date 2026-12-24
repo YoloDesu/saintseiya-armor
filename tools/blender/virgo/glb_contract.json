@@ -1,0 +1,434 @@
+{
+ "nodes": {
+  "bracal": {
+   "children": [],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "bracelete": {
+   "children": [],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "cinturao": {
+   "children": [],
+   "materials": [
+    "gem",
+    "gold",
+    "inner",
+    "trim"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "coxal": {
+   "children": [],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "dorsal": {
+   "children": [],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "elmo": {
+   "children": [],
+   "materials": [
+    "gem",
+    "gold",
+    "inner",
+    "trim"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "estrutura": {
+   "children": [
+    "estrutura_asas",
+    "estrutura_nucleo",
+    "estrutura_rosto"
+   ],
+   "materials": [],
+   "mesh": false,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "estrutura_asas": {
+   "children": [],
+   "materials": [
+    "gold"
+   ],
+   "mesh": true,
+   "parent": "estrutura",
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "estrutura_nucleo": {
+   "children": [],
+   "materials": [
+    "dark"
+   ],
+   "mesh": true,
+   "parent": "estrutura",
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "estrutura_rosto": {
+   "children": [],
+   "materials": [
+    "gold"
+   ],
+   "mesh": true,
+   "parent": "estrutura",
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "manopla": {
+   "children": [],
+   "materials": [
+    "gold"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "ombreira": {
+   "children": [
+    "ombreira_calota"
+   ],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "ombreira_calota": {
+   "children": [],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": "ombreira",
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "peitoral": {
+   "children": [],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "perneira": {
+   "children": [
+    "perneira_sapata"
+   ],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "perneira_sapata": {
+   "children": [],
+   "materials": [
+    "gold"
+   ],
+   "mesh": true,
+   "parent": "perneira",
+   "rotation": [
+    -0.004680110141634941,
+    1.074551710189553e-05,
+    0.002295965328812599,
+    0.9999865293502808
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    -0.5662307739257812,
+    0.0
+   ]
+  },
+  "saiote": {
+   "children": [],
+   "materials": [
+    "gold",
+    "inner"
+   ],
+   "mesh": true,
+   "parent": null,
+   "rotation": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ },
+ "note": "Node graph of the Virgo GLB (build_virgo.py --write-contract). Pivots, parents and materials the viewer relies on."
+}

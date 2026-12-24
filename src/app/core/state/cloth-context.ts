@@ -2,7 +2,6 @@
 import { Injectable, computed, inject } from '@angular/core';
 import type { FormInfo, PieceInfo } from '../../cloths/cloth-info';
 import { clothById } from '../../cloths/registry';
-import { BOX_INFO } from '../../cloths/sagittarius/sagittarius.info';
 import { ViewerState } from './viewer-state';
 
 @Injectable({ providedIn: 'root' })
@@ -15,6 +14,7 @@ export class ClothContext {
   readonly selected = computed<PieceInfo | null>(() => {
     const id = this.state.selectedPiece();
     if (!id) return null;
-    return id === BOX_INFO.id ? BOX_INFO : this.pieces().find((p) => p.id === id) ?? null;
+    const box = this.info().box;
+    return id === box.id ? box : this.pieces().find((p) => p.id === id) ?? null;
   });
 }

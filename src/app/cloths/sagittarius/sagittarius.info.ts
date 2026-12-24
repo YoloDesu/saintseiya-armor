@@ -117,6 +117,7 @@ export const SAGITTARIUS_INFO: ClothInfo = {
     context: t('A vista desmontada acompanha a forma escolhida.', 'The exploded view follows the chosen form.'),
   },
   pieces: SAGITTARIUS_PIECES,
+  box: BOX_INFO,
   dossier: {
     overview: {
       title: t('A armadura do centauro arqueiro', 'The cloth of the centaur archer'),

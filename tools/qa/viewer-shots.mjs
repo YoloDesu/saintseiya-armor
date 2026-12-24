@@ -17,7 +17,7 @@
 // A shot may set `viewport` ({ width, height, dpr, mobile }) to emulate a phone; `click` finds a
 // control by its visible text or its aria-label; `shoot` presses "shoot the arrow" and takes the
 // picture that many milliseconds later (the worn cloth taking up its bow, the arrow in flight, the
-// next one forming: armor-viewer.ts STANCE and SHOT).
+// next one forming: armor-viewer.ts STANCE and SHOT). `cloth` picks another cloth by its slug (virgem).
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -77,6 +77,20 @@ const SHOTS = [
   // the page itself, controls included (finish card)
   { name: 'interface', form: 'objeto', ui: true, minCloth: 0 },
   { name: 'interface-montada', form: 'montada', ui: true, minCloth: 0 },
+  // Virgo (?armadura=virgem): the box, the maiden kneeling in prayer, the worn cloth and its lite copy
+  ...[
+    { name: 'virgem-caixa', form: 'caixa', keys: ['+', '+'] },
+    { name: 'virgem-objeto', form: 'objeto', keys: ['+', '+'] },
+    { name: 'virgem-objeto-perfil', form: 'objeto', keys: ['+', '+', ...Array(9).fill('ArrowRight')] },
+    { name: 'virgem-objeto-costas', form: 'objeto', keys: ['+', '+', ...Array(22).fill('ArrowRight')] },
+    { name: 'virgem-montada', form: 'montada', keys: ZOOM },
+    { name: 'virgem-montada-perto', form: 'montada', keys: [...ZOOM, '+', '+', '+', 'ArrowUp', 'ArrowUp'] },
+    { name: 'virgem-montada-costas', form: 'montada', keys: [...ZOOM, ...Array(31).fill('ArrowLeft')] },
+    { name: 'virgem-desmontada', form: 'montada', click: 'desmontar', clickWait: 2200, keys: ZOOM },
+    { name: 'virgem-elmo', form: 'montada', focus: 'elmo', keys: [] },
+    { name: 'virgem-leve-objeto', form: 'objeto', lod: 'lite', keys: ['+', '+'] },
+    { name: 'virgem-leve-montada', form: 'montada', lod: 'lite', keys: ZOOM },
+  ].map((shot) => ({ ...shot, cloth: 'virgem' })),
   // a phone held upright: the portrait layout (390 x 844 CSS px at 3x)
   { name: 'interface-retrato', form: 'objeto', ui: true, minCloth: 0, viewport: { width: 390, height: 844, dpr: 3, mobile: true } },
 ];
@@ -188,6 +202,7 @@ try {
       await send('Emulation.setTouchEmulationEnabled', { enabled: !!vp.mobile });
       const q = new URLSearchParams({ forma: shot.form, lod: shot.lod ?? 'full', intro: '0' });
       if (shot.finish) q.set('acabamento', shot.finish);
+      if (shot.cloth) q.set('armadura', shot.cloth);
       // focus: frame one piece with the debug panel's "focar componente" (?debug=1)
       if (shot.focus) q.set('debug', '1');
       const started = Date.now();

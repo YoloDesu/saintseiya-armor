@@ -31,6 +31,8 @@ export interface ClothInfo {
   forms: FormInfo[];
   exploded: { status: Txt; context: Txt };
   pieces: PieceInfo[];
+  /** The Pandora box, picked like a piece in the box form. */
+  box: PieceInfo;
   dossier: Record<DossierTab, { title: Txt; body: Txt[]; list?: Txt[] }>;
 }
 

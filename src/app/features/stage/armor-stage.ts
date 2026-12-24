@@ -1,5 +1,4 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, isDevMode, signal, untracked, viewChild } from '@angular/core';
-import { BOX_INFO } from '../../cloths/sagittarius/sagittarius.info';
 import { CosmoAudio } from '../../core/audio/cosmo-audio';
 import { I18n } from '../../core/i18n/i18n';
 import { ClothContext } from '../../core/state/cloth-context';
@@ -193,7 +192,7 @@ export class ArmorStage {
   protected readonly bgMeta = BG_META;
   protected readonly bgMenu = signal(false);
   protected readonly cardPos = signal({ x: 0, y: 0 });
-  protected readonly pinList = computed(() => [...this.ctx.pieces(), BOX_INFO]);
+  protected readonly pinList = computed(() => [...this.ctx.pieces(), this.ctx.info().box]);
   protected readonly status = computed(() => this.i18n.x(this.state.exploded() ? this.ctx.info().exploded.status : this.ctx.form().status));
   protected readonly coach = signal(true);
   private readonly touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;

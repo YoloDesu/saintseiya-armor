@@ -1,6 +1,7 @@
 import type { ClothId } from '../core/state/viewer-state';
 import type { ClothMeta } from './cloth-info';
 import { SAGITTARIUS_INFO, SAGITTARIUS_SKY } from './sagittarius/sagittarius.info';
+import { VIRGO_INFO, VIRGO_SKY } from './virgo/virgo.info';
 
 const t = (pt: string, en: string) => ({ pt, en });
 
@@ -11,7 +12,12 @@ export const CLOTHS: ClothMeta[] = [
   { id: 'gemini', slug: 'gemeos', glyph: '♊', house: 3, roman: 'III', name: t('GÊMEOS', 'GEMINI'), guardian: t('Saga', 'Saga') },
   { id: 'cancer', slug: 'cancer', glyph: '♋', house: 4, roman: 'IV', name: t('CÂNCER', 'CANCER'), guardian: t('Máscara da Morte', 'Deathmask') },
   { id: 'leo', slug: 'leao', glyph: '♌', house: 5, roman: 'V', name: t('LEÃO', 'LEO'), guardian: t('Aiolia', 'Aiolia') },
-  { id: 'virgo', slug: 'virgem', glyph: '♍', house: 6, roman: 'VI', name: t('VIRGEM', 'VIRGO'), guardian: t('Shaka', 'Shaka') },
+  {
+    id: 'virgo', slug: 'virgem', glyph: '♍', house: 6, roman: 'VI', name: t('VIRGEM', 'VIRGO'), guardian: t('Shaka', 'Shaka'),
+    constellation: VIRGO_SKY,
+    info: VIRGO_INFO,
+    model: () => import('./virgo/model/virgo.model').then((m) => m.loadVirgo()),
+  },
   { id: 'libra', slug: 'libra', glyph: '♎', house: 7, roman: 'VII', name: t('LIBRA', 'LIBRA'), guardian: t('Dohko', 'Dohko') },
   { id: 'scorpio', slug: 'escorpiao', glyph: '♏', house: 8, roman: 'VIII', name: t('ESCORPIÃO', 'SCORPIO'), guardian: t('Milo', 'Milo') },
   {

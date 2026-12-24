@@ -21,6 +21,7 @@ The user's Blender holds their own file. These helpers never touch it:
     live.clear('v1')                      # removes what was built into that collection
 
     live.assemble(r'C:/dev/saintseiya-armor/tmp/poses.json', glb, form='object', rebuild=['coxal'])
+    live.assemble(r'C:/dev/saintseiya-armor/tmp/poses-virgo.json', glb, form='worn', build='build_virgo')
     live.shots(['perfil:90:0:0,1.1,0:2.8'], r'C:/.../out/totem', modes=('solid',), cavity=True)
 
 Each execute_blender_code call starts with a fresh namespace: import live again in every call. The
@@ -42,7 +43,7 @@ PREVIEW = {
 def reload():
     """Drops the generator's modules so the next import reads the edited files."""
     for name in [m for m in list(sys.modules)
-                 if m.startswith(('armorkit', 'sagittarius')) or m in ('build_sagittarius', 'qa_closeup')]:
+                 if m.startswith(('armorkit', 'sagittarius', 'virgo')) or m in ('build_sagittarius', 'build_virgo', 'qa_closeup')]:
         del sys.modules[name]
 
 
@@ -133,15 +134,16 @@ def build(piece, premium=None, into='v1'):
     return root
 
 
-def assemble(poses, glb, form='object', into='montagem', rebuild=(), only=()):
+def assemble(poses, glb, form='object', into='montagem', rebuild=(), only=(), build='build_sagittarius'):
     """Assembles a whole form in the live scene as the site does: the pieces come from the exported
     `glb`, placed by the `poses` JSON of tools/qa/export-poses.mjs. Pieces named in `rebuild` are built
     from the current code instead, to try a change before the full build. `only` keeps just those
-    parts (as the poses name them: 'elmo', 'ombreira-e'...). Returns {part: object}."""
+    parts (as the poses name them: 'elmo', 'ombreira-e'...). `build` is the cloth's build module, which
+    rebuilds those pieces (build_virgo with tools/qa/export-poses-virgo.mjs). Returns {part: object}."""
+    import importlib
     import json
 
     import numpy as np
-    import build_sagittarius
     from armorkit import blend
     from armorkit.kit import tube
     _current()
@@ -155,7 +157,7 @@ def assemble(poses, glb, form='object', into='montagem', rebuild=(), only=()):
     models = {o.name.split('.')[0]: o for o in sources if o.parent is None}
     for piece in rebuild:
         fresh = set(bpy.data.objects)
-        models[piece] = build_sagittarius.PIECES[piece]()
+        models[piece] = importlib.import_module(build).PIECES[piece]()
         sources += [o for o in bpy.data.objects if o not in fresh]
     placed = {}
     for part, matrix in data['parts']:
@@ -168,7 +170,7 @@ def assemble(poses, glb, form='object', into='montagem', rebuild=(), only=()):
             ob.name = f'{into}:{part}' if source is root else f'{into}:{part}:{name}'
             c.objects.link(ob)
             ob.parent = copies.get(source.parent)
-            if name in data['wing']:
+            if name in data.get('wing', {}):
                 blend.place(ob, np.array(data['wing'][name]).reshape(4, 4).T)
             elif name in data['joints'].get(part, ()):
                 rest = source.matrix_basis.copy()  # its place on the piece, which the joint turns from

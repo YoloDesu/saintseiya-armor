@@ -1,0 +1,121 @@
+{
+ "_doc": "The wearer of the classic Virgo cloth (site axes, metres, the left side), written by tools/blender/virgo/body.py from the joints the pieces were measured on: read its docstring before changing anything here. virgo.model.ts and tools/blender/virgo/frame.py read it.",
+ "worn": {
+  "waist": [
+   -0.0,
+   1.0771,
+   -0.0
+  ],
+  "chest": [
+   -0.0,
+   1.4116,
+   -0.0
+  ],
+  "neck": [
+   -0.0,
+   1.5392,
+   -0.0
+  ],
+  "head": [
+   0.0,
+   1.7469,
+   0.0
+  ],
+  "shoulder": [
+   0.2065,
+   1.5108,
+   -0.0
+  ],
+  "elbow": [
+   0.278,
+   1.2926,
+   0.0
+  ],
+  "wrist": [
+   0.3341,
+   1.0357,
+   0.0357
+  ],
+  "hand": [
+   0.3464,
+   0.9376,
+   0.0469
+  ],
+  "hip": [
+   0.0677,
+   1.0771,
+   -0.0
+  ],
+  "knee": [
+   0.07671,
+   0.669,
+   -0.0166
+  ],
+  "ankle": [
+   0.09881,
+   0.10323,
+   -0.0219
+  ]
+ },
+ "object": {
+  "waist": [
+   0.0,
+   0.50446,
+   0.00316
+  ],
+  "chest": [
+   0.0,
+   0.83896,
+   0.00316
+  ],
+  "neck": [
+   0.0,
+   0.96656,
+   0.00316
+  ],
+  "head": [
+   -0.01771,
+   1.16895,
+   0.04634
+  ],
+  "shoulder": [
+   0.2065,
+   0.93816,
+   0.00316
+  ],
+  "elbow": [
+   0.22355,
+   0.79433,
+   0.18133
+  ],
+  "wrist": [
+   0.085,
+   1.00896,
+   0.25316
+  ],
+  "hand": [
+   0.0517,
+   1.10005,
+   0.27536
+  ],
+  "hip": [
+   0.0677,
+   0.50446,
+   0.00316
+  ],
+  "knee": [
+   0.07671,
+   0.1,
+   0.06
+  ],
+  "ankle": [
+   0.09881,
+   0.07,
+   -0.505
+  ]
+ },
+ "spread": 2.5,
+ "lean": 0.0,
+ "bow": 12.0,
+ "tilt": 5.0
+}

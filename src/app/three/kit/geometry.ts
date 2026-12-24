@@ -294,3 +294,25 @@ export function sagittariusGlyph(size: number, depth: number, bar = 0.11): THREE
   out.push(cross);
   return out;
 }
+
+/** Virgo glyph (an m whose last stem ends in a loop crossing it), as tubes, for reliefs. */
+export function virgoGlyph(size: number, depth: number, bar = 0.075): THREE.BufferGeometry[] {
+  const r = size * bar * 0.5;
+  const at = (pts: Array<[number, number]>) => pts.map(([x, y]) => new THREE.Vector3(x * size, y * size, depth * 0.5));
+  const arch = (x0: number, x1: number, top: number, bottom: number, n = 10): Array<[number, number]> => {
+    const out: Array<[number, number]> = [[x0, bottom]];
+    for (let i = 0; i <= n; i++) {
+      const a = Math.PI * (1 - i / n);
+      out.push([(x0 + x1) / 2 + ((x1 - x0) / 2) * Math.cos(a), top + ((x1 - x0) / 2) * Math.sin(a) * 0.9]);
+    }
+    return out;
+  };
+  const stems = [
+    at([[-0.42, -0.42], [-0.42, 0.2]]),
+    at([...arch(-0.42, -0.14, 0.2, 0.2).slice(1), [-0.14, -0.42]]),
+    at([...arch(-0.14, 0.14, 0.2, 0.2).slice(1), [0.14, -0.3], [0.17, -0.42], [0.3, -0.48]]),
+    // the loop: off the last stem, out to the right and back across it
+    at([[0.14, -0.1], [0.3, 0.02], [0.42, -0.08], [0.34, -0.26], [0.12, -0.36], [-0.02, -0.5]]),
+  ];
+  return stems.map((p) => tube(p, r, false, 8, 6));
+}
