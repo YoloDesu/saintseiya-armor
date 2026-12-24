@@ -13,8 +13,20 @@ export interface Channels {
   draw: number;
   /** The object form's articulations: knees, ankles, the skirt over the horse's back. */
   totem: number;
-  /** The worn archer's: the plates under the pauldrons follow the raised arms. */
-  archer: number;
+}
+
+/** Where an articulated child of a piece goes, from its rest place (a node of the piece, by name). */
+export interface JointPose {
+  p: THREE.Vector3;
+  q: THREE.Quaternion;
+}
+
+/** Where everything that moves in a shot goes at one moment of it. */
+export interface ShotFrame {
+  /** Pieces by id, in the form's space. */
+  poses: Record<string, Pose>;
+  /** Articulated children by piece id and node name (the plates of the pauldrons follow the arms). */
+  joints: Record<string, Record<string, JointPose>>;
 }
 
 /** How a form shoots its arrow (the viewer's shoot()). */
@@ -28,17 +40,21 @@ export interface ShotModel {
   /** How far the string's middle travels from full draw to its rest (m). */
   travel: number;
   /**
-   * Where the pieces of the draw hand go with the hand at `pull` along the arrow: 1 at full draw, more
-   * behind it (the follow-through after the release), less ahead of it (reaching for the string). None
-   * when the arm is part of a frame and cannot move.
+   * For a form that rests with the bow down (worn): the archer's body through the shot. `ready` runs
+   * from the rest (0) to the stance with the arrow nocked (1); `pull` is the draw hand along the arrow
+   * (0 on the slack string, 1 at full draw, more for the follow-through after the release); `reach` is
+   * the bow arm, from the bow held in by the chest (0) to the arm outstretched (1). A form without it
+   * (the totem) stands at full draw already and only lets go and draws again.
    */
-  hand?: (pull: number) => Record<string, Pose>;
+  stance?: (ready: number, pull: number, reach: number) => ShotFrame;
 }
 
 export interface BuiltPiece {
   root: THREE.Object3D;
   /** Updates internal articulations (feathers, bow string). */
   apply?: (ch: Channels) => void;
+  /** Puts articulated children at these places from their rest, over what apply() did (the shot). */
+  joints?: (to: Record<string, JointPose>) => void;
 }
 
 export type BodyForm = Exclude<FormId, 'box'>;

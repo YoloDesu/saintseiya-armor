@@ -265,7 +265,7 @@ export function buildWing(bank: MaterialBank, owner: string, side: 1 | -1): Buil
       f.rotation.set(0, (i - 3) * 1.2 * DEG, (phi - 90) * DEG);
     });
   };
-  apply({ wings: 0, draw: 0, totem: 0, archer: 0 });
+  apply({ wings: 0, draw: 0, totem: 0 });
   return { root: sided(inner, side), apply };
 }
 

@@ -1,8 +1,11 @@
-// Exports the site's poses (Object and Worn forms) to JSON, so Blender can assemble a whole form
-// exactly as the viewer does: tools/blender/live.py assemble() and tools/blender/stance_check.py.
+// Exports the site's poses (Object and Worn forms, and moments of the worn cloth's shot) to JSON, so
+// Blender can assemble a whole form exactly as the viewer does: tools/blender/live.py assemble() and
+// tools/blender/stance_check.py.
 //
 //   node tools/qa/export-poses.mjs [tmp/poses.json]
 //
+// The shot's moments (SHOT_FRAMES below) come as forms named disparo-*: the worn cloth with the pieces
+// its body moves placed by ShotModel.stance, for qa_crossings.py --form disparo-tensa and the like.
 // Matrices are column-major three.js 4x4 (y up). Right-side parts ("-d") carry the mirror. The totem's
 // turn toward the camera (FACING) is left out: in Blender the horse faces +x, as frame.py builds it.
 import { build } from 'esbuild';
@@ -20,8 +23,18 @@ import { wingPose, jointDelta, FEATHERS, SECONDARIES } from './src/app/cloths/sa
 import { BOW } from './src/app/cloths/sagittarius/model/pieces';
 
 const model = S.makeModel(true);
-const form = (mode) => {
-  const ch = model.channels[mode];
+// moments of the worn shot: [ready, pull, reach, string] (ShotModel.stance; the string slack once let go)
+const SHOT_FRAMES = {
+  'disparo-subida': [0.35, 0, 0, 0],
+  'disparo-meio': [0.65, 0, 0, 0],
+  'disparo-encaixe': [1, 0, 0, 0],
+  'disparo-puxada': [1, 0.5, 0.6, 0.5],
+  'disparo-tensa': [1, 1.03, 1, 1.03],
+  'disparo-seguimento': [1, 1.16, 1, 0],
+  'disparo-descida': [0.5, 1.16, 1, 0],
+};
+const form = (mode, frame) => {
+  const ch = { ...model.channels[mode], ...(frame ? { draw: frame.string } : {}) };
   const { wings, draw } = ch;
   const arm = new THREE.Object3D();
   const primary = Array.from({ length: FEATHERS }, () => new THREE.Object3D());
@@ -31,7 +44,7 @@ const form = (mode) => {
   const shown = model.pieces.filter((p) => !p.poses[mode].hidden);
   return {
     parts: shown.map(({ id, poses }) => {
-      const { p, q, s } = poses[mode];
+      const { p, q, s } = frame?.poses[id] ?? poses[mode];
       const m = new THREE.Matrix4().compose(p, q, s);
       if (mode === 'object') m.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(S.FACING.q).invert());
       if (id.endsWith('-d')) m.scale(new THREE.Vector3(-1, 1, 1));
@@ -46,7 +59,7 @@ const form = (mode) => {
     joints: Object.fromEntries(Object.entries(S.JOINTS).map(([part, sets]) => {
       const names = [...new Set(Object.values(sets).flatMap((j) => Object.keys(j)))];
       return [part, Object.fromEntries(names.map((name) => {
-        const { p, q } = jointDelta(sets, name, ch);
+        const { p, q } = frame?.joints[part]?.[name] ?? jointDelta(sets, name, ch);
         const o = new THREE.Object3D();
         o.position.copy(p);
         o.quaternion.copy(q);
@@ -57,9 +70,12 @@ const form = (mode) => {
   };
 };
 const at = (v) => v.toArray();
+const stance = model.shots.worn.stance;
 export default {
   object: form('object'),
   worn: form('worn'),
+  ...Object.fromEntries(Object.entries(SHOT_FRAMES).map(([name, [ready, pull, reach, string]]) =>
+    [name, form('worn', { ...stance(ready, pull, reach), string })])),
   archer: {
     head: at(S.head), aim: at(S.aim), nock: at(S.nock), grip: at(S.grip),
     shoulderL: at(S.shoulderL), elbowL: at(S.elbowL), wristL: at(S.wristL),
@@ -79,4 +95,5 @@ const { default: poses } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(poses));
-console.log(`poses: ${poses.object.parts.length} object, ${poses.worn.parts.length} worn -> ${out}`);
+const moments = Object.keys(poses).filter((k) => k.startsWith('disparo-'));
+console.log(`poses: ${poses.object.parts.length} object, ${poses.worn.parts.length} worn, ${moments.length} shot moments -> ${out}`);

@@ -12,11 +12,12 @@
 // SHOT_GL=swiftshader forces software rendering when no GPU is available.
 // SHOT_ONLY=name,name runs only those shots (e.g. SHOT_ONLY=classica-perto,classica-montada).
 // SHOT_JOBS=n splits the shots among n browsers at once, each in a process of its own, and fails if
-// any of them fails: the 38 shots take about 75 s with SHOT_JOBS=7 instead of 4 to 5 min in one. The
+// any of them fails: the 44 shots take about 80 s with SHOT_JOBS=7 instead of 4 to 5 min in one. The
 // frame rates measured that way are not comparable (docs/pipeline-das-armaduras.md, 8.2).
 // A shot may set `viewport` ({ width, height, dpr, mobile }) to emulate a phone; `click` finds a
 // control by its visible text or its aria-label; `shoot` presses "shoot the arrow" and takes the
-// picture that many milliseconds later (the arrow in flight, the next one forming).
+// picture that many milliseconds later (the worn cloth taking up its bow, the arrow in flight, the
+// next one forming: armor-viewer.ts STANCE and SHOT).
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -66,9 +67,12 @@ const SHOTS = [
   { name: 'classica-inteira', form: 'montada', keys: ['+'] },
   { name: 'classica-costas', form: 'montada', keys: ['+', ...Array(32).fill('ArrowLeft')] },
   { name: 'classica-objeto-costas', form: 'objeto', keys: ['+', ...Array(19).fill('ArrowRight')] },
-  // the shot: the arrow in flight with its trail, then the string tensing again as the next one forms
-  { name: 'montada-disparo', form: 'montada', keys: ['+'], shoot: 560 },
-  { name: 'montada-recarga', form: 'montada', keys: ['+'], shoot: 1900 },
+  // the shot: the worn cloth nocks with the bow held in, draws, lets the arrow fly with its trail and
+  // lowers the bow as the next one forms in its hand; the totem lets go from its full draw
+  { name: 'montada-encaixe', form: 'montada', keys: ['+'], shoot: 1050 },
+  { name: 'montada-tensa', form: 'montada', keys: ['+'], shoot: 2250 },
+  { name: 'montada-disparo', form: 'montada', keys: ['+'], shoot: 2560 },
+  { name: 'montada-recarga', form: 'montada', keys: ['+'], shoot: 3950 },
   { name: 'objeto-disparo', form: 'objeto', keys: ['+'], shoot: 560 },
   // the page itself, controls included (finish card)
   { name: 'interface', form: 'objeto', ui: true, minCloth: 0 },

@@ -6,6 +6,9 @@ crossing after a change of shape or pose (docs/pipeline-das-armaduras.md, 8.4).
     blender -b --factory-startup --python-exit-code 1 -P tools/blender/qa_crossings.py -- \\
         --form object [--rebuild coxal,estrutura] [--detail 2.8] [--glb public/models/sagittarius-classic-lite.glb]
 
+--form is object, worn or a moment of the worn cloth's shot (disparo-subida, -meio, -encaixe, -puxada,
+-tensa, -seguimento, -descida: export-poses.mjs SHOT_FRAMES).
+
 --rebuild builds those pieces from the current code instead of taking them from the GLB. Pieces of one
 part (a wing and its feathers) are not compared with each other. Expected contacts in the totem: the
 glove with the bow, the arrow and the string; the bracer with the arm; the bow with the arrow and the
@@ -72,7 +75,7 @@ def crossings(parts):
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
-    ap.add_argument('--form', choices=('object', 'worn'), default='object')
+    ap.add_argument('--form', default='object', help='object, worn or disparo-* (export-poses.mjs)')
     ap.add_argument('--rebuild', default='')
     ap.add_argument('--detail', type=float, default=2.8)
     ap.add_argument('--glb', default=os.path.join(ROOT, 'public/models/sagittarius-classic-lite.glb'))

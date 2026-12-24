@@ -1,11 +1,12 @@
 // Sagittarius Gold Cloth: where each piece sits as the worn cloth (an empty armour on an
-// invisible wearer facing +z, at full draw) and as the object form (the centaur archer facing +x).
+// invisible wearer facing +z) and as the object form (the centaur archer facing +x), and how the
+// worn cloth takes up its bow to shoot.
 import * as THREE from 'three';
 import type { V3 } from '../../../three/kit/geometry';
 import { DEG, sagittariusGlyph } from '../../../three/kit/geometry';
-import type { ClothModel, PieceModel, ShotModel } from '../../../three/model';
+import type { ClothModel, JointPose, PieceModel, ShotFrame, ShotModel } from '../../../three/model';
 import { P, aimPose, basisPose, basisQuatYZ, clonePose, compose, mirrorPose, type Pose } from '../../../three/pose';
-import { type JointPose, type JointSets, WORN_WINGS, glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
+import { type JointSets, WORN_WINGS, glbBoxParts, glbPiece, loadDetailed, pickModelUrl } from './detailed';
 import {
   BOW, buildArrow, buildBack, buildBelt, buildBow, buildBracer, buildChest, buildGauntlet,
   buildGreave, buildHelmet, buildShoulder, buildSkirt, buildThigh, buildWing,
@@ -21,6 +22,9 @@ const B = {
   chest: [0, 1.458, 0],
   waist: [0, 1.2, 0],
   shoulder: [0.1764, 1.593, 0],
+  elbow: [0.275, 1.292, 0],
+  wrist: [0.33, 1.04, 0.035],
+  hand: [0.352, 0.865, 0.055],
   hip: [0.11, 1.091, 0],
   knee: [0.124, 0.624, 0.006],
   ankle: [0.124, 0.0845, 0.006],
@@ -31,12 +35,17 @@ const FIT = 0.84;
 
 const wornL = {
   shoulder: P(B.shoulder, [0, 0, 0], FIT),
+  bracer: aimPose(B.elbow, B.wrist),
+  gauntlet: aimPose(B.wrist, B.hand),
   thigh: aimPose(B.hip, B.knee, [0, 0, 1], 1.08),
   greave: aimPose(B.knee, B.ankle, [0, 0, 1], [1.16, 1.28, 1.16]),
   wing: basisPose(B.wing, [1, 0, -0.32], [0, 1, 0]),
 };
 const wornTrunk = P(B.chest, [0, 0, 0], [FIT, 0.9, FIT]);
 const wornHips = P(B.waist, [0, 0, 0], FIT);
+/** At rest the bow hangs in the left hand and the arrow in the right. */
+const wornBow: Pose = { p: new THREE.Vector3(0.397, 0.835, 0.07), q: basisQuatYZ([0, 1, 0], [1, 0, 0]), s: new THREE.Vector3(1, 1, 1) };
+const wornArrow: Pose = { p: new THREE.Vector3(-0.367, 1.155, 0.075), q: basisQuatYZ([0, 0, 1], [0, -1, 0]), s: new THREE.Vector3(1, 1, 1) };
 
 // ---------- object: the centaur archer, facing +x ----------
 // The stance (turn and lean of the waist, aim, leg joints) lives in stance.json, which
@@ -47,6 +56,8 @@ const arr = (v: THREE.Vector3): V3 => [v.x, v.y, v.z];
 const WAIST = vec(stance.waist as V3);
 const UP = vec([0, 1, 0]);
 const ONE = () => vec([1, 1, 1]);
+const clamp01 = (k: number) => THREE.MathUtils.clamp(k, 0, 1);
+const mixDir = (a: THREE.Vector3, b: THREE.Vector3, k: number) => a.clone().lerp(b, k).normalize();
 /** Turns the finished totem to show its chest and the drawn bow to the default camera. */
 export const FACING: Pose = P([0, 0, 0], [0, stance.facing, 0]);
 /** The joints of the centaur's human half, from its waist and facing +z. Its torso keeps the plates' full size. */
@@ -163,9 +174,10 @@ const archer = fullDraw({
 export const { aim, head, nock, grip, shoulderL, elbowL, wristL, shoulderR, elbowR, wristR } = archer;
 const helmetObject: Pose = { p: head.clone(), q: archer.helmetQ, s: ONE() };
 
-// ---------- worn: the empty armour at full draw ----------
+// ---------- worn: the empty armour at full draw, when it shoots ----------
 /**
- * The worn cloth shoots to its left (+x) with its chest to the front: side-on to the target like any
+ * The worn cloth stands at rest with the bow down; the shot (wornShot) takes it to full draw. It
+ * shoots to its left (+x) with its chest to the front: side-on to the target like any
  * archer, the shoulders along the arrow and the arrow in front of the chest. It draws as the centaur
  * does, the face turned by the same `headYaw` from the chest's heading, the bow elbow turned back and
  * down; its legs, waist and wings stay as they are. Its shoulders are narrower than the centaur's broad
@@ -179,7 +191,8 @@ export const WORN_ARCHER = fullDraw({
   look: vec([Math.sin(stance.headYaw * DEG), 0, Math.cos(stance.headYaw * DEG)]), elbowPole: vec([0, -0.6, -1]),
   bowScale: WORN_BOW_SCALE,
 });
-const helmetWorn: Pose = { p: vec(B.head), q: WORN_ARCHER.helmetQ, s: ONE() };
+/** The helmet sits on the head as it is. */
+const helmetWorn = P(B.head);
 
 /**
  * The wings hang from the archer's back as they do when worn, arched above the shoulders and swept
@@ -197,27 +210,23 @@ const objectWingR = wingObject(mirrorPose(wingBase, 'z'));
 
 type Build = PieceModel['build'];
 
-/**
- * A left piece and its mirror. `worn` is the left piece's worn pose, mirrored for the right one, or
- * both when the two sides do different things (the arms at full draw).
- */
+/** A left piece and its mirror; `worn` is the left piece's worn pose, mirrored for the right one. */
 function pair(
   id: string,
   build: (side: 1 | -1) => Build,
-  worn: Pose | { L: Pose; R: Pose },
+  worn: Pose,
   objectL: Pose,
   objectR: Pose | null,
   hotspot: V3,
   order: number,
   explode?: { L?: PieceModel['explode']; R?: PieceModel['explode'] },
 ): PieceModel[] {
-  const [wornL, wornR] = 'L' in worn ? [worn.L, worn.R] : [worn, mirrorPose(worn, 'x')];
   return [
-    { id: `${id}-e`, build: build(1), poses: { worn: wornL, object: objectL }, hotspot, order, explode: explode?.L },
+    { id: `${id}-e`, build: build(1), poses: { worn, object: objectL }, hotspot, order, explode: explode?.L },
     {
       id: `${id}-d`,
       build: build(-1),
-      poses: { worn: wornR, object: objectR ?? mirrorPose(objectL, 'z') },
+      poses: { worn: mirrorPose(worn, 'x'), object: objectR ?? mirrorPose(objectL, 'z') },
       hotspot: [-hotspot[0], hotspot[1], hotspot[2]],
       order: order + 0.5,
       explode: explode?.R,
@@ -268,28 +277,39 @@ const RAISED = {
 const WORN_RAISED: typeof RAISED = { ...RAISED, right: { ...RAISED.right, cap: { ...RAISED.right.cap, out: 0.035 } } };
 const STRAP: V3 = [-0.115, 0.075, 0];
 const raisedOn = (side: 1 | -1, raised = RAISED) => (side === 1 ? raised.left : raised.right);
-const tipped = (side: 1 | -1): Pose => {
+/** The pauldron `k` of the way from its rest to where the raised arm tips it. */
+const tipped = (side: 1 | -1, k = 1): Pose => {
   const { turn: [x, y, z], rise } = raisedOn(side);
-  const about = compose(P([STRAP[0], STRAP[1] + rise, STRAP[2]], [0, y, 0]), compose(P([0, 0, 0], [0, 0, z]), P([0, 0, 0], [x, 0, 0])));
+  const about = compose(P([STRAP[0], STRAP[1] + rise * k, STRAP[2]], [0, y * k, 0]), compose(P([0, 0, 0], [0, 0, z * k]), P([0, 0, 0], [x * k, 0, 0])));
   return compose(about, P(arr(vec(STRAP).negate())));
 };
 
+/** How much further out along the arm the plates stand while the arm passes between its rest and full draw (m). */
+const PASSING = 0.03;
+/** The worn upper arm hanging at rest (B), on the unmirrored left side. */
+const RESTING_ARM = vec(B.elbow).sub(vec(B.shoulder)).normalize();
+
 /**
- * The plates under the pauldron at full draw, in the pauldron's own unmirrored space, for an archer
- * whose chest turns by `chest` (the pauldron sits on it, tipped).
+ * The plates under the pauldron for a raised upper arm (`arm`, from the shoulder to the elbow), in the
+ * pauldron's own unmirrored space, on a chest turned by `chest` (the pauldron sits on it, tipped by `w`).
+ * The plates follow the arm; how far the pauldron tips and how far they roll to clear their neighbours
+ * (RAISED, tuned at full draw) go with `w`, from the worn rest (0) to full draw (1), and how far they
+ * stand out along the arm with `lift`, which comes as soon as the arm leaves its rest.
  */
-function shoulderJoints(side: 1 | -1, a: Archer, chest: THREE.Quaternion, raised = RAISED): Record<string, JointPose> {
+function shoulderJoints(
+  side: 1 | -1, upperArm: THREE.Vector3, chest: THREE.Quaternion, raised = RAISED, w = 1, lift = w,
+): Record<string, JointPose> {
   const hanging = vec([0.1, -0.28, 0]).normalize();  // the arm the plates are modelled round (classic.py)
-  const arm = (side === 1 ? a.elbowL.clone().sub(a.shoulderL) : a.elbowR.clone().sub(a.shoulderR))
-    .applyQuaternion(chest.clone().invert()).normalize();
+  const from = w >= 1 ? hanging : mixDir(RESTING_ARM, hanging, w);
+  const arm = upperArm.clone().applyQuaternion(chest.clone().invert()).normalize();
   arm.x *= side;
-  const { q, p } = tipped(side);
+  const { q, p } = tipped(side, w);
   const back: Pose = { p: p.clone().negate().applyQuaternion(q.clone().invert()), q: q.clone().invert(), s: ONE() };
   const { cap, band } = raisedOn(side, raised);
   const on = ({ share, roll, out }: typeof cap): JointPose => compose(back, {
-    p: arm.clone().multiplyScalar(out),
-    q: new THREE.Quaternion().setFromAxisAngle(arm, roll * DEG)
-      .multiply(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(hanging, arm), share)),
+    p: arm.clone().multiplyScalar((out + PASSING * (1 - w)) * lift),
+    q: new THREE.Quaternion().setFromAxisAngle(arm, roll * w * DEG)
+      .multiply(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, arm), share)),
     s: ONE(),
   });
   return { ombreira_calota: on(cap), ombreira_lames: on(band) };
@@ -314,13 +334,10 @@ function kneeJoint({ q, s }: Pose, { knee, ankle }: { knee: number[]; ankle: num
   return { coxal_joelho: compose(P([0, 0, 0], [bend / DEG / 2, 0, 0]), P([0, 0, -stance.kneeTuck * Math.sin(bend)])) };
 }
 
-/**
- * The articulated children of the pieces, by piece id, channel and node name: `totem` in the object
- * form, `archer` for the worn cloth at full draw.
- */
+/** The articulated children of the pieces in the object form, by piece id, channel and node name. */
 export const JOINTS: Record<string, JointSets> = {
-  'ombreira-e': { totem: shoulderJoints(1, archer, trunk.q), archer: shoulderJoints(1, WORN_ARCHER, wornTrunk.q, WORN_RAISED) },
-  'ombreira-d': { totem: shoulderJoints(-1, archer, trunk.q), archer: shoulderJoints(-1, WORN_ARCHER, wornTrunk.q, WORN_RAISED) },
+  'ombreira-e': { totem: shoulderJoints(1, elbowL.clone().sub(shoulderL), trunk.q) },
+  'ombreira-d': { totem: shoulderJoints(-1, elbowR.clone().sub(shoulderR), trunk.q) },
   saiote: { totem: { saiote_aba: swung(82), saiote_placas: swung(36) } },  // on the horse's back, over the raised thigh
   'coxal-e': { totem: kneeJoint(legs(true).thighL, stance.legs.foreL) },
   'coxal-d': { totem: kneeJoint(legs(true).thighR, stance.legs.foreR) },
@@ -328,28 +345,154 @@ export const JOINTS: Record<string, JointSets> = {
   'perneira-d': { totem: ankleJoints(legs(true).greaveR) },
 };
 
+/** The fingers on the string, a little ahead of the nock. */
+const fingersOf = (a: Archer) => a.nock.clone().addScaledVector(a.aim, 0.05);
 /** The forearms at full draw (left and right bracers), the bow forearm rolled so its bracer opens downward. */
-const bracers = (a: Archer) => ({ L: aimPose(arr(a.elbowL), arr(a.wristL), a.bracerFront), R: drawHand(a, 1)['bracelete-d'] });
-/** The fist round the grip, and the draw hand reaching for the string. */
-const gauntlets = (a: Archer) => ({ L: aimPose(arr(a.wristL), arr(a.handL), [0, 1, 0]), R: drawHand(a, 1)['manopla-d'] });
+const bracers = (a: Archer) => ({ L: aimPose(arr(a.elbowL), arr(a.wristL), a.bracerFront), R: aimPose(arr(a.elbowR), arr(a.wristR), [0, 1, 0]) });
+/** The fist round the grip, and the draw hand hooked on the string. */
+const gauntlets = (a: Archer) => ({ L: aimPose(arr(a.wristL), arr(a.handL), [0, 1, 0]), R: aimPose(arr(a.wristR), arr(fingersOf(a)), [0, 1, 0]) });
 const bowPose = (a: Archer): Pose => ({ p: a.grip.clone(), q: a.bowQ.clone(), s: ONE().multiplyScalar(a.bowScale) });
-/** The arrow on the string, its fletching turned off the bow in the detailed model. */
-const arrowPose = (a: Archer, detailed: boolean): Pose =>
-  ({ p: a.nock.clone(), q: (detailed ? a.arrowQ : a.bowQ).clone(), s: ONE().multiplyScalar(a.bowScale) });
+/** The arrow on the string at `nock`, its fletching turned off the bow in the detailed model. */
+const arrowPose = (a: Archer, detailed: boolean, nockAt = a.nock): Pose =>
+  ({ p: nockAt.clone(), q: (detailed ? a.arrowQ : a.bowQ).clone(), s: ONE().multiplyScalar(a.bowScale) });
 /** Both forms shoot the same arrow from the same bow; the string's middle travels BOW.draw from full draw to its rest. */
-const shot = (a: Archer, aimed: THREE.Vector3, hand?: ShotModel['hand']): ShotModel =>
-  ({ arrow: 'flecha', bow: 'arco', travel: BOW.draw * a.bowScale, aim: arr(aimed), hand });
+const shot = (a: Archer, aimed: THREE.Vector3): ShotModel =>
+  ({ arrow: 'flecha', bow: 'arco', travel: BOW.draw * a.bowScale, aim: arr(aimed) });
+
+// ---------- worn: the shot ----------
+/**
+ * Where the bow is held while the arrow is nocked, from its place at full draw (m): drawn in toward the
+ * chest, lower and a little forward. With the bow arm outstretched the draw hand could not reach the
+ * slack string without crossing the whole body, so the arrow is nocked with the bow held in, and the bow
+ * arm pushes it out and up to the aim as the other hand draws, as archers do.
+ */
+export const NOCKING = WORN_ARCHER.aim.clone().multiplyScalar(-0.45).addScaledVector(UP, -0.25).add(vec([0, 0, 0.12]));
+/** Which way the bow elbow bends: back and down, as in WORN_ARCHER. */
+const BOW_POLE = vec([0, -0.6, -1]);
+const mixPose = (a: Pose, b: Pose, k: number): Pose => ({ p: a.p.clone().lerp(b.p, k), q: a.q.clone().slerp(b.q, k), s: a.s.clone().lerp(b.s, k) });
+/** `child` in the frame of an unscaled `parent` (compose() puts it back). */
+const relativeTo = (parent: Pose, child: Pose): Pose => {
+  const inv = parent.q.clone().invert();
+  return { p: child.p.clone().sub(parent.p).applyQuaternion(inv), q: inv.multiply(child.q), s: child.s.clone() };
+};
+
+/** Where one arm is going: its elbow and wrist, where the hand points and how the bracer and the glove are rolled. */
+interface ArmAim {
+  elbow: THREE.Vector3;
+  wrist: THREE.Vector3;
+  hand: THREE.Vector3;
+  bracer: THREE.Vector3;
+  glove: THREE.Vector3;
+}
+
+/** The arms hanging at rest (B). They were drawn by eye, their bones a few millimetres off UPPER_ARM and FOREARM. */
+function restArm(side: 1 | -1): ArmAim & { shoulder: THREE.Vector3 } {
+  const at = (a: V3) => vec([a[0] * side, a[1], a[2]]);
+  const wrist = at(B.wrist);
+  return { shoulder: at(B.shoulder), elbow: at(B.elbow), wrist, hand: at(B.hand).sub(wrist).normalize(), bracer: vec([0, 0, 1]), glove: vec([0, 0, 1]) };
+}
+const REST_ARMS = { L: restArm(1), R: restArm(-1) };
+
+/** Both arms with the arrow on the string: the bow arm at `reach`, the draw hand at `pull`. */
+function drawnArms(pull: number, reach: number) {
+  const a = WORN_ARCHER;
+  const held = NOCKING.clone().multiplyScalar(1 - reach);
+  const grip = a.grip.clone().add(held);
+  const shift = a.aim.clone().multiplyScalar(BOW.draw * a.bowScale * (1 - pull)).add(held);
+  const wristL = grip.clone().addScaledVector(grip.clone().sub(a.shoulderL).normalize(), -0.07);
+  const elbowL = elbowFor(a.shoulderL, wristL, BOW_POLE);
+  const wristR = a.wristR.clone().add(shift);
+  const nock = a.nock.clone().add(shift);
+  const L: ArmAim = { elbow: elbowL, wrist: wristL, hand: wristL.clone().sub(elbowL).normalize(), bracer: vec(a.bracerFront), glove: UP };
+  // the draw hand bends back at the wrist only as the arm comes round behind the arrow
+  const elbowR = elbowFor(a.shoulderR, wristR, a.aim.clone().negate());
+  const R: ArmAim = {
+    elbow: elbowR, wrist: wristR, bracer: UP, glove: UP,
+    hand: mixDir(wristR.clone().sub(elbowR).normalize(), fingersOf(a).add(shift).sub(wristR).normalize(), 0.5 + 0.5 * reach),
+  };
+  return { grip, nock, L, R };
+}
+
+/** The unit direction `k` of the way from `a` to `b` on the shortest arc. */
+const turnDir = (a: THREE.Vector3, b: THREE.Vector3, k: number) =>
+  a.clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(a, b), k));
+/** The same by way of a waypoint pulled toward `bias` (a quadratic arc on the sphere). */
+const arcDir = (a: THREE.Vector3, b: THREE.Vector3, bias: THREE.Vector3, k: number) => {
+  const mid = a.clone().add(b).normalize().add(bias).normalize();
+  return turnDir(turnDir(a, mid, k), turnDir(mid, b, k), k);
+};
 
 /**
- * The draw hand with the string at `pull` (ShotModel.hand): the wrist slides along the arrow, the elbow
- * stays behind it and the forearm and the fist follow, as at full draw.
+ * An arm `k` of the way from its rest to `to`, turned at the shoulder and at the elbow as a body moves
+ * rather than slid along a line: the upper arm and the forearm swing by way of `bias` (the forearm in
+ * front of the body, so the hand clears it), each keeping its length.
  */
-export function drawHand(a: Archer, pull: number): Record<string, Pose> {
-  const shift = a.aim.clone().multiplyScalar(BOW.draw * a.bowScale * (1 - pull));
-  const wrist = a.wristR.clone().add(shift);
-  const fingers = a.nock.clone().add(shift).addScaledVector(a.aim, 0.05);
-  const elbow = elbowFor(a.shoulderR, wrist, a.aim.clone().negate());
-  return { 'bracelete-d': aimPose(arr(elbow), arr(wrist), [0, 1, 0]), 'manopla-d': aimPose(arr(wrist), arr(fingers), [0, 1, 0]) };
+function armBetween(side: 1 | -1, to: ArmAim, k: number, bias: { upper: V3; fore: V3 }) {
+  const rest = side === 1 ? REST_ARMS.L : REST_ARMS.R;
+  const { shoulder } = rest;
+  const upper = [rest.elbow.clone().sub(shoulder), to.elbow.clone().sub(shoulder)];
+  const fore = [rest.wrist.clone().sub(rest.elbow), to.wrist.clone().sub(to.elbow)];
+  const len = (v: THREE.Vector3[]) => THREE.MathUtils.lerp(v[0].length(), v[1].length(), k);
+  const dir = (v: THREE.Vector3[], b: V3) => arcDir(v[0].clone().normalize(), v[1].clone().normalize(), vec(b), k);
+  const elbow = shoulder.clone().addScaledVector(dir(upper, bias.upper), len(upper));
+  const wrist = elbow.clone().addScaledVector(dir(fore, bias.fore), len(fore));
+  return {
+    elbow, wrist, shoulder,
+    bracer: aimPose(arr(elbow), arr(wrist), arr(mixDir(rest.bracer, to.bracer, k))),
+    glove: aimPose(arr(wrist), arr(wrist.clone().add(arcDir(rest.hand, to.hand, vec(bias.fore), k))), arr(mixDir(rest.glove, to.glove, k))),
+  };
+}
+
+/**
+ * The worn cloth through its shot (ShotModel.stance): from the rest, the bow comes up in the left fist,
+ * the right hand carries the arrow to the string and the head turns to the target (`ready`); then the
+ * bow arm pushes out (`reach`) as the draw hand pulls the string to the jaw (`pull`). The bow rides the
+ * left fist and the arrow the right hand, and the plates of the pauldrons follow the arms.
+ */
+export function wornShot(detailed: boolean): NonNullable<ShotModel['stance']> {
+  const a = WORN_ARCHER;
+  const gloveAt = (arm: ArmAim) => aimPose(arr(arm.wrist), arr(arm.wrist.clone().add(arm.hand)), arr(arm.glove));
+  const arrowRest = relativeTo(mirrorPose(wornL.gauntlet, 'x'), wornArrow);
+  const bowRest = wornBow.p.clone().sub(vec(B.wrist));
+  // how far each upper arm has come from its rest toward its direction at full draw (0..1)
+  const drawn = { L: a.elbowL.clone().sub(a.shoulderL).normalize(), R: a.elbowR.clone().sub(a.shoulderR).normalize() };
+  // (full by the last fifth of the way), and how far it has left its rest (full by 40°)
+  const smooth = (k: number) => k * k * (3 - 2 * k);
+  const toward = (side: 1 | -1, arm: ReturnType<typeof armBetween>) => {
+    const [full, rest] = side === 1 ? [drawn.L, RESTING_ARM] : [drawn.R, vec([-RESTING_ARM.x, RESTING_ARM.y, RESTING_ARM.z])];
+    const u = arm.elbow.clone().sub(arm.shoulder).normalize();
+    return { w: smooth(clamp01((1 - u.angleTo(full) / rest.angleTo(full)) / 0.8)), lift: smooth(clamp01(u.angleTo(rest) / (40 * DEG))) };
+  };
+  return (ready, pull, reach): ShotFrame => {
+    const k = clamp01(ready);
+    const to = drawnArms(pull, clamp01(reach));
+    const L = armBetween(1, to.L, k, { upper: [0, 0, 0.3], fore: [0, 0, 0.6] });
+    const R = armBetween(-1, to.R, k, { upper: [0, 0, 0.3], fore: [0, 0.2, 1] });
+    const [wL, wR] = [toward(1, L), toward(-1, R)];
+    // the arrow goes from the hip to the string in the hand, and lies along the aim once on it
+    const arrowNocked = relativeTo(gloveAt(to.R), arrowPose(a, detailed, to.nock));
+    return {
+      poses: {
+        elmo: { p: vec(B.head), q: new THREE.Quaternion().slerp(a.helmetQ, k), s: ONE() },
+        'ombreira-e': compose(wornL.shoulder, tipped(1, wL.w)),
+        'ombreira-d': mirrorPose(compose(wornL.shoulder, tipped(-1, wR.w)), 'x'),
+        'bracelete-e': L.bracer,
+        'manopla-e': L.glove,
+        'bracelete-d': R.bracer,
+        'manopla-d': R.glove,
+        arco: {
+          p: L.wrist.clone().add(bowRest.clone().lerp(to.grip.clone().sub(to.L.wrist), k)),  // riding the fist
+          q: wornBow.q.clone().slerp(a.bowQ, k),
+          s: wornBow.s.clone().lerp(ONE().multiplyScalar(a.bowScale), k),
+        },
+        flecha: compose(R.glove, mixPose(arrowRest, arrowNocked, k)),
+      },
+      joints: {
+        'ombreira-e': shoulderJoints(1, L.elbow.clone().sub(L.shoulder), new THREE.Quaternion(), WORN_RAISED, wL.w, wL.lift),
+        'ombreira-d': shoulderJoints(-1, R.elbow.clone().sub(R.shoulder), new THREE.Quaternion(), WORN_RAISED, wR.w, wR.lift),
+      },
+    };
+  };
 }
 
 /** The cloth's pieces; `detailed` uses the Blender-sculpted GLB (see detailed.ts). */
@@ -381,12 +524,11 @@ export function makeModel(detailed: boolean): ClothModel {
       poses: { worn: clonePose(wornTrunk), object: clonePose(trunk) },
       explode: { worn: [0, 0.04, 0.24], object: [0.2, 0.08, 0] },
     },
-    ...pair('ombreira', (s) => g('ombreira', s, (b, o) => buildShoulder(b, o, s), JOINTS[s === 1 ? 'ombreira-e' : 'ombreira-d']),
-      { L: compose(wornL.shoulder, tipped(1)), R: mirrorPose(compose(wornL.shoulder, tipped(-1)), 'x') },
+    ...pair('ombreira', (s) => g('ombreira', s, (b, o) => buildShoulder(b, o, s), JOINTS[s === 1 ? 'ombreira-e' : 'ombreira-d']), wornL.shoulder,
       upper(compose(P(C.shoulder), tipped(1))), upper(mirrorPose(compose(P(C.shoulder), tipped(-1)), 'x')), [0.06, 0.08, 0], 4),
-    ...pair('bracelete', (s) => g('bracelete', s, (b, o) => buildBracer(b, o, s)), bracers(WORN_ARCHER),
+    ...pair('bracelete', (s) => g('bracelete', s, (b, o) => buildBracer(b, o, s)), wornL.bracer,
       forearms.L, forearms.R, [0.05, -0.12, 0], 5),
-    ...pair('manopla', (s) => g('manopla', s, (b, o) => buildGauntlet(b, o, s)), gauntlets(WORN_ARCHER),
+    ...pair('manopla', (s) => g('manopla', s, (b, o) => buildGauntlet(b, o, s)), wornL.gauntlet,
       fists.L, fists.R, [0.045, -0.06, 0], 6),
     ...pair('asa', (s) => g('asa', s, (b, o) => buildWing(b, o, s)), wornL.wing, objectWingL, objectWingR, [0.22, 0.02, 0.02], 7,
       { L: { worn: [0.35, 0.1, -0.25], object: [0, 0.3, -0.35] }, R: { worn: [-0.35, 0.1, -0.25], object: [0, 0.3, 0.35] } }),
@@ -397,13 +539,13 @@ export function makeModel(detailed: boolean): ClothModel {
     },
     {
       id: 'arco', build: g('arco', 1, buildBow), hotspot: [0, 0.3, 0.04], order: 9,
-      poses: { worn: bowPose(WORN_ARCHER), object: bowPose(archer) },
-      explode: { worn: [0.3, 0.05, 0.4], object: [0.35, 0.1, -0.2] },  // in front of the wing it is drawn across
+      poses: { worn: clonePose(wornBow), object: bowPose(archer) },
+      explode: { worn: [0.3, 0, 0.1], object: [0.35, 0.1, -0.2] },
     },
     {
       id: 'flecha', build: g('flecha', 1, buildArrow), hotspot: [0, 0, 0.62], order: 9.5,
-      poses: { worn: arrowPose(WORN_ARCHER, detailed), object: arrowPose(archer, detailed) },
-      explode: { worn: [-0.15, 0.32, 0.45], object: [0.2, 0.25, 0.2] },  // above the bow arm
+      poses: { worn: clonePose(wornArrow), object: arrowPose(archer, detailed) },
+      explode: { worn: [-0.3, 0, 0.1], object: [0.2, 0.25, 0.2] },
     },
   ];
   if (detailed) {
@@ -423,13 +565,13 @@ export function makeModel(detailed: boolean): ClothModel {
     id: 'sagittarius',
     pieces,
     channels: {
-      box: { wings: 0, draw: 0, totem: 0, archer: 0 },
-      object: { wings: 1, draw: 1, totem: 1, archer: 0 },
-      worn: { wings: WORN_WINGS, draw: 1, totem: 0, archer: 1 },
+      box: { wings: 0, draw: 0, totem: 0 },
+      object: { wings: 1, draw: 1, totem: 1 },
+      worn: { wings: WORN_WINGS, draw: 0, totem: 0 },
     },
     shots: {
       object: shot(archer, aim.clone().applyQuaternion(FACING.q)),
-      worn: shot(WORN_ARCHER, WORN_ARCHER.aim, (pull) => drawHand(WORN_ARCHER, pull)),
+      worn: { ...shot(WORN_ARCHER, WORN_ARCHER.aim), stance: wornShot(detailed) },
     },
     view: {
       box: { target: [0, 0.5, 0], dist: 5.4 },

@@ -75,15 +75,26 @@ interface ShotRun {
   spec: ShotModel;
   arrow: Runtime;
   bow: Runtime;
-  hand: Runtime[];
+  /** The pieces the archer's body moves (ShotModel.stance); none for a form that stands at full draw. */
+  body: Runtime[];
+  /** The arrow's place at full draw, where it flies from (null: its place in the form). */
+  from: Pose | null;
+  /** When the string is let go, and when the shot is over (s). */
+  release: number;
+  end: number;
   /** Direction of the shot, normalised. */
   aim: THREE.Vector3;
   /** Front and back of the arrow along its own z, in its own units. */
   tip: number;
   tail: number;
-  /** This frame: string pull, hand pull, the arrow's travel along the aim, its length (0..1), the bow's rock. */
+  /**
+   * This frame: string pull, hand pull, the body's readiness and the bow arm's reach (ShotModel.stance),
+   * the arrow's travel along the aim, its length (0..1), the bow's rock.
+   */
   draw: number;
   pull: number;
+  ready: number;
+  reach: number;
   x: number;
   grow: number;
   shown: boolean;
@@ -94,9 +105,10 @@ interface ShotRun {
 }
 
 /**
- * The shot, in seconds from the click: the archer holds and tightens, lets go, the string snaps
- * forward and shivers while the arrow flies off; the draw hand follows through, then the string
- * tensions again by itself as a new arrow forms on it, until the hand meets it and draws it home.
+ * The shot, in seconds from the click for the totem (the worn cloth lets go at STANCE's release and
+ * goes on the same way from there): the archer holds and tightens, lets go, the string snaps forward
+ * and shivers while the arrow flies off and the draw hand follows through; on the totem the string then
+ * tensions again by itself as a new arrow forms on it (`reform` to `meet`).
  */
 const SHOT = {
   release: 0.42,
@@ -105,18 +117,22 @@ const SHOT = {
   /** The arrow's flight, until it is out of sight, and how it speeds up on its cosmo (m/s²). */
   flight: 0.45,
   thrust: 10,
+  /** How long the draw hand takes to follow through. */
   follow: 0.16,
-  handBack: 1.2,
   reform: 1.35,
   meet: 2.2,
-  done: 3.1,
-  /** The string's pull where the hand meets it again. */
-  meetPull: 0.76,
   /** How far the hand slides back past full draw, and the extra pull before the release (in pulls). */
   followPull: 0.13,
   set: 0.03,
   rockDeg: 7,
 };
+/**
+ * The worn cloth's shot (ShotModel.stance), in seconds from the click: it takes up the bow and carries
+ * the arrow to the string (`ready`), draws as the bow arm pushes out, holds and tightens, lets go (SHOT
+ * from the release on), and lowers the bow again as a new arrow forms in its hand: `lower` after the
+ * release the arms start down, taking `down`, and `form` after it the arrow begins to form.
+ */
+const STANCE = { ready: 1.0, draw: 0.95, hold: 0.45, lower: 0.85, down: 1.3, form: 1.3 };
 const smooth = (u: number) => {
   const k = THREE.MathUtils.clamp(u, 0, 1);
   return k * k * (3 - 2 * k);
@@ -174,7 +190,7 @@ export class ArmorViewer {
   private tTrans = 0;
   private transitioning = false;
   private schedule: Scheduled[] = [];
-  private ch: Channels = { wings: 0, draw: 0, totem: 0, archer: 0 };
+  private ch: Channels = { wings: 0, draw: 0, totem: 0 };
   private chTarget: Channels = { ...this.ch };
   private shotRun: ShotRun | null = null;
   private explode = 0;
@@ -514,11 +530,15 @@ export class ArmorViewer {
     const arrow = find(spec.arrow);
     const bow = find(spec.bow);
     if (!arrow || !bow) return false;
-    const hand = Object.keys(spec.hand?.(1) ?? {}).flatMap((id) => find(id) ?? []);
+    const body = spec.stance ? Object.keys(spec.stance(0, 0, 0).poses).flatMap((id) => find(id) ?? []) : [];
+    const from = spec.stance ? clonePose(spec.stance(1, 1, 1).poses[spec.arrow]) : null;
+    const release = spec.stance ? STANCE.ready + STANCE.draw + STANCE.hold : SHOT.release;
+    const end = spec.stance ? release + STANCE.lower + STANCE.down + 0.1 : SHOT.meet + 0.25;
     const { tip, tail } = alongZ(arrow.built.root);
+    const ready = spec.stance ? 0 : 1;
     this.shotRun = {
-      t: 0, spec, arrow, bow, hand, tip, tail, aim: new THREE.Vector3(...spec.aim).normalize(),
-      draw: 1, pull: 1, x: 0, grow: 1, shown: true, rock: 0, released: false, trail: null,
+      t: 0, spec, arrow, bow, body, from, release, end, tip, tail, aim: new THREE.Vector3(...spec.aim).normalize(),
+      draw: ready, pull: ready, ready, reach: ready, x: 0, grow: 1, shown: true, rock: 0, released: false, trail: null,
     };
     this.cosmoTarget = Math.max(this.cosmoTarget, 0.45);
     return true;
@@ -753,87 +773,130 @@ export class ArmorViewer {
     }
   }
 
-  /** Advances the shot: the string's pull this frame, the arrow, the hand and the bow (applied by poseShot). */
+  /** Advances the shot: the string's pull, the body, the arrow and the bow this frame (applied by poseShot). */
   private stepShot(dt: number) {
     const s = this.shotRun;
     if (!s) return;
     s.t += dt;
     const t = s.t;
-    const withHand = s.hand.length > 0 && !!s.spec.hand;
-    const meet = withHand ? SHOT.meetPull : 1;
-    const end = withHand ? SHOT.done : SHOT.meet + 0.25;
-    const fly = t - SHOT.release - SHOT.snap;
+    const since = t - s.release;
+    const fly = since - SHOT.snap;
     const set = 1 + SHOT.set;
-    // the string
-    if (t < SHOT.release) s.draw = 1 + SHOT.set * smooth(t / SHOT.release);
-    else if (fly < 0) s.draw = set * (1 - ((t - SHOT.release) / SHOT.snap) ** 2);
-    else if (t < SHOT.reform) s.draw = this.reduced ? 0 : -0.12 * Math.exp(-fly / 0.11) * Math.sin((fly * 2 * Math.PI) / 0.075);
-    else if (t < SHOT.meet) s.draw = meet * smooth((t - SHOT.reform) / (SHOT.meet - SHOT.reform));
-    else s.draw = meet + (1 - meet) * smooth((t - SHOT.meet) / (end - SHOT.meet));
-    // the draw hand: tightens with the string, follows through, comes back to meet it
-    const back = set + SHOT.followPull;
-    if (t < SHOT.release) s.pull = s.draw;
-    else if (t < SHOT.handBack) s.pull = set + SHOT.followPull * easeOut((t - SHOT.release) / SHOT.follow);
-    else if (t < SHOT.meet) s.pull = back + (meet - back) * smooth((t - SHOT.handBack) / (SHOT.meet - SHOT.handBack));
-    else s.pull = s.draw;
-    // the arrow rides the string, flies off, and forms again on the string
     const travel = s.spec.travel;
-    if (fly < 0) {
+    if (s.spec.stance) this.stepStance(s);
+    else this.stepTotem(s);
+    // the string snaps forward from the pull it was let go at and shivers while the arrow flies off on its cosmo
+    if (since >= 0 && fly < 0) s.draw = set * (1 - (since / SHOT.snap) ** 2);
+    if (since >= 0 && fly < 0) {
       s.x = travel * (1 - s.draw);
       s.grow = 1;
       s.shown = true;
-    } else if (t < SHOT.reform) {
-      const v = (2 * set * travel) / SHOT.snap;
-      s.x = travel * set + v * fly + 0.5 * SHOT.thrust * fly * fly;
+    } else if (fly >= 0 && (fly < SHOT.flight || (!s.spec.stance && t < SHOT.reform))) {
+      s.x = travel * set + ((2 * set * travel) / SHOT.snap) * fly + 0.5 * SHOT.thrust * fly * fly;
       s.shown = fly < SHOT.flight;
-    } else {
-      s.x = travel * (1 - s.draw);
-      s.grow = smooth((t - SHOT.reform) / 0.5);
-      s.shown = s.grow > 0.02;
     }
     // the bow rocks forward on the fist after the release and settles back
-    const u = (t - SHOT.release) / 1.0;
+    const u = since / 1.0;
     s.rock = u < 0 ? 0 : u < 0.18 ? easeOut(u / 0.18) : 1 - smooth((u - 0.18) / 0.82);
     this.ch.draw = s.draw;
-    if (t >= SHOT.release && !s.released) {
+    if (since >= 0 && !s.released) {
       s.released = true;
       this.events.release?.();
       this.cosmoTarget = Math.max(this.cosmoTarget, 0.9);
     }
-    if (t >= end) {
+    if (t >= s.end) {
       this.ch.draw = this.chTarget.draw;
       this.shotRun = null;
     }
+  }
+
+  /**
+   * The totem stands at full draw: it holds and tightens, lets go, and the string tensions again by
+   * itself as a new arrow forms on it.
+   */
+  private stepTotem(s: ShotRun) {
+    const t = s.t;
+    const fly = t - SHOT.release - SHOT.snap;
+    if (t < SHOT.release) s.draw = 1 + SHOT.set * smooth(t / SHOT.release);
+    else if (fly < 0) return;
+    else if (t < SHOT.reform) s.draw = this.shiver(fly);
+    else s.draw = smooth((t - SHOT.reform) / (SHOT.meet - SHOT.reform));
+    s.pull = s.draw;
+    if (fly < 0) {
+      s.x = s.spec.travel * (1 - s.draw);
+    } else if (t >= SHOT.reform) {
+      s.x = s.spec.travel * (1 - s.draw);
+      s.grow = smooth((t - SHOT.reform) / 0.5);
+      s.shown = s.grow > 0.02;
+    }
+  }
+
+  /**
+   * The worn archer (STANCE): takes up the bow, draws, holds, lets go and follows through, and lowers
+   * the bow as a new arrow forms in its hand.
+   */
+  private stepStance(s: ShotRun) {
+    const { ready: up, draw, hold, lower, down, form } = STANCE;
+    const t = s.t;
+    const since = t - s.release;
+    s.ready = since < lower ? smooth(t / up) : 1 - smooth((since - lower) / down);
+    s.reach = smooth((t - up) / (draw * 0.85));
+    if (t < up) s.pull = 0;
+    else if (t < up + draw) s.pull = smooth((t - up) / draw);
+    else if (since < 0) s.pull = 1 + SHOT.set * smooth((t - up - draw) / hold);
+    else s.pull = 1 + SHOT.set + SHOT.followPull * easeOut(since / SHOT.follow);
+    // the string follows the hand until it is let go, and shivers to rest after
+    const fly = since - SHOT.snap;
+    if (since < 0) s.draw = s.pull;
+    else if (fly >= 0) s.draw = this.shiver(fly);
+    if (fly >= SHOT.flight) {
+      s.grow = smooth((since - form) / 0.7);
+      s.shown = s.grow > 0.02;
+    }
+  }
+
+  /** The string's shiver `fly` seconds after it snapped to rest. */
+  private shiver(fly: number) {
+    return this.reduced ? 0 : -0.12 * Math.exp(-fly / 0.11) * Math.sin((fly * 2 * Math.PI) / 0.075);
   }
 
   /** Puts the shot's pieces where stepShot says, over the places placePieces gave them. */
   private poseShot() {
     const s = this.shotRun;
     if (!s) return;
-    const a = s.arrow.built.root;
-    a.position.copy(s.arrow.base.p).addScaledVector(s.aim, s.x);
-    a.scale.copy(s.arrow.base.s);
-    a.scale.z *= Math.max(0.02, s.grow);
-    a.visible = s.shown;
-    const b = s.bow.built.root;
-    b.quaternion.copy(s.bow.base.q).multiply(new THREE.Quaternion().setFromAxisAngle(RIGHT, s.rock * SHOT.rockDeg * THREE.MathUtils.DEG2RAD));
-    if (s.spec.hand) {
-      const poses = s.spec.hand(s.pull);
-      for (const r of s.hand) {
-        const p = poses[r.model.id];
-        if (!p) continue;
+    // off the string: from the release until the arrow is out of sight (the totem's until it forms again)
+    const fly = s.t - s.release - SHOT.snap;
+    const flying = s.t >= s.release && (s.spec.stance ? fly < SHOT.flight : s.t < SHOT.reform);
+    const frame = s.spec.stance?.(s.ready, s.pull, s.reach);
+    if (frame) {
+      for (const r of s.body) {
+        const p = frame.poses[r.model.id];
         r.built.root.position.copy(p.p);
         r.built.root.quaternion.copy(p.q);
         r.built.root.scale.copy(p.s);
+        r.built.joints?.(frame.joints[r.model.id] ?? {});
       }
     }
-    // cosmo: gathering on the arrow, a burst at the release, a trail behind it, sparks where it forms
+    const a = s.arrow.built.root;
+    if (!frame || flying) {  // the totem's arrow keeps its place in the form, on the string or off it
+      const from = s.from ?? s.arrow.base;
+      a.position.copy(from.p).addScaledVector(s.aim, s.x);
+      a.quaternion.copy(from.q);
+      a.scale.copy(from.s);
+    }
+    a.scale.z *= Math.max(0.02, s.grow);
+    a.visible = s.shown;
+    const b = s.bow.built.root;
+    b.quaternion.copy(frame?.poses[s.spec.bow].q ?? s.bow.base.q)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(RIGHT, s.rock * SHOT.rockDeg * THREE.MathUtils.DEG2RAD));
+    // cosmo: gathering on the arrow as it is drawn, a burst at the release, a trail behind it, sparks where it forms
     const z = (k: number) => tmpV.set(0, 0, s.tail + (s.tip - s.tail) * k).applyMatrix4(a.matrixWorld);
     a.updateMatrixWorld(true);
     const t = s.t;
-    if (t < SHOT.release) {
-      if (Math.random() < 0.7) this.cosmo.emit(z(Math.random()), 0.03, 1, 0.12);
-    } else if (a.visible && t < SHOT.reform) {
+    const gather = s.spec.stance ? (t < STANCE.ready ? 0 : t < STANCE.ready + STANCE.draw ? 0.35 : 0.7) : 0.7;
+    if (t < s.release) {
+      if (Math.random() < gather) this.cosmo.emit(z(Math.random()), 0.03, 1, 0.12);
+    } else if (a.visible && flying) {
       const nock = z(0).clone();
       if (!s.trail) this.cosmo.emit(nock, 0.06, 36, 0.8);
       const from = s.trail ?? nock;
@@ -862,7 +925,7 @@ export class ArmorViewer {
 
   private clothBox(): THREE.Box3 {
     const b = new THREE.Box3();
-    const flying = this.shotRun && this.shotRun.t > SHOT.release ? this.shotRun.arrow : null;
+    const flying = this.shotRun && this.shotRun.t > this.shotRun.release ? this.shotRun.arrow : null;
     for (const r of this.pieces) if (r.built.root.visible && r !== flying) b.expandByObject(r.built.root);
     if (b.isEmpty() && this.box?.root.visible) b.setFromObject(this.box.root);
     return b;
@@ -1085,7 +1148,7 @@ export class ArmorViewer {
   }
 }
 
-const CHANNELS = ['wings', 'draw', 'totem', 'archer'] as const satisfies readonly (keyof Channels)[];
+const CHANNELS = ['wings', 'draw', 'totem'] as const satisfies readonly (keyof Channels)[];
 
 /** Where a piece starts and ends along its own z (an arrow's nock and point), in its own units. */
 function alongZ(root: THREE.Object3D): { tip: number; tail: number } {
