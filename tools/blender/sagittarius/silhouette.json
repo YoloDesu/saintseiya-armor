@@ -1,0 +1,9 @@
+[
+ {"name":"inteira","ours":"","ref":"","views":["front:0:0:0,1,0:2.3","left:90:0:0,1,0:2.3","back:180:0:0,1,0:2.3"]},
+ {"name":"elmo","ours":"elmo","ref":"CLOTH_helmet","views":["front:0:0:0,1.76,0:0.62","left:90:0:0,1.76,0:0.62","top:0:89.9:0,1.76,0:0.62"]},
+ {"name":"tronco","ours":"peitoral,dorsal,cinturao,saiote","ref":"CLOTH_body2,modelOPT_00","views":["front:0:0:0,1.3,0:0.95","left:90:0:0,1.3,0:0.95","back:180:0:0,1.3,0:0.95"]},
+ {"name":"ombro","ours":"ombreira-e,ombreira-d","ref":"CLOTH_shoulder1","views":["front:0:0:0,1.5,0:1.0","left:90:0:0,1.5,0:1.0","top:0:89.9:0,1.5,0:1.0"]},
+ {"name":"braco","ours":"bracelete-e,manopla-e","ref":"CLOTH_arms2,CLOTH_globe","views":["front:0:0:0.28,1.2,0:0.9","left:90:0:0.28,1.2,0:0.9"]},
+ {"name":"perna","ours":"coxal-e,coxal-d,perneira-e,perneira-d","ref":"CLOTH_legs,CLOTH_foots,CLOTH_footsobj","views":["front:0:0:0,0.58,0:1.25","left:90:0:0,0.58,0:1.25","back:180:0:0,0.58,0:1.25"]},
+ {"name":"asa","ours":"asa-e,asa-d","ref":"CLOTH_wing1,CLOTH_wing2","views":["front:0:0:0,1.05,0:2.3","left:90:0:0,1.05,0:2.3","top:0:89.9:0,1.05,0:2.3"]}
+]

@@ -25,10 +25,10 @@ const B = {
   elbow: [0.275, 1.292, 0],
   wrist: [0.33, 1.04, 0.035],
   hand: [0.352, 0.865, 0.055],
-  hip: [0.11, 1.091, -0.03],
-  knee: [0.1, 0.624, -0.024],
-  ankle: [0.1, 0.0845, -0.024],
-  wing: [0.088, 1.476, -0.164],
+  hip: [0.095, 1.091, 0],
+  knee: [0.085, 0.624, -0.019],
+  ankle: [0.0825, 0.0845, -0.024],
+  wing: [0.063, 1.476, -0.17],
 } satisfies Record<string, V3>;
 /** The torso's plates are modelled at the centaur's size (see C); the wearer's are this much smaller. */
 const FIT = 0.84;
@@ -37,13 +37,14 @@ const wornL = {
   shoulder: P(B.shoulder, [0, 0, 0], FIT),
   bracer: aimPose(B.elbow, B.wrist),
   gauntlet: aimPose(B.wrist, B.hand),
-  thigh: aimPose(B.hip, B.knee, [0, 0, 1], 1.08),
-  greave: aimPose(B.knee, B.ankle, [0, 0, 1], [1.12, 1.28, 1.16]),
+  // slimmer across and deeper than the plates were drawn, as the game model's legs (docs 4.6.3)
+  thigh: aimPose(B.hip, B.knee, [0, 0, 1], [0.92, 1.08, 1.1]),
+  greave: aimPose(B.knee, B.ankle, [0, 0, 1], [0.95, 1.28, 1.12]),
   // flat against the back and a little smaller, as on the game model (docs 4.6.3)
   wing: basisPose(B.wing, [1, 0, -0.08], [0, 1, 0], 0.85),
 };
 const wornTrunk = P(B.chest, [0, 0, 0], [FIT, 0.9, FIT]);
-const wornHips = P(B.waist, [0, 0, 0], FIT);
+const wornHips = P([0, B.waist[1] - 0.005, 0], [0, 0, 0], [0.79, 0.83, 0.82]);
 /** At rest the bow hangs in the left hand and the arrow in the right. */
 const wornBow: Pose = { p: new THREE.Vector3(0.397, 0.835, 0.07), q: basisQuatYZ([0, 1, 0], [1, 0, 0]), s: new THREE.Vector3(1, 1, 1) };
 const wornArrow: Pose = { p: new THREE.Vector3(-0.367, 1.155, 0.075), q: basisQuatYZ([0, 0, 1], [0, -1, 0]), s: new THREE.Vector3(1, 1, 1) };

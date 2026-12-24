@@ -13,6 +13,9 @@ from .chasing import leaf
 ANKLE = (0, -0.42, 0)
 KNEE = (0, -0.432, 0)  # in the thigh guard's space
 
+# the game model's forearm is deeper front to back than these plates were drawn, and its hand larger
+BRACER_DEPTH, GLOVE_SCALE = 1.1, 1.08
+
 
 def _deco(surf, ctrl, T, inset=0.0055, w=0.0024, h=0.0022, slot='trim'):
     return plate_rim(surf, outline(ctrl), inset, w, h, T - 0.0007, slot)
@@ -172,7 +175,12 @@ def _statue_bracer(surf, d, t):
 
 
 def bracer():
-    """Forearm guard: origin at the elbow, wrist at y=-0.26, outer side +x, high flared fin."""
+    """Forearm guard: origin at the elbow, wrist at y=-0.26, outer side +x, high flared fin, deepened
+    front to back as the game model's forearm (BRACER_DEPTH, docs 4.6.3)."""
+    return [g.xform(M(s=(1.0, 1.0, BRACER_DEPTH))) for g in _bracer()]
+
+
+def _bracer():
     R = 0.052
     fine = kit.PREMIUM
     radius = interp_c1 if fine else interp
@@ -705,7 +713,12 @@ def _statue_glove():
 
 
 def gauntlet():
-    """Hand: origin at the wrist, fingers toward -y, back of the hand on +x, thumb toward +z."""
+    """Hand: origin at the wrist, fingers toward -y, back of the hand on +x, thumb toward +z; as large
+    beside the bracer as the game model's glove (GLOVE_SCALE, docs 4.6.3)."""
+    return [g.xform(M(s=GLOVE_SCALE)) for g in _gauntlet()]
+
+
+def _gauntlet():
     if kit.PREMIUM:
         return _statue_glove()
     fine = kit.PREMIUM

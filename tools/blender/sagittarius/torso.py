@@ -418,7 +418,7 @@ def back():
 
 def back_sockets():
     """Wing sockets: bosses that reach back to the wing roots at (±0.09, 0.06, -0.15), with the close-up
-    finish at (±0.105, 0.02) below the hooded pauldrons' rear edge and either side of the spine plate (the wings hang flat against the back,
+    finish at (±0.075, 0.02) below the hooded pauldrons' rear edge, close either side of the spine plate as the game model's wings (the wings hang flat against the back,
     docs 4.6.3). A separate node, hidden in the object form, where the wings ride higher and would leave
     them bare."""
     geos = []
@@ -433,7 +433,7 @@ def back_sockets():
                 ([(29, 7), (33, 6), (36, 7), (37, 9), (36, 11), (34, 12), (31, 12), (29, 11)], 'pale', True)
             ]:
                 g = lathe(np.array(profile) / 1000, seg=kit.dense(80, 32), slot=slot, closed_profile=closed)
-                geos.append(surf.wrap(g.xform(M((-0.105 * s, 0.020, 0), (90, 0, 0)))))
+                geos.append(surf.wrap(g.xform(M((-0.075 * s, 0.020, 0), (90, 0, 0)))))
             continue
         prof = [(0.0, 0.0), (0.032, 0.0), (0.036, 0.008), (0.03, 0.024), (0.024, 0.036), (0.0, 0.04)]
         boss = lathe(prof, seg=28, slot='trim').xform(M((0.09 * s, 0.08, -0.098), (-90, 0, 0)))

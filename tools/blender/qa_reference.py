@@ -38,8 +38,8 @@ from mathutils import Matrix, Vector
 # Sagittarius' wearer at rest (B in src/app/cloths/sagittarius/model/sagittarius.model.ts), left side.
 JOINTS = {
     'shoulder': (0.1764, 1.593, 0), 'elbow': (0.275, 1.292, 0), 'wrist': (0.33, 1.04, 0.035),
-    'hand': (0.352, 0.865, 0.055), 'hip': (0.11, 1.091, 0), 'knee': (0.124, 0.624, 0.006),
-    'ankle': (0.124, 0.0845, 0.006),
+    'hand': (0.352, 0.865, 0.055), 'hip': (0.095, 1.091, 0), 'knee': (0.085, 0.624, -0.019),
+    'ankle': (0.0825, 0.0845, -0.024), 'head': (0, 1.778, 0),
 }
 # rig bone, the bone whose head ends its segment, and the wearer's segment it is turned onto
 CHAINS = [
