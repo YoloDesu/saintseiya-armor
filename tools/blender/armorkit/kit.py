@@ -686,7 +686,10 @@ def slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='
     for z, pts, clear, ring, flip, face_slot, fix in caps:
         xy, tris, index = _cap(bnd, inset_loops, pts, clear, fixed=fix)
         vid = np.where(index >= 0, ring[np.maximum(index, 0)], -1)
-        fresh = np.flatnonzero(vid < 0)
+        # in a needle tip the support loop can leave a point that no triangle uses: a loose vertex
+        used = np.zeros(len(xy), bool)
+        used[tris] = True
+        fresh = np.flatnonzero((vid < 0) & used)
         vid[fresh] = len(V) + np.arange(len(fresh))
         V.extend((x, y, z) for x, y in xy[fresh])
         tris = vid[tris]
@@ -775,6 +778,37 @@ def _room(P, closed, width, stencil=0.0012, window=0.002, slope=60.0):
     return np.mean([r[k:k + n] for k in range(2 * w + 1)], axis=0)
 
 
+# Points of a casting nearer than this are made one. The exported file rounds positions to a grid of up
+# to 0.02 mm: nearer points may land on each other there, and two edges that do break the surface.
+CROWD = 0.00005
+
+
+def _uncrowd(V, ring, closed):
+    """On the inside of a tight corner the sections of a raised line crowd to a hundredth of a
+    millimetre. Merges those points down each column of `ring` (lists of indices into V) and returns
+    the points still in use; the ends that are a single point stay as they are."""
+    V, point = np.asarray(V, float), lambda r: r[0] == r[1]
+    for j in range(len(ring[0])):
+        last = None
+        for r in ring:
+            if point(r):
+                last = None
+            elif last is not None and np.linalg.norm(V[r[j]] - V[last]) < CROWD:
+                r[j] = last
+            else:
+                last = r[j]
+        first = ring[0][j]
+        if closed and last != first and np.linalg.norm(V[last] - V[first]) < CROWD:
+            for r in reversed(ring):
+                if r[j] != last:
+                    break
+                r[j] = first
+    used, flat = np.unique(np.array(ring), return_inverse=True)
+    for r, row in zip(ring, flat.reshape(len(ring), -1).tolist()):
+        r[:] = row
+    return [tuple(p) for p in V[used].tolist()]
+
+
 def _ribbon_fine(path, width, height, z0, closed, taper, slot):
     """ribbon() with the close-up finish. Same design (section, taper profile and length), built
     for close-ups:
@@ -798,7 +832,12 @@ def _ribbon_fine(path, width, height, z0, closed, taper, slot):
         ease = np.clip(np.minimum(s, s[-1] - s) / reach, 0, 1)
         k_fine = np.sin(ease * math.pi / 2) ** 0.7 * room
         k_fine[0] = k_fine[-1] = 0.0
+    seg = dense(10 if width <= 0.0036 else 12, 6)
     keep = _keep_samples(fine, k_fine, closed)
+    if k_fine[keep[0]] == 0:  # a tapered tip runs from its pole to the first section CROWD lets stand
+        sound = np.flatnonzero(k_fine[keep] * min(width, height) * math.sin(math.pi / seg) >= CROWD)
+        if len(sound):
+            keep = np.concatenate([keep[:1], keep[sound[0]:sound[-1] + 1], keep[-1:]])
     P, k = fine[keep], k_fine[keep]
     T = np.roll(fine, -1, axis=0) - np.roll(fine, 1, axis=0)
     if not closed and len(fine) > 1:
@@ -806,7 +845,6 @@ def _ribbon_fine(path, width, height, z0, closed, taper, slot):
         T[-1] = fine[-1] - fine[-2]
     T = T[keep]
     T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-12)
-    seg = dense(10 if width <= 0.0036 else 12, 6)
     sec = [(math.cos(math.pi * j / seg), math.sin(math.pi * j / seg)) for j in range(seg + 1)]
     sec += [(-0.55, -0.35), (0.55, -0.35)]
     m = len(sec)
@@ -822,6 +860,7 @@ def _ribbon_fine(path, width, height, z0, closed, taper, slot):
             idx.append(len(V))
             V.append((p[0] + nn[0] * cx * width * kk, p[1] + nn[1] * cx * width * kk, z0 + cz * height * kk))
         ring.append(idx)
+    V = _uncrowd(V, ring, closed)
     count = len(ring) if closed else len(ring) - 1
     for i in range(count):
         a, b = ring[i], ring[(i + 1) % len(ring)]

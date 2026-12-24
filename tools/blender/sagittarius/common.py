@@ -45,6 +45,27 @@ def interp_c1(x, xs, ys):
             (-2 * t ** 3 + 3 * t ** 2) * ys[i + 1] + (t ** 3 - t ** 2) * hh * m[i + 1])
 
 
+def natural(knots, values):
+    """Natural cubic spline (curvature-continuous) through the rows of `values`, straight past its ends."""
+    x, y = np.asarray(knots, float), np.asarray(values, float)
+    n, h, d = len(x), np.diff(x), np.diff(y, axis=0) / np.diff(x)[:, None]
+    A, b = np.eye(n), np.zeros_like(y)
+    for i in range(1, n - 1):
+        A[i, i - 1:i + 2] = h[i - 1], 2 * (h[i - 1] + h[i]), h[i]
+        b[i] = 6 * (d[i] - d[i - 1])
+    m = np.linalg.solve(A, b)
+    first, last = d[0] - h[0] * m[1] / 6, d[-1] + h[-1] * m[-2] / 6
+
+    def fn(u):
+        u = np.asarray(u, float)
+        c = np.clip(u, x[0], x[-1])
+        i = np.clip(np.searchsorted(x, c) - 1, 0, n - 2)
+        p, q, w = (x[i + 1] - c)[:, None], (c - x[i])[:, None], h[i][:, None]
+        v = (m[i] * p ** 3 + m[i + 1] * q ** 3) / (6 * w) + (y[i] / w - m[i] * w / 6) * p + (y[i + 1] / w - m[i + 1] * w / 6) * q
+        return v + np.minimum(u - x[0], 0)[:, None] * first + np.maximum(u - x[-1], 0)[:, None] * last
+    return fn
+
+
 def sym(half):
     """Mirrors a half outline drawn on x >= 0 (from bottom centre to top centre) into a full loop."""
     left = [(-p[0], p[1]) + tuple(p[2:]) for p in reversed(half[1:-1])]
@@ -60,6 +81,9 @@ def bump(x, y, cx, cy, rx, ry, amp, p=2.0):
 TORSO_Y = [-0.30, -0.22, -0.15, -0.07, 0.03, 0.10, 0.15, 0.20, 0.24]
 TORSO_W = [0.150, 0.146, 0.150, 0.168, 0.188, 0.190, 0.176, 0.14, 0.10]
 R0 = 0.18
+# How much broader than deep the torso is, against the plain section above. Measured on the shop
+# statue with the breastplate's width as the unit: abdomen 0.77, belt 0.93 (docs, 4.6.2).
+TORSO_X = [1.13, 1.13, 1.12, 1.10, 1.08, 1.08, 1.08, 1.05, 1.0]
 
 
 def torso_w(y):
@@ -67,11 +91,15 @@ def torso_w(y):
     return (interp_c1 if kit.PREMIUM else interp)(y, TORSO_Y, TORSO_W)
 
 
+def torso_x(y):
+    return interp_c1(y, TORSO_Y, TORSO_X) if kit.PREMIUM else 1.0
+
+
 def chest_surface(lift=0.0, pecs=True):
     def fn(x, y):
         th = x / R0
         w = torso_w(y) + lift
-        X = w * np.sin(th)
+        X = w * torso_x(y) * np.sin(th)
         Z = w * 0.64 * np.cos(th)
         if pecs:
             ax = np.abs(X)
@@ -87,7 +115,7 @@ def back_surface(lift=0.0):
     def fn(x, y):
         th = math.pi + x / R0
         w = torso_w(y) + lift
-        X = w * np.sin(th)
+        X = w * torso_x(y) * np.sin(th)
         Z = w * 0.62 * np.cos(th)
         ax = np.abs(X)
         Z = Z - bump(ax, y, 0.085, 0.07, 0.07, 0.08, 0.02, 2.4 if kit.PREMIUM else 1.6)
@@ -106,6 +134,27 @@ def cylinder(radius_fn, rz=1.0, R=None, theta0=0.0):
 
 def outline(ctrl, samples=10):
     return spline(ctrl, True, samples)
+
+
+def turned(corners, inset, r, step=0.0015):
+    """A convex outline moved in by `inset`, its corners turned with radius `r`. What follows the outline
+    folds over itself on a sharp corner, so `r` has to stay wider than it: the half-width of a raised
+    border's ribbon, or 4/3 of the bevel of a slab with fine_edge."""
+    P = orient(np.array([c[:2] for c in corners], float), True)
+    d = np.roll(P, -1, axis=0) - P
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    inward = np.stack([-d[:, 1], d[:, 0]], axis=1)
+    line = P + inward * inset
+    cross = lambda a, b: a[0] * b[1] - a[1] * b[0]
+    loop = []
+    for i in range(len(P)):
+        a, b = d[i - 1], d[i]
+        corner = line[i - 1] + a * cross(line[i] - line[i - 1], b) / cross(a, b)
+        turn = math.atan2(cross(a, b), a @ b)
+        centre = corner - a * r * math.tan(turn / 2) + inward[i - 1] * r
+        start = math.atan2(-inward[i - 1][1], -inward[i - 1][0])
+        loop += [centre + r * np.array([math.cos(start + turn * k / 12), math.sin(start + turn * k / 12)]) for k in range(13)]
+    return resample(np.array(loop), step)
 
 
 def clear_of(points, keepout):

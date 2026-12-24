@@ -255,7 +255,7 @@ export class ArmorViewer {
   /** Exploded offsets: spread from the form's centre, plus each piece's hand-tuned extra. */
   private computeOffsets() {
     const forms: BodyForm[] = ['object', 'worn'];
-    const spread: Record<BodyForm, THREE.Vector3> = { object: new THREE.Vector3(0.75, 0.55, 1.0), worn: new THREE.Vector3(1.1, 0.5, 1.0) };
+    const spread: Record<BodyForm, THREE.Vector3> = { object: new THREE.Vector3(1.0, 0.55, 0.75), worn: new THREE.Vector3(1.1, 0.5, 1.0) };
     for (const f of forms) {
       const centres = this.pieces.map((r) => this.hotWorld(r.model.poses[f], r.hot));
       const c = centres.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(centres.length);

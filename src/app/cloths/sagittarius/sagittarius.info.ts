@@ -23,11 +23,11 @@ export const SAGITTARIUS_PIECES: PieceInfo[] = [
     'Placa frontal do tronco, com relevo muscular, frisos em espiral e o emblema de flecha no esterno.',
     'The front torso plate, with muscle relief, spiral ridges and an arrow emblem on the sternum.') },
   { id: 'dorsal', name: t('Dorsal', 'Back plate'), group: TORSO, desc: t(
-    'Protege as costas e carrega os encaixes das asas. No centauro, vira o lombo do cavalo.',
-    "Guards the back and carries the wing sockets. On the centaur it becomes the horse's back.") },
+    'Protege as costas e carrega os encaixes das asas, tanto no corpo quanto no arqueiro do centauro.',
+    "Guards the back and carries the wing sockets, on the body and on the centaur's archer alike.") },
   ...pair('ombreira', 'Ombreira', 'pauldron', t(
-    'Domos em camadas com aletas pontiagudas sobre os ombros.',
-    'Layered domes with pointed fins over the shoulders.'), ARMS, true),
+    'Meia-lua que nasce junto à gola, passa sobre o ombro e sobe até a ponta. Por baixo, uma calota cobre o alto do braço.',
+    'A crescent that starts beside the collar, crosses the shoulder and rises to its tip. A cap beneath it covers the top of the arm.'), ARMS, true),
   ...pair('bracelete', 'Bracelete', 'bracer', t(
     'Protege o antebraço e o cotovelo, com uma aleta externa.',
     'Guards the forearm and elbow, with an outer fin.'), ARMS),
@@ -35,20 +35,20 @@ export const SAGITTARIUS_PIECES: PieceInfo[] = [
     'Cobre o dorso da mão. No centauro, uma segura o arco e a outra puxa a corda.',
     'Covers the back of the hand. On the centaur, one holds the bow and the other draws the string.'), ARMS, true),
   { id: 'cinturao', name: t('Cinturão', 'Belt'), group: WAIST, desc: t(
-    'Cinta da cintura com medalhão do signo. No centauro, abraça o corpo do cavalo.',
-    "The waist band with the sign's medallion. On the centaur it girds the horse's body.") },
+    'Cinta da cintura com medalhão do signo. No centauro, marca onde o arqueiro encontra o corpo do cavalo.',
+    "The waist band with the sign's medallion. On the centaur it marks where the archer meets the horse's body.") },
   { id: 'saiote', name: t('Saiote', 'Tassets'), group: WAIST, desc: t(
-    'Placa frontal vazada e tassets laterais que protegem o quadril.',
-    'A pierced front plate and side tassets that protect the hips.') },
+    'Placa frontal e tassets laterais que protegem o quadril. No centauro, a aba de trás se deita sobre o dorso do cavalo.',
+    "A front plate and side tassets that protect the hips. On the centaur the rear flap lies down on the horse's back.") },
   ...pair('coxal', 'Coxal', 'thigh guard', t(
     'Protege a coxa e o joelho. No centauro, forma as patas dianteiras.',
     "Guards the thigh and knee. On the centaur they become the front legs."), LEGS),
   ...pair('perneira', 'Perneira', 'greave', t(
-    'Caneleira com bota. No centauro, forma as patas traseiras e os cascos.',
-    'Shin guard and boot. On the centaur they become the hind legs and hooves.'), LEGS, true),
+    'Protege a canela e a panturrilha e termina numa bota com uma asa no calcanhar. No centauro, forma as patas traseiras.',
+    'Guards the shin and calf and ends in a boot with a wing at the heel. On the centaur they become the hind legs.'), LEGS, true),
   ...pair('asa', 'Asa', 'wing', t(
-    'Oito penas articuladas que se abrem em leque. Dão ao portador a capacidade de voar.',
-    'Eight hinged feathers that open like a fan and let the bearer fly.'), WINGS, true),
+    'Onze penas articuladas que se abrem em leque. Dão ao portador a capacidade de voar.',
+    'Eleven hinged feathers that open like a fan and let the bearer fly.'), WINGS, true),
   { id: 'arco', name: t('Arco de Ouro', 'Golden Bow'), group: WEAPONS, desc: t(
     'Arco recurvo com ornamentos de penas nas lâminas. Só se tensiona por quem luta pela justiça.',
     'A recurve bow with feather ornaments on its limbs. Only one who fights for justice can draw it.') },

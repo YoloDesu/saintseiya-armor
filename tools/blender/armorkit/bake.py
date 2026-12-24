@@ -7,6 +7,7 @@
 Each bake group is rendered alone, so pieces built on top of each other at the origin do not
 shadow one another, and articulated children (feathers, lids, lames) are baked on their own.
 """
+import math
 import time
 
 import bpy
@@ -14,7 +15,7 @@ import numpy as np
 
 ATTR = 'Col'
 LEVELS = 63
-NEAR_PASSES = 3
+PASSES = 3
 
 
 def _use_gpu():
@@ -128,22 +129,62 @@ def fill_buried(me, near, far, floor=0.03):
     return near, far
 
 
-def soften_near(me, near, passes=3):
-    """The contact band a relief casts on the plate under it is narrower than the plate's mesh
-    (about a millimetre between vertices), and sampling it once per vertex drew it as a row of
-    teeth that follow the triangulation. A few passes of neighbour averaging widen it past two
-    vertex spacings so it reads as a soft wash; engraved grooves, meshed with dense rows, keep
-    their edge. The crisp contact shadow comes from the screen-space pass."""
-    n = len(me.vertices)
+def _edges(me, turn=None):
+    """Both ends of every edge; with `turn`, only the edges inside a face: those whose ends look the
+    same way within that many degrees."""
     e = np.empty(len(me.edges) * 2, np.int64)
     me.edges.foreach_get('vertices', e)
     a, b = e.reshape(-1, 2).T
+    if turn is None:
+        return a, b
+    nor = np.empty(len(me.vertices) * 3)
+    me.vertex_normals.foreach_get('vector', nor)
+    nor = nor.reshape(-1, 3)
+    same = np.einsum('ij,ij->i', nor[a], nor[b]) > math.cos(math.radians(turn))
+    return a[same], b[same]
+
+
+def fill_pits(value, a, b):
+    """The grid of a plate falls at any distance from the raised lines on it, and here and there a
+    single vertex lands right at the foot of one and bakes dark: a smudge beside an even rim. A vertex
+    is raised to the second darkest of its neighbours; a real shadow runs along the relief, so it always
+    has two as dark."""
+    n = len(value)
+    dst, src = np.concatenate([a, b]), np.concatenate([b, a])
+    order = np.lexsort((value[src], dst))
+    dst, near = dst[order], value[src][order]
+    first = np.searchsorted(dst, np.arange(n))
+    many = np.bincount(dst, minlength=n) >= 4
+    out = value.copy()
+    out[many] = np.maximum(value[many], near[first[many] + 1])
+    return out
+
+
+def soften(value, a, b, passes=PASSES):
+    """The contact band a relief casts on the plate under it is narrower than the plate's mesh
+    (about a millimetre between vertices, more on a plain field), and sampling it once per vertex drew
+    it as a row of teeth that follow the triangulation. A few passes of neighbour averaging widen it past
+    two vertex spacings so it reads as a soft wash. The crisp contact shadow comes from the screen-space
+    pass."""
+    n = len(value)
     count = np.bincount(a, minlength=n) + np.bincount(b, minlength=n)
-    out = near.astype(float).copy()
+    out = value.astype(float)
     for _ in range(passes):
         total = np.bincount(a, weights=out[b], minlength=n) + np.bincount(b, weights=out[a], minlength=n)
         out = np.where(count > 0, 0.5 * out + 0.5 * total / np.maximum(count, 1), out)
     return out
+
+
+def wash(me, near, far):
+    """The two occlusions as the site wants them, both softened inside each face only (edges whose
+    ends turn less than 10 degrees). The far one so the dark inside of a shell stays out of its lit lip;
+    the near one so the dark floor of an engraved groove stays in it: averaged across the groove's walls,
+    it spread over the field beside it as far as the grid there happened to reach, and the bow's
+    grooves came out with a row of teeth along each side (tools/blender/qa_occlusion.py shows the
+    channels alone)."""
+    near, far = fill_buried(me, near, far)
+    face = _edges(me, turn=10)
+    return soften(fill_pits(near, *face), *face), soften(fill_pits(far, *face), *face)
 
 
 def bake_groups(groups, near=0.010, far=0.11, samples=40):
@@ -188,8 +229,7 @@ def bake_groups(groups, near=0.010, far=0.11, samples=40):
             bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
         for o in group:
             me = o.data
-            nr, fr = fill_buried(me, _read(me, '_near')[:, 0], _read(me, '_far')[:, 0])
-            nr = soften_near(me, nr, NEAR_PASSES)
+            nr, fr = wash(me, _read(me, '_near')[:, 0], _read(me, '_far')[:, 0])
             k = convexity(me)
             edge = np.clip(-k / 900.0, 0, 1)
             out = np.ones((len(me.vertices), 4), np.float32)

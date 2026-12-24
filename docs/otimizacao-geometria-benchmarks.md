@@ -10,6 +10,7 @@ Estudo completo de complexidade geométrica, redução seletiva sem decimação 
 > - **Medium.** A opção `--lod medium` do benchmark carregava o completo; as medições do Medium só valem com `--model-override` e o hash conferido (corrigido em `94d90e5`).
 > - **Base do estudo.** Os `10.463.494` triângulos são da etapa intermediária da perneira; `main` tinha `10.507.510`. O Medium tem `871.558` vértices (a tabela dizia `863.758`).
 > - **Estado atual.** Completo com **3.626.759 triângulos e 9,44 MB** depois da correção da crista; médio e leve inalterados. Os critérios de regressão da seção 8 foram substituídos pela política da seção 8.3 de [`pipeline-das-armaduras.md`](pipeline-das-armaduras.md).
+> - **Depois da revisão das formas (23/12/2026).** Completo com **3.270.464 triângulos e 7,78 MB**, médio com 1.050.958 e leve com 754.092 (2,86 MB); 4K a 143 fps na Montada e 141 no Objeto. Os números e o método atual estão nas seções 9 e 8 de [`pipeline-das-armaduras.md`](pipeline-das-armaduras.md).
 
 ---
 

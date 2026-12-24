@@ -271,7 +271,7 @@ export function buildWing(bank: MaterialBank, owner: string, side: 1 | -1): Buil
 
 // ---------- weapons ----------
 
-export const BOW = { rest: -0.16, draw: 0.46, tip: 0.62 };
+export const BOW = { rest: -0.16, draw: 0.55, tip: 0.62, nock: 0.058 };
 
 export function buildBow(bank: MaterialBank, owner: string): BuiltPiece {
   const r = new Rigid();
@@ -292,7 +292,7 @@ export function buildBow(bank: MaterialBank, owner: string): BuiltPiece {
   const root = new THREE.Group();
   root.add(bank.make(r, owner, 'arco'));
   const sg = new THREE.BufferGeometry();
-  sg.setAttribute('position', new THREE.Float32BufferAttribute([0, BOW.tip, BOW.rest, 0, 0, BOW.rest, 0, -BOW.tip, BOW.rest], 3));
+  sg.setAttribute('position', new THREE.Float32BufferAttribute([0, BOW.tip, BOW.rest, 0, BOW.nock, BOW.rest, 0, -BOW.tip, BOW.rest], 3));
   const string = new THREE.Line(sg, new THREE.LineBasicMaterial({ color: '#fff3c9' }));
   string.raycast = () => undefined;
   root.add(string);

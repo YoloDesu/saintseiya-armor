@@ -1,29 +1,20 @@
-"""Experimental Phase 4 PoC: hybrid procedural + native Blender implementation of the
-classic Sagittarius greave (`perneira` + `perneira_sapata`).
+"""The greave and its boot (`perneira`), built with native Blender modifiers and curves where the plain
+castings folded or fought for the same plane:
 
-Preserves 100% of classic proportions, silhouettes, material slots (`gold`, `trim`, `pale`,
-`inner`), empty-armor dark interior, and exact hierarchy/pivot (`perneira_sapata` at ANKLE),
-while replacing the defect-prone castings diagnosed in Phases 1 & 3:
-  1. Eliminates the 86.4 mm^2 coplanar Z-fighting between the base shell and front keeled shin
-     by lofting the shin underside smoothly inside the shell thickness (never crossing z = T).
-  2. Replaces folded/self-intersecting polyline rims & kinked S-scroll ribbons (21 self-isects,
-     ~7,000 smooth folds > 25 deg) with smooth native 3D Bézier curves (`native.surface_bezier_curve`)
-     using parametric dome & die-struck `leaf` cross-sections and `MINIMUM` parallel-transport
-     surface-normal alignment.
-  3. Replaces the muddy engraved back calf guard (3,425 folds & pinched groove intersections) and
-     stair-stepped cheek bevels with non-destructive `make_open_surface_object` + `SOLIDIFY` +
-     selective `BEVEL(MITER_ARC, clamp_overlap=True)` + `SHRINKWRAP`-conformed raised vertical
-     arched panels matching `geral_costas_modelo3d.png`.
-  4. Fixes the 1,388 sliver triangles & 10 normal-vs-winding errors on the ankle/heel feathers
-     via `fine=True` vane topology + localized `native.bmesh_clean_slivers` & `native.bmesh_repair`.
+  1. The keeled shin is lofted from inside the shell's thickness, so the two never share a face.
+  2. Rims and scrolls are 3D Bezier curves (`native.surface_bezier_curve`) with smooth sections.
+  3. The shell, the cheeks and the calf guard are open sheets with SOLIDIFY, a selective BEVEL and, on the
+     calf's raised panels, SHRINKWRAP.
 
-Supports two modes:
-  - `build_greave_rig(parent=None)`: keeps live modifiers (`SOLIDIFY`, `BEVEL`, `SHRINKWRAP`)
-    and `CURVE` objects non-destructive for live Blender MCP editing and Phase 3 base-vs-evaluated
-    Depsgraph audits.
-  - `build_greave_object(name='perneira')`: evaluates the non-destructive rig via `Depsgraph`
-    (`evaluated_get().to_mesh()`) into the single `'perneira'` Mesh node + `'perneira_sapata'`
-    child at `ANKLE`, preserving the exact glTF / Three.js viewer node contract.
+The leg follows the statue (docs, 4.6.2): a calf that swells to the rear, a narrow ankle under a bulky
+anklet, a pointed boot and one wing on the outer side of the heel. The boot (`perneira_sapata`) and the
+anklet (`perneira_tornozeleira`) turn about ANKLE, the anklet half as far, so a leaning greave can stand on
+a flat foot. The totem's frame gives its forelegs the same shapes as plain castings (`plain_greave`,
+`boot`, `anklet`).
+
+  - `build_greave_rig()` keeps the modifiers and curves live, for editing and for the base-against-evaluated
+    audits.
+  - `build_greave_object()` evaluates that rig into the `perneira` mesh and adds the two joints.
 """
 import math
 
@@ -32,25 +23,36 @@ import bpy
 import numpy as np
 
 from armorkit import audit as ak_audit, blend, kit, native
-from armorkit.kit import FLAT, Geo, M, Surface, ellipsoid, slab, spline
-from .common import cylinder, interp_c1, outline, sym, _relax, _unfold
-from .limbs import ANKLE
-from .wings import feather
+from armorkit.kit import FLAT, Geo, M, Surface, ellipsoid, lathe, slab
+from .common import chased_plate, natural, outline, plate_rim, sym, _relax, _unfold
+from .limbs import ANKLE, _casting
+
+
+# The bare lower leg by height, measured on the full-size statue (docs, 4.6.2): half its width, then how
+# far it reaches to the front and to the back. The calf swells to the rear and the ankle has 0.6 of its width.
+LEG_Y = [-0.45, -0.40, -0.35, -0.29, -0.22, -0.15, -0.08, 0.0, 0.09]
+LEG_SIDE = [0.043, 0.043, 0.044, 0.0500, 0.0600, 0.0680, 0.0675, 0.062, 0.059]
+LEG_FRONT = [0.044, 0.044, 0.045, 0.0485, 0.0545, 0.0590, 0.0605, 0.060, 0.059]
+LEG_BACK = [0.046, 0.046, 0.049, 0.0580, 0.0710, 0.0810, 0.0780, 0.065, 0.058]
+
+
+def _round(y_knots, side, front, back, R):
+    """Surface round a limb whose sections are egg-shaped: `side` half-widths, and separate reaches to the
+    `front` and `back`. Sheet x is arc length at radius R from the front."""
+    shape = natural(y_knots, np.transpose([side, front, back]))
+
+    def fn(x, y):
+        w, f, b = shape(y).T
+        c = np.cos(x / R)
+        t = 0.5 + 0.5 * c
+        return np.stack([w * np.sin(x / R), y, (b + (f - b) * t * t * (3 - 2 * t)) * c], axis=1)
+    return Surface(fn)
 
 
 def _greave_surfaces():
-    """Shared analytic shin cylinder and continuous dual-Gaussian keeled front surface."""
+    """The leg, the same leg with a keel down its shin, and the radius their sheets are measured at."""
     R = 0.056
-    ends = (-0.45, 0.09)
-    surf = cylinder(
-        lambda y: interp_c1(
-            y,
-            [ends[0], -0.4, -0.3, -0.18, -0.08, 0.0, ends[1]],
-            [0.048, 0.049, 0.054, 0.064, 0.064, 0.06, 0.058],
-        ),
-        rz=0.96,
-        R=R,
-    )
+    surf = _round(LEG_Y, LEG_SIDE, LEG_FRONT, LEG_BACK, R)
 
     def keeled(x, y):
         P = surf.fn(x, y)
@@ -158,7 +160,7 @@ def _build_solid_beveled_plate(name, surf, loop_2d, z_outer, thickness, bevel_w,
     return ob
 
 
-def _build_lofted_shin_shield(name, surf, keel, shin_loop, parent=None):
+def _shin_shield(surf, keel, shin_loop):
     """Front keeled shin plate: lofts smoothly from `surf` (z = 2.6 mm, safely inside the
     0..6.5 mm base shell) out to `keel` (z = 14.0 mm), eliminating ALL 86.4 mm^2 of coplanar
     overlap while keeping a rich rounded outer bevel."""
@@ -173,7 +175,11 @@ def _build_lofted_shin_shield(name, surf, keel, shin_loop, parent=None):
     # Smooth cubic blend so the skirt curves gracefully into the base shell
     s = t * t * (3.0 - 2.0 * t)
     g.V = (1.0 - s) * back + s * front
-    ob = blend.make_object(name, [g], parent=parent, sharp_deg=38.0)
+    return g
+
+
+def _build_lofted_shin_shield(name, surf, keel, shin_loop, parent=None):
+    ob = blend.make_object(name, [_shin_shield(surf, keel, shin_loop)], parent=parent, sharp_deg=38.0)
     native.bmesh_clean_slivers(ob.data, aspect_limit=60.0, max_edge_len=0.0010, passes=2)
     native.bmesh_repair(ob.data)
     return ob
@@ -262,8 +268,8 @@ def _build_calf_guard(surf, d, T, parent=None):
     and eliminating the 3,425 folds & pinched groove junctions of the old engraved calf plate!)."""
     objs = []
     calf_ctrl = [
-        (d(140), -0.075, 1), (d(220), -0.075, 1), (d(222), -0.370, 1),
-        (d(180), -0.392), (d(138), -0.370, 1),
+        (d(140), -0.075, 1), (d(220), -0.075, 1), (d(222), -0.352, 1),
+        (d(180), -0.372), (d(138), -0.352, 1),
     ]
     calf_loop = outline(calf_ctrl)
     # Base calf backing plate: outer face at T + 0.0052 (11.7 mm), thickness 8.2 mm -> inner face
@@ -279,16 +285,16 @@ def _build_calf_guard(surf, d, T, parent=None):
     # Smooth hidden guide surface at the calf plate's outer face for Shrinkwrap conformance
     guide = native.make_guide_surface(
         'perneira_calf_guide', surf,
-        x_range=(d(134), d(226)), y_range=(-0.405, -0.065),
+        x_range=(d(134), d(226)), y_range=(-0.385, -0.065),
         z0=T + 0.0052, nx=36, ny=48, parent=parent,
     )
 
     # Three sculpted upright arched panels (left, center, right) matching geral_costas_modelo3d.png.
     # Analytical semicircular top arches (cos/sin) avoid Catmull-Rom overshoot ears!
     panel_specs = [
-        ('L', 146.5, 163.5, -0.354, -0.095, 0.015),
-        ('C', 168.5, 191.5, -0.366, -0.091, 0.018),
-        ('R', 196.5, 213.5, -0.354, -0.095, 0.015),
+        ('L', 146.5, 163.5, -0.336, -0.095, 0.015),
+        ('C', 168.5, 191.5, -0.346, -0.091, 0.018),
+        ('R', 196.5, 213.5, -0.336, -0.095, 0.015),
     ]
     for tag, a0, a1, y_bot, y_top, arch_h in panel_specs:
         x0, x1 = d(a0), d(a1)
@@ -331,8 +337,8 @@ def _build_side_cheeks(surf, parent=None):
     for s, tag in ((1, 'L'), (-1, 'R')):
         cheek_ctrl = [
             (0.045 * s, -0.065, 1), (0.098 * s, -0.047), (0.124 * s, -0.081, 1),
-            (0.111 * s, -0.191), (0.099 * s, -0.260), (0.080 * s, -0.368, 1),
-            (0.060 * s, -0.340), (0.059 * s, -0.232), (0.066 * s, -0.160),
+            (0.111 * s, -0.188), (0.099 * s, -0.252), (0.080 * s, -0.350, 1),
+            (0.060 * s, -0.326), (0.059 * s, -0.226), (0.066 * s, -0.158),
         ]
         cheek_loop = outline(cheek_ctrl)
         # Outer face at z = 0.0145, thickness = 0.0102 -> inner face at z = 0.0043 (safely inside
@@ -347,7 +353,7 @@ def _build_side_cheeks(surf, parent=None):
 
         # Clean sculpted native Bézier dome rib sweeping up the cheek wing (0.0 mm^2 coplanar!).
         leaf_pts = [
-            (0.078 * s, -0.332), (0.084 * s, -0.246), (0.102 * s, -0.150),
+            (0.078 * s, -0.316), (0.084 * s, -0.238), (0.102 * s, -0.148),
             (0.091 * s, -0.102), (0.075 * s, -0.104),
         ]
         leaf_radii = [0.22, 0.85, 1.0, 0.78, 0.20]
@@ -365,64 +371,146 @@ def _build_side_cheeks(surf, parent=None):
     return objs
 
 
-def _build_ankle_wings(parent=None):
-    """Outer ankle wings (3 splayed feathers) with fine=True vane topology and localized BMesh
-    sliver cleanup (slashing ~1,010 slivers & 10 normal-vs-winding errors to ~0)."""
-    geos = []
-    for k, (L, _ang) in enumerate([(0.13, 20), (0.105, 42), (0.08, 64)]):
-        for g in feather(L, 0.05, curl=0.12, slot='trim' if k == 0 else 'pale', fine=True, tier='small'):
-            g.xform(M(r=(0, 90, 0)))
-            g.xform(M(r=(-(58 + k * 12), 0, 0)))
-            g.xform(M(r=(0, 5 - 8 * k, 0)))
-            geos.append(g.xform(M((0.054 + k * 0.005, -0.34 + k * 0.018, -0.005))))
-    ob = blend.make_object('perneira_ankle_wings', geos, parent=parent, sharp_deg=38.0)
-    native.bmesh_repair(ob.data)
-    return ob
+# The boot, in the greave's space: the foot runs from HEEL to TOE along z and stands at SOLE.
+SOLE, HEEL, TOE = -0.486, -0.074, 0.188
+_FOOT = natural([0, 0.2, 0.4, 0.55, 0.7, 0.85, 1], np.transpose([
+    [0.036, 0.043, 0.042, 0.046, 0.051, 0.047, 0.036],     # half the width
+    [0.056, 0.063, 0.066, 0.059, 0.047, 0.036, 0.029]]))   # height of the instep
 
 
-def build_boot_hybrid(name='perneira_sapata', parent=None):
-    """Classic sabaton/boot with exact ANKLE pivot and upgraded fine=True heel feather + BMesh repair."""
-    geos = []
-    zc, zr = 0.048, 0.128
-    base, rise = -0.471, 0.065
-    geos.append(ellipsoid((0.0, base, zc), (0.056, rise, zr), seg=kit.dense(56, 28),
-                          rings=kit.dense(28, 14), top_only=True, slot='gold'))
-    foot = sym([(0, -0.084), (0.039, -0.057), (0.059, 0.012), (0.055, 0.106),
-                (0.034, 0.161), (0.0, 0.19)])
-    sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(
-        M((0.0, -0.468, 0.0), (90, 0, 0))
-    )
-    geos.append(sole)
+def _foot(z):
+    """Half-width and instep height of the foot at z: a square heel and a toe that runs out to a point."""
+    t = np.clip((np.asarray(z, float) - HEEL) / (TOE - HEEL), 0, 1)
+    k = np.abs(2 * t - 1)
+    end = np.where(t < 0.5, (1 - k ** 3) ** (1 / 3), (1 - k ** 2.4) ** 0.62)
+    return _FOOT(t).T * end
+
+
+def _boot_upper(base):
+    """The boot's closed body: egg-shaped sections from heel to toe, flat underneath."""
+    n, top, under = kit.dense(64, 24), kit.dense(40, 16), 6
+    V, F = [(0.0, base, HEEL)], []
+    for k in range(1, n):
+        z = HEEL + (TOE - HEEL) * (0.5 - 0.5 * math.cos(math.pi * k / n))
+        w, h = _foot([z])[:, 0]
+        a = np.pi * np.arange(top + 1) / top
+        V += [(w * math.cos(q), base + h * math.sin(q), z) for q in a]
+        V += [(-w + 2 * w * j / under, base, z) for j in range(1, under)]
+    V.append((0.0, base, TOE))
+    m = top + under
+    ring = lambda k, j: 1 + (k - 1) * m + j % m
+    for j in range(m):
+        F.append((0, ring(1, j + 1), ring(1, j)))
+        F.append((len(V) - 1, ring(n - 1, j), ring(n - 1, j + 1)))
+        F += [(ring(k, j), ring(k, j + 1), ring(k + 1, j + 1), ring(k + 1, j)) for k in range(1, n - 1)]
+    return Geo(V, F, 'gold')
+
+
+def _ankle_cuff():
+    """The statue's bulky anklet: a peaked cuff over the instep, a counter closing it at the heel and a
+    round boss on either side. It hides the joint between the greave and the boot."""
+    R, T = 0.062, 0.0068
+    d = lambda deg: math.radians(deg) * R
+    surf = _round([-0.46, -0.41, -0.36], [0.0555, 0.0610, 0.0600], [0.0830, 0.0690, 0.0620], [0.0600, 0.0640, 0.0620], R)
+    loop = outline(sym([(0, -0.404), (d(45), -0.427), (d(95), -0.450), (d(152), -0.446, 1), (d(152), -0.366, 1),
+                        (d(95), -0.374), (d(40), -0.362), (0, -0.336, 1)]))
+    counter = outline([(d(180), -0.466), (d(205), -0.452), (d(215), -0.418), (d(203), -0.380), (d(180), -0.366),
+                       (d(157), -0.380), (d(145), -0.418), (d(155), -0.452)])
+    geos = [chased_plate(surf, loop, T, [], bevel=0.0028, step=0.0030, inner='inner'),
+            plate_rim(surf, loop, 0.0068, 0.0028, 0.0024, T - 0.0007, 'trim'),
+            chased_plate(surf, counter, 0.0092, [], bevel=0.0036, step=0.0028, lift=0.0024, inner='inner'),
+            plate_rim(surf, counter, 0.0070, 0.0022, 0.0020, 0.0110, 'trim')]
+    for deg in (92, -92):
+        seat = surf.frame(d(deg), -0.412, T) @ M(r=(90, 0, 0))
+        ring = lathe([(0, -0.004), (0.0215, -0.004), (0.0225, 0.0015), (0.0200, 0.0055), (0.0160, 0.0045), (0, 0.0045)],
+                     seg=48, slot='trim')
+        geos += [ring.xform(seat), ellipsoid((0, 0.0040, 0), (0.0150, 0.0095, 0.0150), seg=36, rings=20).xform(seat)]
+    return geos
+
+
+def _heel_wing():
+    """One wing on the outer side of the ankle: three broad feathers cast as a single fan that rises
+    behind the boss, up and away from the heel."""
+    fan = outline([(-0.008, 0.020), (0.030, 0.092), (0.078, 0.156), (0.128, 0.204, 1), (0.124, 0.164), (0.112, 0.130, 1),
+                   (0.136, 0.134, 1), (0.128, 0.100), (0.106, 0.072, 1), (0.128, 0.066, 1), (0.104, 0.034), (0.054, 0.004),
+                   (0.004, -0.014)])
+    cuts = [([(0.012, 0.020), (0.060, 0.080), (0.112, 0.130)], 0.0034, 0.0030),
+            ([(0.014, 0.010), (0.058, 0.042), (0.106, 0.072)], 0.0034, 0.0030)]
+    cuts = [(kit.spline(path, False, 16), w, h) for path, w, h in cuts]
+    cupped = Surface(lambda x, y: np.stack([x, y, 0.006 - 1.1 * (x - 0.05) ** 2 - 0.35 * (y - 0.08) ** 2], axis=1))
+    geos = [chased_plate(cupped, fan, 0.0070, cuts, bevel=0.0032, step=0.0028),
+            plate_rim(cupped, fan, 0.0072, 0.0022, 0.0020, 0.0064, 'trim')]
+    back, up = np.array([0.42, 0.0, -0.907]), np.array([0.15, 0.989, 0.0])
+    F = np.eye(4)
+    F[:3, 0] = back
+    F[:3, 2] = np.cross(back, up) / np.linalg.norm(np.cross(back, up))
+    F[:3, 1], F[:3, 3] = np.cross(F[:3, 2], back), (0.063, -0.418, -0.012)
+    return [g.xform(F) for g in geos]
+
+
+def _at_ankle(geos):
+    return [g.xform(M(tuple(-v for v in ANKLE))) for g in geos]
+
+
+def boot(wing=True):
+    """The boot about its ankle joint, with or without the heel wing."""
+    base = SOLE + 0.015  # the body starts inside the sole instead of laying two caps on the same plane
+    spine = np.linspace(HEEL + 0.010, TOE - 0.012, 9)
+    foot = [(0, HEEL - 0.005)] + [(float(_foot([z])[0, 0]) + 0.005, z) for z in spine] + [(0, TOE + 0.007, 1)]
+    geos = [_boot_upper(base), FLAT.wrap(slab(outline(sym(foot)), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(
+        M((0.0, SOLE + 0.018, 0.0), (90, 0, 0)))]
 
     def instep(x, z):
-        height = rise * np.sqrt(np.clip(1 - (x / 0.056) ** 2 - ((z - zc) / zr) ** 2, 0.008, 1))
-        return np.stack([-x, base + height, z], axis=1)
+        w, h = _foot(z)
+        return np.stack([-x, base + h * np.sqrt(np.clip(1 - (x / w) ** 2, 0.008, 1)), z], axis=1)
 
     instep_surface = Surface(instep)
-    from .common import chased_plate, plate_rim
+    width = lambda z, share: share * float(_foot([z])[0, 0])
     for i in range(4):
-        z = 0.028 + i * 0.024
-        w = 0.049 - i * 0.003
-        lame = [(-w, z, 1), (0, z - 0.014), (w, z, 1), (w * 0.87, z + 0.021),
-                (0, z + 0.031, 1), (-w * 0.87, z + 0.021)]
+        z = 0.052 + i * 0.022
+        lame = [(-width(z, 0.86), z, 1), (0, z - 0.012), (width(z, 0.86), z, 1), (width(z + 0.020, 0.80), z + 0.020),
+                (0, z + 0.030, 1), (-width(z + 0.020, 0.80), z + 0.020)]
         loop = outline(lame)
         seat = -0.0008 - i * 0.0008
-        height = 0.013 - i * 0.0024
-        geos.append(chased_plate(instep_surface, loop, height - seat, [], bevel=0.0023,
-                                 step=0.0028, lift=seat))
+        height = 0.0125 - i * 0.0022
+        geos.append(chased_plate(instep_surface, loop, height - seat, [], bevel=0.0023, step=0.0028, lift=seat))
         geos.append(plate_rim(instep_surface, loop, 0.0055, 0.0014, 0.0015, height - 0.0008))
-    cap = [(-0.036, 0.107), (0, 0.121, 1), (0.036, 0.107), (0.027, 0.143),
-           (0.014, 0.160), (0, 0.165, 1), (-0.014, 0.160), (-0.027, 0.143)]
-    geos.append(chased_plate(instep_surface, outline(cap), 0.0078, [], bevel=0.0027,
-                             step=0.0034, lift=-0.004, slot='trim'))
-    # Upgraded fine=True heel feather (eliminates ~370 slivers on perneira_sapata!)
-    for g in feather(0.07, 0.04, curl=0.1, slot='trim', fine=True, tier='small'):
-        geos.append(g.xform(M((0.0, -0.44, -0.055), (-60, 0, 0))))
-    geos = [g.xform(M(tuple(-v for v in ANKLE))) for g in geos]
-    ob = blend.make_object(name, geos, parent=parent, sharp_deg=38.0)
-    blend.place(ob, M(ANKLE))
-    native.bmesh_repair(ob.data)
-    return ob
+    cap = sym([(0, 0.144, 1), (width(0.138, 0.82), 0.134), (width(0.156, 0.78), 0.156), (width(0.170, 0.62), 0.170), (0, 0.181, 1)])
+    geos.append(chased_plate(instep_surface, outline(cap), 0.0085, [], bevel=0.0027, step=0.0030, lift=-0.0040, slot='trim'))
+    return _at_ankle(geos + (_heel_wing() if wing else []))
+
+
+def anklet():
+    """The ankle cuff about the same joint: it takes half of the boot's turn."""
+    return _at_ankle(_ankle_cuff())
+
+
+def build_boot_hybrid(parent=None):
+    """The two parts that turn about the ANKLE pivot: the boot with its heel wing, and the anklet."""
+    for name, geos in (('perneira_sapata', boot()), ('perneira_tornozeleira', anklet())):
+        ob = blend.make_object(name, geos, parent=parent, sharp_deg=38.0)
+        blend.place(ob, M(ANKLE))
+        native.bmesh_repair(ob.data)
+
+
+def plain_greave():
+    """The greave as plain castings, for the forelegs of the totem's frame: the closed shell, the keeled
+    shin with its two scrolls and the calf plate."""
+    surf, keel, R = _greave_surfaces()
+    d = lambda deg: math.radians(deg) * R
+    T = 0.0065
+    shell = outline(sym([(0, -0.412, 1), (d(30), -0.398), (d(90), -0.396), (d(150), -0.378, 1), (d(150), -0.118, 1), (d(120), -0.092),
+                         (d(80), -0.044), (d(40), -0.014), (0, -0.006)]))
+    shin = outline(sym([(0, -0.398, 1), (0.026, -0.358), (0.028, -0.305), (0.035, -0.245), (0.048, -0.169), (0.049, -0.099),
+                        (0.041, -0.050), (0.024, -0.026), (0, -0.016, 1)]))
+    calf = outline([(d(136), -0.124, 1), (d(180), -0.112), (d(224), -0.124, 1), (d(224), -0.350, 1), (d(180), -0.372), (d(136), -0.350, 1)])
+    geos = [chased_plate(surf, shell, T, [], bevel=0.0024, step=0.0040, inner='inner'),
+            plate_rim(surf, shell, 0.0058, 0.0024, 0.0022, T - 0.0007),
+            _shin_shield(surf, keel, shin), plate_rim(keel, shin, 0.0080, 0.0020, 0.0021, 0.0134),
+            chased_plate(surf, calf, 0.0090, [], bevel=0.0030, step=0.0036, lift=0.0030, inner='inner'),
+            plate_rim(surf, calf, 0.0070, 0.0020, 0.0020, 0.0113)]
+    hook = [(17, -92), (25, -94), (29, -83), (23, -74), (13, -77), (7, -101), (10, -142), (20, -191), (21, -217), (16, -239), (9, -241), (6, -230), (11, -223)]
+    return geos + [_casting(keel, hook, 0.0136, 0.0036, side=side) for side in (1, -1)]
 
 
 def build_greave_rig(name='perneira_rig', include_boot=True):
@@ -435,9 +523,9 @@ def build_greave_rig(name='perneira_rig', include_boot=True):
 
     # 1. Base wraparound shell (Solidify -> inner lining + selective Bevel)
     shell_ctrl = [
-        (d(0), 0.085, 1), (d(14), 0.04), (d(40), -0.01), (d(80), -0.02), (d(120), -0.04), (d(150), -0.06, 1),
-        (d(150), -0.38, 1), (d(90), -0.405), (d(30), -0.41), (d(0), -0.44, 1), (d(-30), -0.41), (d(-90), -0.405),
-        (d(-150), -0.38, 1), (d(-150), -0.06, 1), (d(-120), -0.04), (d(-80), -0.02), (d(-40), -0.01), (d(-14), 0.04),
+        (d(0), -0.005), (d(40), -0.012), (d(80), -0.030), (d(120), -0.046), (d(150), -0.062, 1),
+        (d(150), -0.378, 1), (d(90), -0.396), (d(30), -0.398), (d(0), -0.412, 1), (d(-30), -0.398), (d(-90), -0.396),
+        (d(-150), -0.378, 1), (d(-150), -0.062, 1), (d(-120), -0.046), (d(-80), -0.030), (d(-40), -0.012),
     ]
     shell_loop = outline(shell_ctrl)
     _build_solid_beveled_plate(
@@ -454,8 +542,8 @@ def build_greave_rig(name='perneira_rig', include_boot=True):
 
     # 2. Front keeled shin shield (lofted inside base shell -> 0 coplanar overlap!) + Bézier rim
     shin_ctrl = sym([
-        (0, -0.423, 1), (0.026, -0.375), (0.028, -0.310), (0.035, -0.245), (0.048, -0.169),
-        (0.049, -0.099), (0.039, -0.043), (0.025, 0.005), (0, 0.054, 1),
+        (0, -0.398, 1), (0.026, -0.358), (0.028, -0.305), (0.035, -0.245), (0.048, -0.169),
+        (0.049, -0.099), (0.041, -0.050), (0.024, -0.026), (0, -0.016, 1),
     ])
     shin_loop = outline(shin_ctrl)
     _build_lofted_shin_shield('perneira_shin', surf, keel, shin_loop, parent=root)
@@ -474,12 +562,9 @@ def build_greave_rig(name='perneira_rig', include_boot=True):
     # 5. Sculpted side cheek wings (Solidify + Bevel + Bézier leaf rib & rim)
     _build_side_cheeks(surf, parent=root)
 
-    # 6. Ankle wing feathers (fine=True + BMesh sliver repair)
-    _build_ankle_wings(parent=root)
-
-    # 7. Articulated sabaton child at exact ANKLE pivot
+    # 6. The boot and the anklet, both turning about the ANKLE pivot
     if include_boot:
-        build_boot_hybrid('perneira_sapata', parent=root)
+        build_boot_hybrid(parent=root)
 
     bpy.context.view_layer.update()
     return root
@@ -591,6 +676,6 @@ def build_greave_object(name='perneira'):
             elif isinstance(data, bpy.types.Curve):
                 bpy.data.curves.remove(data)
 
-    build_boot_hybrid('perneira_sapata', parent=root)
+    build_boot_hybrid(parent=root)
     bpy.context.view_layer.update()
     return root

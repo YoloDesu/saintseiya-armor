@@ -11,6 +11,9 @@ radius in, so the tinted band is narrow and follows the outline.
 Box of Pandora, 23/12/2026: rivets and frames cast dark hexagons and rows of teeth on the flat plates
 under them, because the occlusion is baked per vertex and the plate's grid points fell at any distance
 from the castings. contact_rows() meshes the plate in rows parallel to their feet.
+
+Thigh guards of the totem, 23/12/2026: two non-manifold edges that only the exported file had. On the
+inside of a rim's corner the sections were 0.013 mm apart, less than the step of the file's grid.
 """
 import math
 import os
@@ -88,6 +91,34 @@ class FineEdge(unittest.TestCase):
         gaps = np.linalg.norm(np.diff(np.vstack([u, u[:1]]), axis=0), axis=1)
         self.assertLess(gaps.max(), self.STEP * 0.5 * 1.3)
         self.assertGreater(len(u), len(a))
+
+
+class RibbonCorners(unittest.TestCase):
+    """A rim that turns a corner of 1 mm radius, tighter than its own half-width."""
+
+    def rim(self, closed, detail=0.5):
+        side, turn = 0.05, np.linspace(0, math.pi / 2, 12)
+        corner = lambda cx, cy, a0: np.stack([cx + 0.001 * np.cos(a0 + turn), cy + 0.001 * np.sin(a0 + turn)], 1)
+        path = np.vstack([corner(side, side, 0), corner(-side, side, math.pi / 2),
+                          corner(-side, -side, math.pi), corner(side, -side, 1.5 * math.pi)])
+        saved = kit.DETAIL, kit.PREMIUM
+        kit.DETAIL, kit.PREMIUM = detail, True
+        try:
+            return kit.ribbon(path if closed else path[:30], 0.0028, 0.0024, closed=closed)
+        finally:
+            kit.DETAIL, kit.PREMIUM = saved
+
+    def test_no_two_points_are_closer_than_the_exported_grid_resolves(self):
+        for closed in (True, False):
+            for detail in (0.5, 1.35, 2.8):
+                rim = self.rim(closed, detail)
+                V, name = np.asarray(rim.V), f'closed={closed} detail={detail}'
+                sides = Counter(tuple(sorted(e)) for f in rim.F for e in zip(f, tuple(f[1:]) + (f[0],)))
+                gap = min(np.linalg.norm(V[a] - V[b]) for a, b in sides)
+                self.assertGreaterEqual(gap, kit.CROWD, f'{name}: {gap * 1000:.4f} mm')
+                self.assertEqual({n for n in sides.values()}, {2}, name)
+                self.assertEqual({i for f in rim.F for i in f}, set(range(len(V))), f'{name}: loose points')
+                self.assertEqual(len(V) - len(sides) + len(rim.F), 0 if closed else 2, f'{name}: not one closed surface')
 
 
 class ContactRows(unittest.TestCase):

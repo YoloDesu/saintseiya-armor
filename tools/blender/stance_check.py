@@ -1,6 +1,6 @@
-"""Checks that the Object form stands and shoots like a real centaur archer would: hooves on the
-ground, the centre of mass over them, hind legs jointed like a horse's, arms at full draw, and no
-piece running through another that it should clear.
+"""Checks that the Object form stands and shoots like a real centaur archer would: feet flat on the
+ground, the centre of mass over them, hind legs bent under the croup, arms at full draw, and no piece
+running through another that it should clear.
 
     node tools/qa/export-poses.mjs tmp/poses.json
     blender -b --factory-startup --python-exit-code 1 -P tools/blender/stance_check.py -- \\
@@ -27,8 +27,10 @@ CLEAR = [('elmo', 'manopla-d'), ('elmo', 'bracelete-d'), ('elmo', 'flecha'), ('e
          ('elmo', 'ombreira-e'), ('elmo', 'asa-e'), ('elmo', 'asa-d'), ('peitoral', 'bracelete-d'), ('peitoral', 'corda'),
          ('peitoral', 'bracelete-e'), ('asa-d', 'bracelete-d'), ('asa-d', 'manopla-d'), ('asa-e', 'bracelete-e'),
          ('asa-e', 'arco'), ('asa-d', 'estrutura'), ('asa-e', 'estrutura'), ('asa-e', 'dorsal'), ('asa-d', 'dorsal'),
-         ('saiote', 'coxal-d'), ('saiote', 'coxal-e'), ('saiote', 'cinturao'), ('saiote', 'peitoral'), ('arco', 'coxal-d'),
-         ('coxal-d', 'cinturao'), ('coxal-e', 'cinturao'), ('peitoral', 'estrutura'), ('cinturao', 'estrutura')]
+         ('saiote', 'coxal-d'), ('saiote', 'coxal-e'), ('saiote', 'cinturao'), ('saiote', 'peitoral'), ('saiote', 'estrutura'),
+         ('arco', 'coxal-d'), ('coxal-d', 'cinturao'), ('coxal-e', 'cinturao'), ('peitoral', 'estrutura'), ('cinturao', 'estrutura'),
+         ('dorsal', 'estrutura'), ('perneira-e', 'estrutura'), ('perneira-d', 'estrutura'), ('peitoral', 'ombreira-d'),
+         ('peitoral', 'ombreira-e'), ('ombreira-d', 'bracelete-d'), ('ombreira-e', 'bracelete-e')]
 
 
 def hull(points):
@@ -72,7 +74,7 @@ def main():
     placed = live.assemble(args.poses, os.path.abspath(args.glb), rebuild=[p for p in args.rebuild.split(',') if p])
     with open(args.poses, encoding='utf-8') as f:
         J = {k: np.array(v) for k, v in json.load(f)['archer'].items()}
-    from sagittarius.frame import STANCE
+    from sagittarius.frame import STANCE, archer
 
     world, soup, trees, area, first = {}, {}, {}, 0.0, np.zeros(3)
     for part, root in placed.items():
@@ -113,7 +115,7 @@ def main():
 
     # --- the ground
     legs = STANCE['legs']
-    feet = {'casco dianteiro': world['estrutura'], 'sapata traseira esq.': world['perneira-e'], 'sapata traseira dir.': world['perneira-d']}
+    feet = {'bota dianteira': world['estrutura'], 'bota traseira esq.': world['perneira-e'], 'bota traseira dir.': world['perneira-d']}
     contact = []
     for name, V in feet.items():
         y = float(V[:, 1].min())
@@ -123,17 +125,18 @@ def main():
     print(f'[stance]      centro de massa {np.round(com, 3).tolist()}')
     check('centro de massa dentro do apoio', margin(h, com[[0, 2]]), 0.03, 9, ' m')
 
-    # --- the horse's joints
+    # --- the hind legs
     for side in ('hindL', 'hindR'):
-        hip, stifle, hock, ankle = (np.array(legs[side][k], float) for k in ('hip', 'stifle', 'hock', 'ankle'))
-        check(f'{side}: joelho a frente do quadril', stifle[0] - hip[0], 0.08, 0.3, ' m')
-        check(f'{side}: jarrete atras do joelho', stifle[0] - hock[0], 0.1, 0.4, ' m')
-        check(f'{side}: angulo do joelho', angle(hip - stifle, hock - stifle), 95, 160, ' graus')
-        check(f'{side}: angulo do jarrete', angle(stifle - hock, ankle - hock), 115, 170, ' graus')
+        hip, stifle, ankle = (np.array(legs[side][k], float) for k in ('hip', 'stifle', 'ankle'))
+        check(f'{side}: joelho a frente do quadril', stifle[0] - hip[0], 0.02, 0.3, ' m')
+        check(f'{side}: pe atras do joelho', stifle[0] - ankle[0], 0.2, 0.5, ' m')
+        check(f'{side}: angulo do joelho', angle(hip - stifle, ankle - stifle), 95, 160, ' graus')
 
-    # --- the archer
-    aim = J['grip'] - J['nock']
-    aim /= np.linalg.norm(aim)
+    # --- the archer: the frame's arms and neck follow the joints the site poses its pieces on
+    here = archer()
+    for joint, p in J.items():
+        check(f'estrutura x site, {joint}', float(np.linalg.norm(here[joint] - p)), 0, 0.001, ' m')
+    aim = J['aim']
     fore = J['wristR'] - J['elbowR']
     line_y = J['nock'][1] + aim[1] * np.dot(J['elbowR'] - J['nock'], aim)
     check('antebraco da corda x flecha', angle(fore, aim), 0, 25, ' graus')
@@ -143,11 +146,10 @@ def main():
     check('giro do quadril', STANCE['hipTwist'], 0, 35, ' graus')
     check('giro do peito sobre o quadril', STANCE['twist'] - STANCE['hipTwist'], 0, 35, ' graus')
 
-    # --- clearances (a wing root sits in its socket on the frame's back plate, so only what lies
-    # beyond the socket counts there)
+    # --- clearances (a wing's root sits on the back plate, so only what lies beyond it counts there)
     for a, b in CLEAR:
         pairs = trees[a].overlap(trees[b])
-        if a.startswith('asa-') and b == 'estrutura':
+        if a.startswith('asa-') and b == 'dorsal':
             x, y, z = placed[a].matrix_world.translation
             root, (V, T) = np.array([x, z, -y]), soup[a]
             far = np.linalg.norm(V[T].mean(1) - root, axis=1) > 0.17

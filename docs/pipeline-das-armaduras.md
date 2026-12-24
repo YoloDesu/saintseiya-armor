@@ -2,16 +2,16 @@
 
 Como a armadura de Sagitário chegou ao estado atual e como repetir o processo nas outras onze. Este documento descreve o método, as convenções, os critérios de qualidade e os erros que já custaram tempo. O README cobre a instalação e os comandos; aqui fica o porquê.
 
-Estado de referência após o acabamento das peças vestidas de Sagitário clássico
+Estado de referência após a revisão das formas de Sagitário clássico (23/12/2026)
 
 | Item | Valor |
 | --- | --- |
-| Modelo completo | Clássica otimizada (tesselação adaptativa) com **4,07 milhões de triângulos e 9,88 MiB (10,36 MB)** (`3,63M` antes do acabamento da estrutura, da flecha e da caixa em 23/12/2026, seção 4.9; `10,46M` antes da otimização). GLB com Draco, posições em 16 bits, normais em 12. |
-| Modelo médio / leve | Clássica intermediária (`--medium`, `DETAIL 1,35`): 1,40 milhão e 4,69 MiB. Clássica leve (`DETAIL 2,8`): **1,04 milhão e 3,86 MiB (4,04 MB)**. A EX saiu do site em 17/12/2026. |
-| Build no Blender | cerca de **2 min** para os três níveis, em três processos ao mesmo tempo (RX 9070 XT, 23/12/2026). Só a geometria da estrutura leva 40 s no completo. |
-| Carga no site | cerca de **0,7 a 0,8 s** até o palco ficar pronto com o navegador já aquecido, e 2,4 s na primeira carga (`perf-benchmark.mjs`, 23/12/2026) |
-| Desempenho | 180 quadros/s até 1440p e **135 fps (Montada) / 131 fps (Objeto) em 4K HiDPI (`3840×2160`)** na RX 9070 XT. O modelo anterior, de 3,63 milhões, medido logo antes na mesma máquina, deu os mesmos números |
-| Testes | QA visual com 38 cenas, 19 testes unitários, auditoria de malha no build, verificação da postura do totem |
+| Modelo completo | Clássica com **3,27 milhões de triângulos e 7,42 MiB (7,78 MB)** depois da revisão das formas (seção 4.9): `4,07M` e 10,36 MB no `ad7bfd8`, `10,46M` antes da otimização. GLB com Draco, posições em 16 bits, normais em 12. |
+| Modelo médio / leve | Clássica intermediária (`--medium`, `DETAIL 1,35`): 1,05 milhão e 3,45 MiB. Clássica leve (`DETAIL 2,8`): **754 mil e 2,73 MiB (2,86 MB)**. A EX saiu do site em 17/12/2026. |
+| Build no Blender | cerca de **100 s** para os três níveis, em três processos ao mesmo tempo (`node tools/qa/build-all.mjs`, RX 9070 XT, 23/12/2026): o completo leva de 95 a 100 s, o médio 45 s e o leve 38 s. |
+| Carga no site | cerca de **0,7 a 0,8 s** até o palco ficar pronto com o navegador já aquecido, e 2,8 s na primeira carga (`perf-benchmark.mjs`, 23/12/2026) |
+| Desempenho | 180 quadros/s até 1440p e **143 fps (Montada) / 141 fps (Objeto) em 4K HiDPI (`3840×2160`)** na RX 9070 XT, com a máquina livre. O modelo de 4,07 milhões dava 135 e 131 fps na mesma máquina |
+| Testes | QA visual com 38 cenas, 21 testes unitários, auditoria de malha no build, verificação da postura do totem, teste de desmontagem |
 
 ## 1. O que se buscou
 
@@ -40,7 +40,8 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | `exp/pipeline-hibrido-blender` | Arquitetura híbrida (Fases 1–5) | Utilitários nativos (`armorkit/native.py`), auditoria em 3 estágios via Depsgraph/GLB (`armorkit/audit.py`), PoC híbrida da `perneira` clássica (`perneira_hybrid.py`) e 6 grupos reutilizáveis de Geometry Nodes (`armorkit/geonodes.py`); veja [`docs/experimento-pipeline-hibrido.md`](experimento-pipeline-hibrido.md). |
 | `exp/pipeline-hibrido-blender` | Otimização adaptativa e LODs | Auditoria de triângulos (`tools/qa/audit_triangles.py`), benchmarks multi-resolução com câmeras idênticas (`tools/qa/perf-benchmark.mjs`), simplificação seletiva adaptativa sem decimação global (`10,46M → 3,60M` tris, `-65,6%`, GLB `19,33 → 8,97 MiB`, 3 tiers LOD com `--medium`), zero perda visual e melhoria de `-75%` em arestas non-manifold pós-Draco; veja [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). |
 | `41f819a` a `2c1e528` | Sprint corretiva | EX removida; auditor com núcleo único e costuras Draco comprovadas, política PASS/WARNING/FAIL/NOT_CHECKED/KNOWN_EXCEPTION, contrato de nós, crista do arco da asa sem serrilhado e teste de desmontagem; veja [`docs/correcoes-revisao-727.md`](correcoes-revisao-727.md). |
-| 23/12/2026 | Postura do totem e acabamento completo | Centauro arqueiro refeito pela anatomia, com a postura numa fonte só (`stance.json`) e medida por `stance_check.py` (seção 4.8); estrutura, arco, flecha e caixa em `kit.premium` (seção 4.9); tabela de exceções da auditoria vazia. |
+| `ad7bfd8` | Postura do totem e acabamento completo | Centauro arqueiro com a postura numa fonte só (`stance.json`) e medida por `stance_check.py` (seção 4.8); estrutura, arco, flecha e caixa em `kit.premium` (seção 4.9); tabela de exceções da auditoria vazia. |
+| 23/12/2026 | Formas da clássica e do totem | Proporções medidas na estátua (seção 4.6.2): ombreira em calha, avental longo, coxa em duas placas, joelheira em escudo, perneira com panturrilha cheia, bota em bico, asa no calcanhar e asas de 11 penas. O totem segue o modelo 3D de referência e usa as mesmas formas nas quatro pernas (seções 4.7 e 4.8). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -61,9 +62,19 @@ tools/blender/
   build_pedestal.py      o pedestal do Santuário, comum a todas as armaduras (seção 7.1)
   qa_closeup.py          QA de close-up de uma peça, com e sem kit.premium: medidas e capturas (seção 4.9)
   live.py                iteração ao vivo no Blender aberto, pelo MCP do Blender (seção 8.1)
-tools/qa/viewer-shots.mjs   QA visual do site
+  stance_check.py        postura do totem e folga dos pares críticos (seção 4.8)
+  qa_crossings.py        todos os pares de peças que se cruzam numa forma (seção 8.4)
+  qa_coplanar.py         faces coincidentes à vista entre fundidos, as que podem piscar (seção 8.4)
+  qa_partmap.py          mapa de partes: que peça cada pixel de uma vista mostra (seção 8.4)
+  qa_occlusion.py        os canais da oclusão assada de uma peça, cada um sozinho (seções 6 e 8.4)
+  qa_nonmanifold.py      onde ficam as arestas não-manifold de um nó da GLB, e que fundidos se tocam ali (seção 8.4)
+  qa_sheet.py            folha de contato: capturas lado a lado, com o mesmo recorte (seção 8.4)
+tools/qa/build-all.mjs      os três níveis de uma vez, em três Blenders, para tmp/build (seção 8)
+tools/qa/check-all.mjs      as verificações sem navegador, todas ao mesmo tempo, e a publicação local das GLBs (seção 8)
+tools/qa/export-poses.mjs   poses do TypeScript em JSON, para montar as formas no Blender
+tools/qa/viewer-shots.mjs   QA visual do site (SHOT_JOBS=n divide as cenas entre n navegadores)
 tools/qa/perf-benchmark.mjs Benchmarks de carga, VRAM, frame time multi-resolução e diff visual de câmeras idênticas
-tools/qa/audit_triangles.py Auditoria de triângulos por peça, objeto, categoria de detalhe e arestas planas-curtas
+tools/qa/audit_triangles.py auditoria de triângulos por peça, objeto, categoria de detalhe e arestas planas-curtas
 tools/qa/glb_diff.py        triângulos por nó de dois GLBs: prova que só a peça certa mudou
 src/app/three/       visualizador (cena, materiais, passes, poses)
 src/app/cloths/<signo>/model/  poses, ordem de montagem, adaptador do GLB
@@ -76,7 +87,7 @@ O fluxo é sempre o mesmo: **código Python gera a malha no Blender → bake →
 
 - Cada peça é um nó raiz com o id da peça (`elmo`, `peitoral`, `asa`…). O site procura os nós pelo nome.
 - Só o lado esquerdo é modelado; o site espelha para o direito (`sided()` em `detailed.ts`).
-- Partes articuladas são filhos com nome próprio e origem na articulação: `asa_pena0..9`, `asa_sec0..6`, `asa_braco`, `ombreira_lames`, `perneira_sapata`, `caixa_tampa`, `caixa_frente`, `dorsal_encaixes`. O site os anima pelos canais `wings` e `draw`.
+- Partes articuladas são filhos com nome próprio e origem na articulação: `asa_pena0..4`, `asa_sec0..5`, `asa_braco`, `ombreira_calota`, `ombreira_lames`, `saiote_aba`, `saiote_placas`, `coxal_joelho`, `perneira_tornozeleira`, `perneira_sapata`, `caixa_tampa`, `caixa_frente`, `dorsal_encaixes`. O site os anima pelos canais `wings` e `draw` (seção 4.7).
 - O nome do material escolhe o acabamento no site: `gold`, `trim`, `pale`, `dark`, `gem` e `inner`. O site descarta os materiais do GLB e usa os seus. Os slots `marble` e `stone` (não metálicos, `blend.DIELECTRIC`) são do pedestal; um GLB de armadura que os traga falha na verificação.
 - `COLOR_0` carrega a oclusão assada (seção 6).
 - A estrutura da forma Objeto (`estrutura`) é modelada já nas coordenadas do mundo dessa forma; as demais peças são modeladas no próprio referencial e posicionadas pelas poses em TypeScript.
@@ -152,49 +163,84 @@ Regras que valem para todas as armaduras:
 Em Sagitário, pela estátua oficial, pelo modelo 3D de referência e pelas fotos de produto da Myth Cloth EX (frente, arqueiro de frente e de costas, closes do elmo e das ombreiras):
 
 - **Peito:** peitorais altos e quase planos (domos redondos parecem busto), com a voluta saindo do canto de cima do medalhão, correndo pelo topo da placa e enrolando o olho na ponta de fora, mais uma voluta pequena ao lado. O medalhão é um hexágono lapidado (topo estreito, chanfros íngremes, ponta funda embaixo), da largura de um peitoral, saliente, com borda dupla, duas volutas de olho alto e uma pá estreita apontando para baixo. Gola alta: uma lingueta sobe do medalhão até a garganta levando o oval com voluta em "6", e duas paredes se abrem em volta do pescoço até a mandíbula, baixas no V da frente.
-- **Abdome e cintura:** abdome em placa única com vinco central e duas nervuras curvas de segmento; cinto com fivela hexagonal lisa e plaquinhas quadradas; saiote pendendo abaixo do cinto, com duas volutas em S espelhadas em volta de um medalhãozinho hexagonal com botão, e a mesma voluta em S nas placas laterais.
-- **Costas:** placa lisa, só com a nervura da coluna, uma faixa curva na lombar e o friso sob a gola.
-- **Ombreiras:** meia-lua grossa que sobe da gola, passa por cima do ombro e termina numa ponta erguida na altura dos olhos, com a face inclinada para a frente (deitada, só se via a borda), aro saliente e uma voluta: olho na metade de fora e cauda correndo de volta até o pescoço. Embaixo, uma calota funda e redonda sobre o deltoide.
-- **Braços e pernas:** a voluta em S (gancho em cima, haste ondulada, olho embaixo) é o motivo do bracelete e do coxal. A joelheira é uma calota oval com aro concêntrico e espiral. A caneleira se abre larga sob o joelho, com duas volutas em S espelhadas e asas laterais curtas, e termina em ponta no meio da canela; a canela de baixo é lisa e fina, a panturrilha é fechada por três painéis e a sapata termina em bico.
-- **Capacete:** tiara aberta. Crista em pipa com quilha e lira de volutas, cerca de 10 cm acima da testa e com a ponta de baixo entre os olhos; barras retas na testa com uma voluta cada; de cada lado, um chifre alto com dente na borda de dentro, abrindo em V, e a guarda da face virando para dentro até um lóbulo na mandíbula. Fica 1,1× maior e 2,5 cm mais baixo que a cabeça do manequim, como na figura.
-- **Asas:** vestidas, o braço da asa sobe atrás do ombro e as penas, lâminas finas, pendem ao longo do corpo, abrindo um pouco nas pontas (canal `wings` em três poses: caixa, vestida e totem, ver `wingPose`).
+- **Abdome e cintura:** abdome em placa única com vinco central e duas nervuras curvas de segmento; cinto com fivela hexagonal lisa e plaquinhas quadradas; saiote pendendo abaixo do cinto: um avental em escudo que desce até a coxa, com duas volutas em S espelhadas em volta de um medalhãozinho hexagonal com botão, placas laterais em ponta com a mesma voluta e uma aba traseira lisa.
+- **Costas:** placa lisa, só com a nervura da coluna, uma faixa curva na lombar, o friso sob a gola e os dois encaixes redondos das asas.
+- **Ombreiras:** uma calha longa e curva que nasce ao lado da gola, cruza a frente e o alto do ombro e sobe até uma ponta arredondada, com uma faixa enrolada e grossa na borda da frente e o campo liso. Embaixo, uma calota lisa e funda sobre o deltoide, em nó próprio, e a braçadeira do bíceps.
+- **Braços e pernas:** a voluta em S (gancho em cima, haste ondulada, olho embaixo) é o motivo do bracelete. A coxa tem duas placas fechadas: um punho com a borda em bico sobre uma placa longa com um vinco suave na frente. O joelho é um escudo em pipa com um cabochão alto. Ele abraça a frente da perna até os lados, e atrás fica só o vão escuro. A canela tem a panturrilha cheia para trás, o tornozelo fino (0,6 da panturrilha), duas volutas em S espelhadas na frente e três painéis atrás. Ela termina numa tornozeleira larga, numa bota em bico e numa asa de três lâminas do lado de fora do calcanhar.
+- **Capacete:** tiara aberta. Crista central em lança com quilha e lira de volutas, menor que as duas asas laterais e com a ponta de baixo entre os olhos; testa com dois picos e uma voluta em cada um; de cada lado, uma asa alta com dente na borda de trás, abrindo em V, que desce como guarda da face até um lóbulo na mandíbula. Fica no tamanho da cabeça nas duas formas.
+- **Asas:** o braço sobe em arco atrás do ombro. Dele pendem 5 primárias, 6 secundárias e 6 coberturas, lâminas finas e lisas que se abrem em leque diagonal até a panturrilha. As posições nas três poses (caixa, vestida e totem) estão em `wing.json`, lido pelo Blender e pelo site (`wingPose`, canal `wings`).
 
-As penas em leque ficam só nas asas, nos tornozelos e no peitoral do cavalo.
+As penas em leque ficam só nas asas, no calcanhar e na cauda do totem.
 
 Espirais genéricas espalhadas por todas as placas deixam o modelo com cara de amador. Para as próximas: chifres e espirais em Áries, chamas e juba em Leão, garras e segmentos em Escorpião, e assim por diante, sempre a partir das referências.
 
 ### 4.6.1 Versão única: clássica
 
-Sagitário tem uma versão só, a **clássica**: o desenho original do anime, pela estátua em tamanho real (`geral_frente_estatua.png`, `geral_frente_exposicao.jpg`) e pelos modelos 3D de referência (`asas_costas_3d.png`, `luvas_punhos_serrados.png` e vistas 3D). Elmo com crista central em lança menor que as duas asas laterais chanfradas, peitoral com borda inferior em M sutil, ombreiras em camadas com calota lisa do deltoide e braçadeira de bíceps/tríceps, bracelete com bossas esféricas e caneluras, luvas anatômicas sem dedos (palma completa, nós facetados octogonais e mangas proximais abertas), asas de anjo em arco compacto atrás dos ombros com leque côncavo até a panturrilha, caneleira com quilha até o tornozelo e sapata redonda.
+Sagitário tem uma versão só, a **clássica**: o desenho original do anime, pela estátua em tamanho real (`geral_frente_estatua.png`, `geral_frente_exposicao.jpg`) e pelos modelos 3D de referência (`asas_costas_3d.png`, `luvas_punhos_serrados.png` e vistas 3D). Elmo com crista central em lança menor que as duas asas laterais chanfradas, peitoral com borda inferior em M sutil, ombreiras em calha com calota lisa do deltoide e braçadeira de bíceps/tríceps, bracelete com bossas esféricas e caneluras, luvas anatômicas sem dedos (palma completa, nós facetados octogonais e mangas proximais abertas), asas de anjo em arco atrás dos ombros com leque até a panturrilha, joelheira em escudo, perneira de panturrilha cheia e bota em bico com asa no calcanhar.
 
 - **A EX saiu em 17/12/2026.** De `9652250` a `727cf71` o site também oferecia a Myth Cloth EX, com o seletor **Versão** (`?versao=classica|ex`) e `build_sagittarius.py --variant`. Ela foi removida do site, do build e do código para concentrar o trabalho na clássica. O último estado dela (GLBs, construtores e o seletor) está no commit `727cf71`. Links antigos com `?versao=` abrem a clássica e perdem o parâmetro.
 - No Blender, as peças inteiras da clássica ficam em `sagittarius/classic.py` (elmo, ombreira e braçadeira de bíceps); as demais peças vestidas usam ramificações sob `kit.PREMIUM` (`torso.py`, `limbs.py`, `wings.py`). Arco, flecha, estrutura e caixa usam o modo desde 23/12/2026.
-- No site, `makeModel(detailed)` define a pose do elmo (no tamanho da cabeça), a pose da braçadeira de bíceps no Centauro (`lamesObjectPose` em `sagittarius.model.ts` e `LamesPose` em `detailed.ts`) e a cinemática das asas (`wingPose` em `detailed.ts`).
+- No site, `sagittarius.model.ts` define as juntas do portador (`B`), as do centauro (`C` e `stance.json`), as articulações dentro das peças (`JOINTS`, seção 4.7) e a cinemática das asas (`wingPose` em `detailed.ts`, com `wing.json`).
 - Uma armadura que um dia tenha duas versões pode recuperar o seletor e a troca no lugar (`ArmorViewer.swapModel`) do commit `9652250`.
 
-### 4.7 Reaproveitamento de peças na forma Objeto
+### 4.6.2 Proporções e formas gerais
 
-No totem, peças da vestimenta assumem outros papéis: a `dorsal` vira a sela e o `cinturao` vira a cilha do cavalo. Isso causou três problemas: a sela ficou escondida dentro do barril, a cilha ficou sob as lâminas e os encaixes das asas, levados junto para a sela, viraram calombos. Para evitar:
+O alvo combinado com o usuário em 23/12/2026 são as **formas**: silhueta, volumes e proporções o mais perto possível das referências. Uma réplica exata não é esperada, e os detalhes finos ele fará à mão. Por isso as placas novas têm o campo liso. Os ornamentos que já existiam ficaram, menos onde a forma da peça mudou.
 
-- Depois de qualquer mudança na estrutura, renderize a forma Objeto de vários ângulos e confira cada peça reaproveitada.
-- Detalhes que só fazem sentido numa forma ficam num nó filho e são escondidos pelo canal (`dorsal_encaixes` some quando `draw > 0,5`, ver `detailed.ts`).
+As medidas vêm da estátua em tamanho real, corrigidas pela perspectiva da foto. `H` é a altura do alto da cabeça à sola (cerca de 1,94 m no modelo) e `U`, a largura do peitoral (0,184 `H`).
+
+| Medida | Estátua | Onde fica no código |
+| --- | --- | --- |
+| Ombros, cinto e joelhos | 0,834, 0,63 e 0,325 `H` | `B`, em `sagittarius.model.ts` |
+| Ponta a ponta das ombreiras | 0,444 `H` (2,41 `U`) | `_crescent`, em `classic.py` |
+| Avental | 0,74 de largura por 0,85 de altura, em `U` | `skirt`, em `torso.py` |
+| Guarda da coxa | 0,55 `U` | `_thigh_plates`, em `limbs.py` |
+| Panturrilha | 0,31 do trecho joelho–sola | `LEG_SIDE`, `LEG_FRONT` e `LEG_BACK`, em `perneira_hybrid.py` |
+| Tornozelo | 0,6 da panturrilha | idem |
+| Asa do calcanhar | 0,4 (modelo 3D) a 0,6 (estátua) do trecho joelho–sola | `_heel_wing`, em `perneira_hybrid.py` |
+
+- **O tronco tem dois tamanhos.** As placas são modeladas no tamanho do centauro. Vestidas, aparecem a 0,84 (`FIT`): sem isso o tronco ficava 20 a 25% largo demais para as pernas. No totem o tronco fica inteiro, e as peças das pernas crescem 1,29 (coxa) e 1,38 (perneira) para manter a mesma proporção ao lado dele.
+- **O joelho e a tornozeleira se medem com a perna reta.** As placas da coxa e da canela passam por baixo do escudo: a face de dentro dele segue um arco de 88 mm de raio, com 5 a 7 mm de folga. Mudou `_thigh_plates` ou `_greave_surfaces`, meça a folga de novo nas seis pernas (duas vestidas e quatro do totem).
+- **A sola fica em y = 0.** A altura do tornozelo é a da sola (66 mm) vezes a escala vertical da perneira. Com a junta 2 cm acima, a armadura montada flutuava sobre o pedestal.
+
+### 4.7 As peças na forma Objeto
+
+O tronco do arqueiro usa as mesmas peças da Montada: elmo, peitoral, dorsal, cinturão, saiote, ombreiras, braceletes e manoplas. Os coxais armam as patas dianteiras e as perneiras, as traseiras. `frame.py` completa cada perna com as mesmas formas (`limbs._thigh_plates`, `limbs.knee`, `plain_greave`, `boot`, `anklet`), então as quatro pernas leem iguais, como no modelo 3D de referência. Até `ad7bfd8`, a dorsal virava sela, o cinturão virava cilha e as patas tinham cascos.
+
+Uma peça dobra onde o corpo dobra. As partes que cedem são filhos com origem na junta, e `JOINTS` (em `sagittarius.model.ts`) diz para onde cada uma vai no totem, pelo canal `draw`:
+
+| Nó | O que faz no totem |
+| --- | --- |
+| `ombreira_calota` | Acompanha parte do giro do braço erguido (60% no esquerdo, 90% no direito) |
+| `ombreira_lames` | Acompanha o braço inteiro |
+| `saiote_aba` | Deita sobre o dorso do cavalo (82°) |
+| `saiote_placas` | Abre sobre a coxa erguida (36°) |
+| `coxal_joelho` | É só o escudo do joelho; o núcleo escuro e os pinos (`limbs.hinge`) ficam no `coxal`. Gira metade da dobra, como a rótula de uma armadura de verdade, e recolhe contra a dobradiça até 22 mm (`kneeTuck`, no `stance.json`, vezes o seno da dobra). Sem recolher, o escudo flutuava na frente do joelho erguido: a folga que ele precisa com a perna reta sobra quando ela dobra |
+| `perneira_sapata` | Fica nivelada no chão, com a perneira inclinada |
+| `perneira_tornozeleira` | Gira metade do que a bota gira |
+| `dorsal_encaixes` | Some (`draw > 0,5`): as asas do totem têm raiz própria |
+
+- Depois de qualquer mudança na estrutura, renderize a forma Objeto de vários ângulos e confira cada peça.
+- Detalhes que só fazem sentido numa forma ficam num nó filho e são escondidos pelo canal.
 
 ### 4.8 Pose do totem
 
-O totem de Sagitário é um centauro arqueiro: três patas no chão e a dianteira direita erguida, tronco girado na cintura com o peito para o observador, cabeça mirando ao longo da flecha. A postura foi refeita em 23/12/2026 pela anatomia do cavalo e do arqueiro, com critérios medidos. Ela não copia uma imagem: o manifesto não tem referência do totem.
+O totem de Sagitário é um centauro arqueiro: três patas no chão e a dianteira direita erguida, o peito para a frente e o tiro cruzando o flanco esquerdo. A pose segue o modelo 3D de referência (`geral_lado_modelo3d.png`, `geral_frente_modelo3d.png` e `geral_costas_modelo3d.png`): barril curto, pernas grossas, perneiras traseiras na diagonal, botas no chão, bota da pata erguida apontando para baixo. As medidas tiradas da imagem de lado (0,004375 m por pixel) são o ponto de partida; o `stance_check.py` garante que ela fica em pé e atira.
 
-**Uma fonte só.** `src/app/cloths/sagittarius/model/stance.json` guarda cintura, giro, inclinação, mira, asas e as juntas das quatro patas. O site importa o arquivo e `frame.py` o lê. O antigo `TWIST`, repetido nos dois lados, não existe mais. A estrutura é modelada já na pose: mudou o JSON, reconstrua o GLB.
+**Uma fonte só.** `src/app/cloths/sagittarius/model/stance.json` guarda cintura, giro, inclinação, mira, asas e as juntas das quatro patas. O site importa o arquivo e `frame.py` o lê. A estrutura é modelada já na pose: mudou o JSON, reconstrua o GLB. Por dentro, o cavalo olha para `+x`; `facing` gira o totem inteiro no fim, para mostrar o peito e o arco à câmera padrão.
 
-| Critério (`stance_check.py`) | Antes | Agora | Limite |
-| --- | ---: | ---: | --- |
-| Centro de massa em relação ao apoio das patas | 10,3 cm fora | 4,8 cm dentro | 3 cm dentro ou mais |
-| Antebraço da corda contra a flecha | 76,5° | 22,0° | até 25° |
-| Cotovelo da corda acima da flecha | 23,1 cm | 8,0 cm | -1 a 10 cm |
-| Flexão do braço do arco | 39,3° | 16,5° | 5 a 25° |
-| Linha dos ombros contra a flecha | 16° | 17,1° | até 20° |
-| Giro da cintura | 70° numa junta | 28° no quadril e 30° no peito | até 35° em cada |
-| Pernas traseiras | colunas retas | joelho 14 e 20 cm à frente do quadril, jarrete 28 e 18 cm atrás do joelho | 8 a 30 cm e 10 a 40 cm |
-| Pares de peças que não podem se cruzar | não medido | 28 pares, nenhum cruzamento | 0 |
+| Critério (`stance_check.py`) | Medido | Limite |
+| --- | ---: | --- |
+| Altura das três solas no chão | 0 a 2 mm | até 6 mm |
+| Centro de massa em relação ao apoio das patas | 11 cm dentro | 3 cm dentro ou mais |
+| Antebraço da corda contra a flecha | 15,6° | até 25° |
+| Cotovelo da corda acima da flecha | 2,5 cm | -1 a 10 cm |
+| Flexão do braço do arco | 21,7° | 5 a 25° |
+| Linha dos ombros contra a flecha | 4,1° | até 20° |
+| Giro da cintura | 0° no quadril e 8° no peito | até 35° em cada |
+| Pernas traseiras | joelho 8 e 12 cm à frente do quadril, pé 35 e 33 cm atrás do joelho | 2 a 30 cm e 20 a 50 cm |
+| Juntas do arqueiro no Blender e no site | iguais | até 1 mm |
+| Pares de peças que não podem se cruzar | 36 pares, nenhum cruzamento | 0 |
 
 ```bash
 node tools/qa/export-poses.mjs tmp/poses.json
@@ -202,11 +248,12 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/stance_check.
 # --rebuild estrutura --detail 2.8 mede o código atual, antes do build completo (cerca de 20 s)
 ```
 
-- **A mudança de uma pose passa pelo `stance_check` antes da imagem.** Na revisão da cilha, uma busca numérica achou o encaixe certo e a pose recebeu as escalas com os eixos trocados. A captura parecia plausível; o verificador acusou 1.826 pares cruzados. Em `basisPose`, a primeira escala segue o eixo `x` da peça, que na cilha é a vertical do cavalo.
-- As asas abrem em V para trás (`wingSweep`) e sobem 34° (`wingRise`). Elas giram com o peito e não herdam a inclinação do tronco. Mais baixas, atravessam a garupa, a cauda e a sela.
-- Os braços são resolvidos por alcance de dois ossos (`elbowFor`, braço 0,31 m e antebraço 0,26 m). A mão do arco fecha na empunhadura e a da corda ancora ao lado do maxilar, do lado do observador, com o cotovelo na linha da flecha.
-- A distância da corda (`BOW.draw`, escala 1,15 do arco) tem de caber no braço do arco. Os testes `draws the bow like an archer` e `shares the turn of the waist and joints the hind legs like a horse` conferem isso sem o Blender.
-- A linha do ventre (`tuck`, em `frame.py`) é mais funda no peito, onde passa a cilha, e sobe para o flanco. Com o ventre raso, a cilha pendia 6 cm abaixo do corpo como um aro solto.
+- **A mudança de uma pose passa pelo `stance_check` antes da imagem.** Uma captura pode parecer plausível com mais de mil pares de faces cruzados.
+- As asas pendem das costas do arqueiro como na Montada, abertas para trás (`wingSweep`) e a 0,78 do tamanho (`wingScale`), com as pontas acima das pernas.
+- Os braços são resolvidos por alcance de dois ossos (`elbowFor`, braço 0,31 m e antebraço 0,26 m). A mão do arco fecha na empunhadura, a flecha apoia sobre ela (`arrowRest`) e a mão da corda ancora sob o maxilar.
+- A distância da corda (`BOW.draw`, escala 1,15 do arco) tem de caber no braço do arco, e o arco do site (`BOW`) tem de bater com `draw` e `arrowRest` da postura. Os testes de `sagittarius.model.spec.ts` conferem isso, as pernas e as solas sem o Blender.
+- A coxa erguida sai de baixo do saiote em curva (`_muscle`). Reta, atravessava o avental.
+- A linha do ventre (`tuck`, em `frame.py`) é mais funda no peito e sobe para o flanco.
 
 ### 4.9 Acabamento de close-up (`kit.premium`)
 
@@ -238,6 +285,8 @@ Custo no peitoral clássico: de 443 mil para 603 mil triângulos (+36%), +0,19 M
 
 #### Peças vestidas da clássica
 
+Registro da lapidação de `31f1f1c` a `a62ddc6`. As formas mudaram depois, em 23/12/2026: para a ombreira, o saiote, a dorsal, o coxal, a perneira e a asa valem as seções 4.6 e 4.6.2, e as medidas da subseção "Revisão das formas", mais abaixo.
+
 A referência principal é `geral_frente_estatua.png` (com `geral_frente_exposicao.jpg`, `asas_costas_3d.png` e `luvas_punhos_serrados.png` para a silhueta completa das asas de anjo e das luvas sem dedos). As vistas do modelo 3D completam as partes ocultas na foto. Mantivemos os eixos de articulação e as poses. O peitoral (escudo de sete lados com duplo C e dardo facetado, gola contínua em U com oval central, volutas largas no busto, borda inferior em **M sutil** e abdome encaixado no cinturão), o conjunto do ombro e braço superior (calota lisa do deltoide sob a meia-lua em camadas e braçadeira envolvente de bíceps/tríceps com guarda lateral escalonada alinhada ao osso do úmero nas duas formas), o bracelete (bossas esféricas do cotovelo, guarda lateral facetada com rebite, faixas horizontais, caneluras verticais e punho escalonado), a manopla (luva anatômica completa cobrindo dorso, palma e base do polegar nas formas Montada e Objeto, com punho oval encaixado no bracelete, escudo dorsal emoldurado, quatro nós dos dedos facetados octogonais e mangas proximais curtas e abertas deixando apenas os dedos para fora), o elmo (crista frontal em lança mais baixa que as duas asas laterais com quilha facetada e volutas barrocas em lira, testa com picos triangulares e ondas em relevo, asas laterais altas duplamente chanfradas integradas às guardas da face e lóbulos pentagonais do maxilar), as asas em formato de anjo (arco superior compacto e arredondado atrás dos ombros ligeiramente acima das ombreiras, manto duplo de coberturas com raízes embutidas sob o arco e abertura de transição na cintura, e dez primárias esguias em leque diagonal côncavo até o meio/baixo da panturrilha deixando as costas centrais livres), além dos contornos das demais placas, foram ajustados diretamente pelas referências. As áreas polidas que aparecem lisas na foto perderam rebites e linhas de painel que cruzavam as placas superiores.
 
 Resultados de `qa_closeup.py` antes do Draco, em `DETAIL=0.5`. A segunda coluna conta arestas abertas / não manifold na malha anterior. As duas contagens e os triângulos degenerados ficaram em **zero** nas onze peças vestidas revisadas. A área mede proximidade abaixo de 0,04 mm entre superfícies quase paralelas e inclui contatos internos.
@@ -260,7 +309,7 @@ Na perneira, quase toda a área residual fica entre a quilha e a casca; na manop
 
 Medição histórica (`a62ddc6`, modelo de 10 milhões de triângulos, auditor anterior à correção da seção 8.3): depois da compressão, nos 32 nós das peças vestidas revisadas, `glb_geometry_audit.py` registrou 11 triângulos degenerados no completo (5 no peitoral, 2 no elmo, 2 no coxal e 2 na perneira; todos os 19 nós da asa, ombreira, braçadeira de bíceps, bracelete e manopla em zero) e nenhum no leve. Esses nós têm zero normais nulas e zero arestas com orientação invertida nos dois níveis. A contagem de normais de canto contrárias à face ficou em 188 no completo (0 na manopla, na braçadeira de bíceps e no bracelete; 7 nos 19 nós da asa; 8 na ombreira; 19 no peitoral; 50 no elmo) e 20 no leve (0 na manopla e nos 19 nós da asa; 7 no elmo). As quatro normais nulas do arquivo completo já existiam em `estrutura_pernas`, fora das peças vestidas.
 
-#### Estrutura, arco, flecha e caixa (23/12/2026)
+#### Estrutura, arco, flecha e caixa (`ad7bfd8`)
 
 As quatro peças que faltavam. Com elas, a tabela de exceções da auditoria (seção 8.3) ficou vazia. Nenhuma imagem de referência foi usada nesta etapa: as formas novas (guarda da coxa, joelheira traseira, volutas e constelação da porta) são ornamento original. As contagens são de `qa_closeup.py` no modo de close-up, antes e depois das correções na peça.
 
@@ -268,10 +317,19 @@ As quatro peças que faltavam. Com elas, a tabela de exceções da auditoria (se
 | --- | ---: | ---: | --- |
 | Arco | 0 → 0 | 0 → 0 | Já saía limpo. Só ligou o modo; a malha não mudou. |
 | Flecha | 88 → 35 | 565,1 → 0 | As duas metades da lâmina terminam no plano médio em vez de se sobreporem, e o friso das penas fica mais recuado que a ponta. |
-| Caixa | 6.404 → 0 | cerca de 105.700 → 19,0 | Filetes e molduras com canto arredondado (`_border`), painéis encaixados na base e nas laterais, relevo recomposto dentro da moldura, volutas em linha contínua, sulcos do relevo com fileiras-guia, coxas do centauro como placas próprias e a constelação de Sagitário no canto vazio. Rebites e argolas redondos em vez de octogonais, e chapas com fileiras de contato para a oclusão (seção 6). |
+| Caixa | 6.404 → 0 | cerca de 105.700 → 19,0 | Filetes e molduras com canto arredondado (`turned`), painéis encaixados na base e nas laterais, relevo recomposto dentro da moldura, volutas em linha contínua, sulcos do relevo com fileiras-guia, coxas do centauro como placas próprias e a constelação de Sagitário no canto vazio. Rebites e argolas redondos em vez de octogonais, e chapas com fileiras de contato para a oclusão (seção 6). |
 | Estrutura | não medida → 41 | cerca de 27.700 → 113,2 | Modelada na nova pose, com lâminas fechadas na cintura e no ventre, guarda da coxa em chama, joelheira canelada nas patas traseiras, garupa cheia e ventre com linha de cavalo. |
 
-Arestas abertas, não-manifold e trocadas estão em **zero** nas quatro, nos três níveis de detalhe. Antes, no modo padrão, a estrutura tinha 1.004 abertas e 1.103 não-manifold, e a caixa, 145 e 274. O que resta de autointerseção são de 12 a 35 pares por friso, dentro do próprio metal, nos vértices das chamas e das penas. A estrutura inteira leva mais de um minuto e meio no script, então os números finais dela somam treze grupos medidos em paralelo (`_barding`, `_waist`, `_flank`, `_haunch`, `_stifle_cop`...), com uma perna de cada par.
+Arestas abertas, não-manifold e trocadas estão em **zero** nas quatro, nos três níveis de detalhe. Antes, no modo padrão, a estrutura tinha 1.004 abertas e 1.103 não-manifold, e a caixa, 145 e 274. O que resta de autointerseção são de 12 a 35 pares por friso, dentro do próprio metal, nos vértices das chamas e das penas. A estrutura inteira leva mais de um minuto e meio no script, então os números finais dela somam treze grupos medidos em paralelo (`_barding`, `_waist`, `_flank`, `_haunch`, `_stifle_cop`...), com uma perna de cada par. As pernas e a garupa descritas aqui já foram trocadas (seções 4.7 e 4.8).
+
+#### Revisão das formas (23/12/2026)
+
+As peças que mudaram de forma e as cinco partes novas da estrutura (as duas canelas, a coxa, a gola e a cintura) passaram pelo `qa_closeup.py` no modo de close-up, com as capturas no estúdio e na zebra. Aberturas, arestas não-manifold ou trocadas, componentes invertidos e triângulos degenerados: **zero** em todas. Sobram autointerseções minúsculas nos cantos vivos, dentro do metal (elmo 216 pares, núcleo escuro do braço 109, peitoral 86, saiote 45, dorsal 22), e nenhuma face coincidente à vista na armadura vestida.
+
+Três lições desta revisão:
+- **`fine_edge` onde a borda da placa fica à mostra.** Numa placa em relevo sem friso por cima, o reflexo ao longo da borda sai em dentes (faixa da ombreira, asa do elmo, crista e fivela do cinto). `fine_edge=True` resolve, desde que os cantos do contorno sejam arredondados: num canto vivo ele faz bolhas, e o chanfro sai lascado. Passe o contorno por `turned` com raio maior que 4/3 do chanfro (fivela e tachas do cinto).
+- **O arquivo exportado tem um passo de até 0,02 mm.** Pontos mais próximos que isso podem cair no mesmo lugar, e o build passa ou reprova por sorte. `_ribbon_fine` une os pontos a menos de 0,05 mm (`CROWD`) no lado de dentro dos cantos e começa as pontas afinadas na primeira seção que o arquivo distingue.
+- **Meça as peças montadas, não só cada uma.** As interseções entre peças apareceram nas poses: a coxa erguida contra o saiote, a joelheira contra a guarda, a calota contra o braço. O `stance_check.py` cobre os pares críticos do totem.
 
 #### Roteiro para converter a próxima peça
 
@@ -300,10 +358,12 @@ Técnicas consolidadas na lapidação final de Sagitário clássico que se aplic
 - **Luvas sem dedos anatômicas (`_statue_glove` em `limbs.py`):** para evitar o aspecto de "canudos soltos dentro de um sino", afine a espessura dorso–palma até a ponte dos nós (~30–32 mm internos), eleve a prega palmar 8–10 mm acima da linha dorsal dos nós (anatomia real da mão) e construa mangas proximais em superelipse facetada (dorso chato chanfrado + palma redonda) quase encostando entre si, com três septos interdigitais internos (`inner`) fechando o vão entre dedos. Afile a raiz embutida da manga (`sv < 0,22`) e limite o avanço interno (`L_in ~ 4–5 mm`) para que o giro dos dedos não vaze lascas nas bordas laterais do indicador e do mindinho.
 - **Facetas nítidas em peças pequenas (nós dos dedos, cristas, gemas):** `lathe(..., seg=8)` com sombreamento suave arredonda os cantos de 45° e vira uma esfera lisa. Para facetas planas e reflexos nítidos na zebra sem quebrar normais, gere anéis poligonais com **micro-chanfros explícitos em cada vértice** (ex.: 3 pontos por quina -> 24 vértices/anel no octógono) e, em quilhas de elmo, use micro-arredondamento de 2–3 passos no fio.
 - **Fundido único multi-material (`Geo(..., fslot=...)`):** em peças com anéis de acabamento ou forro interno (punho da luva + friso, nós octogonais aro + domo, mangas abertas ouro + `trim` + `inner`), atribua slots por face num único sólido fechado manifold em vez de empilhar dois `lathe` concêntricos. Isso elimina interseções internas, reduz sobreposição coplanar e limpa o bake de AO.
-- **Asas e plumagens em arco (`_statue_wing_arm`, `_statue_feather`, `classic_arch` em `wings.py` e `detailed.ts`):**
-  - **Raízes embutidas (`root_tuck`):** nunca apoie penas de cobertura diretamente sobre a face externa do arco — as bases cortadas em `s = 0` aparecem como degraus quadrados em close-up. Afile o início da pena (`sin(...)` em `s < 0,12`), embuta a raiz para dentro do núcleo do arco com um deslocamento gaussiano (`root_tuck * exp(-(s / 0,18)^2)`) e escalone `Z` + inclinação (`shingle` em yaw/pitch) entre penas vizinhas.
-  - **Silhueta de anjo em duas formas:** combine um arco estrutural compacto atrás do ombro (`classic_arch`, espelhado em `wings.py`, `detailed.ts` e `build_sagittarius.py`), ângulos de raiz mais verticais no terço superior e curvatura progressiva na metade inferior (`s^2,65`). Na Montada, a parte superior fica compacta com transição marcada na cintura e leque diagonal aberto até a panturrilha; na forma Objeto, a mesma curvatura vira elevação graciosa nas pontas sem bater no totem.
-- **Peça acoplada a segmento articulado sem criar nó raiz novo (`LamesPose`):** braçadeiras de bíceps/tríceps ou guardas de ombro móveis podem viver como nó filho (`ombreira_lames`) e ser reposicionadas na forma Objeto interpolando translação e quatérnio local (`aimPose` ao longo do úmero em `lamesObjectPose`) pelo canal `draw`, preservando o contrato de nós e a compatibilidade com a versão EX.
+- **Asas em arco (`_statue_wing_arm` e `blade`, em `wings.py`; posições em `wing.json`):**
+  - **Lâmina de forma simples:** duas faces planas de cada lado de uma espinha, bordas paralelas e ponta cortada em diagonal. Cada pena gira 15° em torno da própria espinha (`tilt`), e assim uma fileira se sobrepõe como telhas sem se atravessar.
+  - **Raiz escondida no braço:** a origem de cada pena fica sobre a linha do braço, a raiz é cortada na inclinação dele (`slant`) e as coberturas entram no metal (`tuck`). Raízes apoiadas na face externa aparecem como degraus quadrados de perto.
+  - **A ordem das fileiras vale até a raiz:** de trás para a frente, cobertura, secundária e primária. Quando só a cobertura entrava no braço, ela mergulhava por baixo da secundária, que aparecia como uma aba reta entre a cobertura e o braço. Por isso a secundária também entra (`tuck` de 20 mm; a cobertura de trás, 30 mm). Confira de trás e de cima, nas duas formas, porque no totem as penas giram mais.
+  - **Uma tabela de posições:** `wing.json` guarda, por pena, a raiz, o comprimento, a largura, a curva e o ângulo em cada forma. O Blender e o site leem o mesmo arquivo; para redesenhar a silhueta, mexa ali.
+- **Partes que dobram dentro de uma peça (`JOINTS`):** braçadeira, calota, joelheira, tornozeleira e placas do saiote vivem como nós filhos, com origem na junta. Uma tabela só (peça, nó, posição e giro no totem) as anima pelo canal `draw`, sem criar peça nova nem código por peça (`jointed`, em `detailed.ts`). `export-poses.mjs` exporta a mesma tabela para o Blender.
 
 ### 4.11 Arquitetura híbrida (nativo + Geometry Nodes)
 
@@ -324,10 +384,10 @@ O `armorkit` combina três camadas complementares — escolha a camada que resol
 
 - O Cycles (GPU quando houver) assa dois AO por vértice: próximo (0,010 m), para sulcos e frestas, e distante (0,11 m), para o interior das cascas. A convexidade das arestas é calculada à parte.
 - `COLOR_0`: R = AO próximo, G = AO distante, B = convexidade.
-- Cada grupo é assado sozinho, porque as peças são construídas sobrepostas na origem. Filhos articulados (penas, tampa, porta, lâminas) são assados isolados, porque se movem no site. `TOGETHER` lista as montagens rígidas assadas juntas (`estrutura`, `perneira`).
+- Cada grupo é assado sozinho, porque as peças são construídas sobrepostas na origem. Filhos articulados (penas, tampa, porta, lâminas) são assados isolados, porque se movem no site. `TOGETHER` lista as montagens assadas juntas, cujas partes continuam encostadas mesmo quando giram um pouco (`estrutura`, `perneira`, `coxal`, `saiote`).
 - Os valores são quantizados em 64 níveis. O exportador grava as cores como inteiros de 16 bits que o Draco não quantiza; sem isso o GLB passava de 11 MB.
-- O AO por vértice só tem a resolução da malha. A faixa de contato que um relevo projeta na placa é mais estreita que o espaçamento dos vértices (cerca de 1 mm), e o GPU a desenhava como dentes que seguem a triangulação, em volta de cada voluta e na borda do medalhão. `soften_near` faz três passes de média com os vizinhos no AO próximo: a faixa vira uma lavagem suave, e os sulcos, de malha densa, continuam nítidos. A sombra de contato fina vem do GTAO. Vértices enterrados sob outra fundição (`fill_buried`) herdam o AO dos vizinhos visíveis.
-- `soften_near` só trata o AO próximo. Numa chapa plana de grade larga (7 a 13 mm nos painéis da caixa), o AO distante também falha: um vértice bem ao pé de um rebite sai quase preto, o seguinte sai claro, e o shader eleva o valor ao quadrado. O resultado é um hexágono escuro em volta de cada rebite e uma fileira de dentes ao longo da moldura. `kit.contact_rows` resolve isso na malha: uma fileira de pontos paralela ao pé de cada fundido, mais uma grade fina só até 9 mm dele. Na caixa custou cerca de 95 mil triângulos no completo, já com os rebites refeitos; uma grade fina larga em volta dos fundidos, a primeira tentativa, custava 340 mil e passava do orçamento. Para ver um canal sozinho, ligue o atributo de cor a uma emissão no Blender: no R tudo parecia certo, e o defeito estava no G.
+- O AO por vértice só tem a resolução da malha. A faixa de contato que um relevo projeta na placa é mais estreita que o espaçamento dos vértices (cerca de 1 mm), e o GPU a desenhava como dentes que seguem a triangulação, em volta de cada voluta e na borda do medalhão. `wash` trata isso nos dois canais. Primeiro `fill_pits` levanta cada vértice até o segundo mais escuro dos vizinhos na mesma face, o que apaga manchas de um vértice só; depois `soften` faz três passes de média. A faixa vira uma lavagem suave. Os dois canais só fazem média entre vértices da mesma face (dobra menor que 10°): no distante, para o escuro do interior de uma casca não vazar para a borda iluminada; no próximo, para o fundo escuro de um sulco gravado ficar dentro dele. Com a média atravessando as paredes do sulco, o escuro se espalhava pelo campo ao lado até onde a grade alcançava, e os sulcos do arco saíam com uma fileira de dentes de cada lado. No peitoral e na ombreira a troca não muda nada visível. A sombra de contato fina vem do GTAO. Vértices enterrados sob outra fundição (`fill_buried`) herdam o AO dos vizinhos visíveis.
+- Suavizar não basta numa chapa plana de grade larga (7 a 13 mm nos painéis da caixa): um vértice bem ao pé de um rebite sai quase preto, o seguinte sai claro, e o shader eleva o valor ao quadrado. O resultado é um hexágono escuro em volta de cada rebite e uma fileira de dentes ao longo da moldura. `kit.contact_rows` resolve isso na malha: uma fileira de pontos paralela ao pé de cada fundido, mais uma grade fina só até 9 mm dele. Na caixa custou cerca de 95 mil triângulos no completo, já com os rebites refeitos; uma grade fina larga em volta dos fundidos, a primeira tentativa, custava 340 mil e passava do orçamento. Para ver um canal sozinho, ligue o atributo de cor a uma emissão no Blender: no R tudo parecia certo, e o defeito estava no G. `tools/blender/qa_occlusion.py` faz isso numa peça: assa como o build e põe lado a lado os dois canais assados e os dois depois do `wash` (seção 8.4).
 - No site, os limites contam: `occNear` nunca abaixo de 0,25 e `occFar` nunca abaixo de 0,2 (seção 10).
 
 ## 7. Renderização no site
@@ -359,6 +419,19 @@ blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_pedesta
 
 ## 8. Qualidade e testes
 
+**O ciclo inteiro em cerca de 5 minutos.** Com o código pronto, três comandos cobrem os passos 2, 3, 5 e 6 abaixo:
+
+```bash
+git show HEAD:public/models/sagittarius-classic.glb > tmp/build/head.glb             # o antes, uma vez por commit
+git show HEAD:public/models/sagittarius-classic-lite.glb > tmp/build/head-lite.glb
+node tools/qa/build-all.mjs                            # os três níveis em três Blenders, para tmp/build (cerca de 100 s)
+node tools/qa/check-all.mjs --publish --base tmp/build/head.glb --expect <nós> \
+     --base-lite tmp/build/head-lite.glb --expect-lite <nós>   # publica e roda 7 verificações (cerca de 20 s)
+SHOT_JOBS=7 node tools/qa/viewer-shots.mjs tmp/qa     # as 38 cenas em sete navegadores (cerca de 80 s)
+```
+
+O `build-all.mjs` resume cada build (triângulos, auditoria dos estágios, orçamento) e guarda o log inteiro em `tmp/build/build-<nível>.log`; nunca escreve em `public/models`. O `check-all.mjs --publish` copia o completo e o leve para `public/models`, exporta as poses e roda ao mesmo tempo os diffs de nós, a postura do totem, as suítes do auditor e do kit, os testes unitários e o build do site, com os logs em `tmp/check/`. Os dois acham o Blender sozinhos (`tools/qa/blender-path.mjs`; `BLENDER=<caminho>` escolhe outro). Isso não substitui o olhar: depois das cenas, monte folhas de contato com `qa_sheet.py`, antes e depois lado a lado, e olhe uma por uma. O teste de desmontagem e o benchmark de desempenho ficam de fora porque disputam a placa de vídeo: rode-os depois, com a máquina livre (passo 6 e seção 8.2).
+
 Toda iteração passa por estas etapas, nesta ordem:
 
 1. **Prévias por peça** no Blender, já com o bake:
@@ -366,12 +439,12 @@ Toda iteração passa por estas etapas, nesta ordem:
 2. **Auditoria em 3 estágios com uma política só (seção 8.3).** O build audita a geometria base e a avaliada pelo `Depsgraph` antes do bake, inclusive a pilha não destrutiva da perneira híbrida antes da fusão, e depois a GLB exportada e decodificada, com o contrato de nós. A GLB sai num arquivo `.staged.glb` e só substitui o destino quando o resultado não é FAIL. Nas peças em desenvolvimento, use `qa_closeup.py --shots` (5 modos: `studio`, `clay`, `matcap`, `zebra`, `wireframe`) e `live.audit(root)` no Blender MCP. As capturas da zebra lado a lado não podem mostrar dobras. A suíte de regressão do auditor roda com `blender -b --factory-startup --python-exit-code 1 -P tools/blender/tests/test_audit.py`.
 3. **Verificação do GLB** (`verify_glb`): nós exigidos, hierarquia das partes articuladas, materiais, Draco e `COLOR_0` em todas as primitivas. O estágio 3 compara ainda o grafo inteiro com `sagittarius/glb_contract.json`. Depois, `python tools/qa/glb_diff.py tmp/antes.glb public/models/<glb> --expect <nós>` confirma que só os nós esperados mudaram (o antes sai de `git show HEAD:public/models/<glb>`).
 4. **Renders de montagem** das formas Objeto e Montada a partir do GLB exportado, inclusive de perto (enquadramento por caixa) e de costas.
-5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 38 cenas, incluindo a clássica inteira, as costas nas duas formas, o perfil do centauro e os closes das peças (inclusive emblema do peito, punho externo do bracelete, dorso da manopla, estrutura, arco, flecha e porta da caixa). Para terminar em menos tempo, divida as cenas em três ou quatro processos com `SHOT_ONLY`; os quadros por segundo medidos em paralelo não servem de comparação. O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
+5. **QA visual do site** com `npm run build && node tools/qa/viewer-shots.mjs tmp/qa`. São 38 cenas, incluindo a clássica inteira, as costas nas duas formas, o perfil do centauro e os closes das peças (inclusive emblema do peito, punho externo do bracelete, dorso da manopla, estrutura, arco, flecha e porta da caixa). Para terminar em menos tempo, `SHOT_JOBS=7` divide as cenas entre sete navegadores (cerca de 80 s em vez de 4 a 5 min); os quadros por segundo medidos em paralelo não servem de comparação. Uma cena que não carrega ou trava (com vários navegadores, a placa às vezes para de desenhar num deles) é repetida uma vez no fim e só então conta como falha. O script falha com erro de página, armadura ausente ou "fireflies", e informa o tempo de carga e os quadros por segundo.
    - `SHOT_ONLY=classica-perto,montada node tools/qa/viewer-shots.mjs <pasta>` roda só essas cenas.
    - Uma cena com `focus: '<peça>'` abre o site com `?debug=1` e enquadra a peça pelo "focar componente…" do painel, que some da captura com o resto da interface. As setas e o zoom só giram em volta do alvo fixo na cintura, então não servem para enquadrar o peito.
    - **Antes e depois no próprio site.** O servidor de QA lê os modelos de `public/models/` e a aplicação de `dist/`. Capture a referência antes de substituir o GLB em `public/models/`. Repita as mesmas cenas em outra pasta após a troca. Recompile para atualizar também os modelos distribuídos em `dist/`.
 6. **Testes unitários**: `npm test -- --watch=false`. **Desmontagem**: `node tools/qa/perf-benchmark.mjs --label motion --out tmp/motion --motion` (seção 8.3).
-7. **Comparação lado a lado** com as capturas da iteração anterior, sempre no mesmo ângulo.
+7. **Comparação lado a lado** com as capturas da iteração anterior, sempre no mesmo ângulo (`qa_sheet.py`, seção 8.4).
 
 **Diagnóstico de artefatos.** Quando algo parecer errado no site, abra `/?debug=1` antes de mexer na malha: o painel liga e desliga cada fonte de sombra, troca os materiais por cinza fosco, normais ou desvio de normais, mostra wireframe, ajusta `bias`, `normalBias`, resolução do mapa de sombra, MSAA, resolução interna e plano near, oculta cada peça e inspeciona o triângulo sob o cursor (Alt + clique). Um artefato que some no cinza fosco é de renderização; um que continua no cinza ou aparece em magenta visto de fora é de geometria. `tools/qa/render-audit.mjs` repete as mesmas variantes por script e `tools/qa/glb_geometry_audit.py` mede o GLB sem alterá-lo. O método e os achados de Sagitário estão em `docs/auditoria-renderizacao-sagitario.md`.
 
@@ -379,7 +452,7 @@ O passo 4 usa `tools/qa/export-poses.mjs` (poses do TypeScript para JSON, via es
 
 ### 8.1 Iteração ao vivo pelo MCP do Blender
 
-Com o MCP do Blender, uma IA roda Python no Blender que o usuário tem aberto (ferramenta `execute_blender_code`) e vê o resultado com `look`. Reconstruir uma peça leva cerca de 10 s, contra uns 5 min do build completo. É o caminho para iterar, mas o GLB final sai sempre do build em linha de comando (seção 3).
+Com o MCP do Blender, uma IA roda Python no Blender que o usuário tem aberto (ferramenta `execute_blender_code`) e vê o resultado com `look`; `get_scene_info` e `get_addon_status` só leem. Em 23/12/2026 o addon instalado era o 2.7 (protocolo 20) e o servidor esperava o protocolo 23: tudo o que esta seção usa funcionou, mas o `get_addon_status` avisa da diferença. Atualize o addon só com o acordo do usuário, porque o Blender é dele. Reconstruir uma peça leva cerca de 10 s, contra uns 5 min do build completo. É o caminho para iterar, mas o GLB final sai sempre do build em linha de comando (seção 3).
 
 **O Blender aberto é do usuário.** Regras:
 1. **Nunca** chame `blend.reset()` nem o `main()` do `build_sagittarius.py` nele. O `reset()` recarrega as configurações de fábrica e joga fora o arquivo inteiro do usuário.
@@ -409,7 +482,14 @@ live.assemble(r'C:/dev/saintseiya-armor/tmp/poses.json', r'C:/dev/saintseiya-arm
               form='object', rebuild=['estrutura'])   # form='worn' para a Montada
 ```
 
-Para comparar versões com a mesma câmera e a mesma luz, construa cada uma numa coleção (`into='v0'`, `into='v1'`), crie câmeras fixas na cena de trabalho e renderize com `bpy.ops.render.render(write_still=True)`, mostrando uma coleção por vez. Com o `look`, use `mode='camera'` e alterne `shading` entre `solid`, `wireframe` e `rendered`. O wireframe é o que mostra dobras e costuras na malha.
+Para comparar versões com a mesma câmera e a mesma luz, construa cada uma numa coleção (`into='v0'`, `into='v1'`) e renderize as duas com `live.shots(vistas, saida, only='v0')` e `only='v1'`. Cada vista (`'nome:azimute:elevação:x,y,z:largura'`, nos eixos do site) sai em dois modos: `zebra` (EEVEE, cromo listrado: uma dobra ou quebra de normal vira um degrau nas faixas) e `solid` (Workbench, ouro chapado: silhueta e volumes; `cavity=True` escurece os vincos, para formas inteiras). A função troca o motor, a câmera e as coleções visíveis e devolve tudo como estava. As imagens ficam onde você mandar, fora do repositório, e se comparam com `qa_sheet.py`:
+
+```python
+live.build('arco', premium=True, into='v1')
+live.shots(['curva:90:0:0,0.3,0.04:0.2', 'braco:90:0:0,0.42,0.03:0.36'], r'C:/.../out/arco-depois', only='v1')
+```
+
+Para a forma inteira, depois de `live.assemble`: `live.shots(['perfil:90:0:0,1.1,0:2.8'], saida, modes=('solid',), cavity=True)`. Com o `look`, use `mode='camera'` e alterne `shading` entre `solid`, `wireframe` e `rendered`. O wireframe é o que mostra dobras e costuras na malha.
 
 **Antes de culpar a malha por uma linha estranha:**
 - esconda luzes e câmeras da cena de trabalho (o contorno delas é desenhado no viewport);
@@ -418,7 +498,7 @@ Para comparar versões com a mesma câmera e a mesma luz, construa cada uma numa
 
 A costura do peitoral foi achada assim, depois de três hipóteses erradas.
 
-Ao terminar, remova a cena de trabalho (`bpy.data.scenes.remove`) se o usuário não quiser guardá-la. Se a conexão cair ("Not connected to Blender"), continue pela linha de comando (`qa_closeup.py`, build com `--only`).
+Ao terminar, devolva a janela à cena do usuário (`bpy.context.window_manager.windows[0].scene = bpy.data.scenes['<a dele>']`) e só então remova a cena de trabalho com `bpy.data.scenes.remove`, junto com a `live_cam`, se ele não quiser guardá-la. Os materiais e mundos `live_*` ficam sem usuários, e o Blender não grava dados sem usuário se ele salvar o arquivo. Se a conexão cair ("Not connected to Blender"), continue pela linha de comando (`qa_closeup.py`, build com `--only`).
 
 ### 8.2 Medir quadros por segundo
 
@@ -457,7 +537,7 @@ Bloqueiam: malha vazia, aberturas, não-manifold, arestas trocadas, componentes 
 
 **Exceções.** Ficam em `sagittarius/audit_exceptions.json`, só para as peças em `legacy_nodes`. As duas listas estão **vazias** desde 23/12/2026, quando a estrutura e a caixa receberam o acabamento de close-up: qualquer defeito bloqueante reprova o build. Se uma exceção voltar a ser necessária, ela nomeia um nó, uma verificação bloqueante, o motivo e a contagem exata por estágio e perfil (`lod0`, `lod1`, `lod2`). Acima dela, FAIL. Abaixo, KNOWN_EXCEPTION com um aviso para baixar o número, para que a folga nunca esconda um defeito novo. Uma peça vestida não pode ter exceção, e o carregador recusa a tabela que tentar. Num build com outro `DETAIL` o perfil é `custom` e nenhuma exceção vale. Numa GLB sem nenhuma primitiva comprimida (`--no-draco`), o estágio 3 usa as contagens do estágio avaliado: sem quantização, o arquivo tem de bater com a fonte.
 
-**Contrato de nós.** `sagittarius/glb_contract.json` guarda nome, pai, filhos, translação, rotação (quatérnio, com `q` e `-q` equivalentes), escala e materiais de cada um dos 43 nós. Os três perfis têm o mesmo grafo. O estágio 3 reprova qualquer diferença: sapata deslocada, peça girada, escala alterada, nó renomeado, perdido ou sobrando. Regenere o contrato só com uma mudança intencional de pivô ou hierarquia, revisada. Independentemente do contrato, o estágio 3 também reprova transformações que a desmontagem não carrega: raiz de peça fora da identidade (o `cloneNode` do site zera a raiz, e o deslocamento se perderia em silêncio) e qualquer escala diferente de 1 (o site espelha o lado direito e anima os filhos articulados supondo escala unitária).
+**Contrato de nós.** `sagittarius/glb_contract.json` guarda nome, pai, filhos, translação, rotação (quatérnio, com `q` e `-q` equivalentes), escala e materiais de cada um dos 42 nós. Os três perfis têm o mesmo grafo. O estágio 3 reprova qualquer diferença: sapata deslocada, peça girada, escala alterada, nó renomeado, perdido ou sobrando. Regenere o contrato só com uma mudança intencional de pivô ou hierarquia, revisada. Independentemente do contrato, o estágio 3 também reprova transformações que a desmontagem não carrega: raiz de peça fora da identidade (o `cloneNode` do site zera a raiz, e o deslocamento se perderia em silêncio) e qualquer escala diferente de 1 (o site espelha o lado direito e anima os filhos articulados supondo escala unitária).
 
 **Desmontagem e remontagem no site.** `node tools/qa/perf-benchmark.mjs --label motion --out tmp/motion --motion` aciona os cartões de forma e o botão Desmontar da própria página em Montada, Objeto, Caixa e Montada de novo, e sai com código 1 se alguma peça visível (exceto a estrutura ancorada) não sair do lugar, não for vista em voo, gerar matriz não finita ou não voltar à pose (tolerância 1e-3), ou se a caixa não abrir e fechar de volta.
 
@@ -474,17 +554,36 @@ blender -b --factory-startup --python-exit-code 1 -P tools/qa/glb_geometry_audit
 blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_sagittarius.py -- --out public/models/sagittarius-classic.glb --lite public/models/sagittarius-classic-lite.glb --audit-dir tmp/audit
 ```
 
+### 8.4 Ferramentas de diagnóstico
+
+O auditor e o QA visual dizem se algo está errado; estas ferramentas dizem onde e por quê. Rodam em segundo plano (`blender -b --factory-startup --python-exit-code 1 -P tools/blender/<script> -- <argumentos>`) e recusam rodar num Blender aberto quando esvaziam a cena. As que montam uma forma leem as poses de `tmp/poses.json` (`node tools/qa/export-poses.mjs tmp/poses.json`), e `--rebuild <peças>` troca as peças da GLB pelas do código atual, para medir uma mudança antes do build completo. As vistas usam os eixos do site (y para cima, metros; azimute 0 na frente da armadura, 90 à esquerda dela, 180 nas costas).
+
+| Ferramenta | Pergunta que responde | Exemplo | O que já achou |
+| --- | --- | --- | --- |
+| `qa_crossings.py` | Que peças se atravessam numa forma, e onde | `--form object --rebuild coxal` | As interseções da revisão das formas: a coxa erguida contra o saiote, a joelheira contra a guarda, a calota contra o braço. Contatos esperados no totem: a luva com o arco, a flecha e a corda; o bracelete com o braço; o arco com a flecha e a corda. |
+| `stance_check.py` | O totem fica em pé e atira como um centauro, com os pares críticos livres? | seção 4.8 | É a lista de aprovação. O `qa_crossings.py` lista todos os pares, inclusive os que ninguém previu. |
+| `qa_coplanar.py` | Que faces de fundidos diferentes estão uma sobre a outra, viradas para o mesmo lado, onde a câmera vê | `--form worn --parts asa-e,asa-d --detail 0.5` | Raízes das penas (primárias 3 e 4, secundárias 4 e 5) e o braço da asa contra a raiz. Faces costas com costas (uma placa colada noutra) só são somadas, porque não piscam. |
+| `qa_partmap.py` | Que peça cada pixel de uma vista mostra | `--form worn --view 180:5:0.21,1.42,-0.2:0.46 --out tmp/partmap/asa.png` | A secundária saindo por cima da cobertura na raiz da asa, que no render parecia uma aba chata do braço. `--split asa_braco` (padrão) separa as coberturas, que são fundidos do braço. |
+| `qa_occlusion.py` | Qual canal da oclusão faz um dente escuro, e se o `wash` resolve | `--piece arco --views curva:90:0:0,0.3,0.04:0.2` | Os dentes em volta dos relevos (canal distante) e ao longo dos sulcos do arco (canal próximo, suavizado através das paredes). Imprime a extensão da peça; `auto` enquadra a peça inteira. |
+| `qa_nonmanifold.py` | Onde ficam as arestas não-manifold de um nó da GLB e que fundidos se encontram nelas | `public/models/sagittarius-classic.glb peitoral` | Cantos de friso amontoados numa célula do Draco (`kit.CROWD`). |
+| `qa_closeup.py` | Medidas e capturas de uma peça, com e sem o modo de close-up | seção 4.9 | Buracos, lascas e sobreposições de cada peça convertida. |
+| `qa_sheet.py` | Antes e depois lado a lado, com o mesmo recorte | `--out tmp/folha.png --height 640 --cols 4 --crop 0.2,0.05,0.8,0.95 tmp/antes/x.png tmp/depois/x.png` | Roda no Blender, sem dependências além das do pipeline. |
+| `glb_diff.py` | Só os nós esperados mudaram? | seção 8, passo 3 | Um nó que sai da GLB aparece com 0 triângulos (as penas 5 a 9 da asa antiga). |
+| `live.shots` | A mesma vista, em zebra e em sólido, de uma peça ou forma montada no Blender aberto | seção 8.1 | No arco, que o vinco nos reflexos vinha das normais e que o resto do defeito é geometria. |
+
+**Um defeito do começo ao fim: os sulcos do arco.** No close da manopla, os sulcos do arco saíam quebrados, já no `ad7bfd8`. Os canais de oclusão vistos sozinhos (`qa_occlusion.py`) tinham dentes no canal próximo depois do `wash`, e não no assado: era a suavização atravessando as paredes do sulco (seção 6). Restava um reflexo piscando ao longo do sulco. As paredes têm cerca de 37°, e o arco marcava como vivas as arestas acima de 38° (`blend.make_object(..., sharp_deg=38.0)`, o padrão): umas passavam do limite e outras não, e o sombreamento saltava de face em face. Com `sharp_deg=60` só no arco, as volutas e os caminhos em S ficaram lisos sem mudar um triângulo. O que ainda sobra, visto no sólido do `live.shots`, é geometria: o sulco comprido corre colado à borda do braço do arco (seção 11). Uma tentativa com metade do passo das fileiras-guia custou 60 mil triângulos e não curou os sulcos retos; foi desfeita.
+
 ## 9. Orçamento
 
-Na versão clássica (após tesselação adaptativa e simplificação seletiva; relatório completo em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md)), a contagem de triângulos single-side por conjunto inclui os filhos articulados (`4,07M` no total, abaixo dos `10,46M` anteriores à otimização):
+Na versão clássica (após tesselação adaptativa e simplificação seletiva; relatório completo em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md)), a contagem de triângulos single-side por conjunto inclui os filhos articulados: `3,27M` no total desde a revisão das formas de 23/12/2026, contra `4,07M` no `ad7bfd8` e `10,46M` antes da otimização. A asa caiu de 514 mil para 43 mil, com as lâminas da estátua (`blade`) no lugar das penas com barbas, e a estrutura de 1,56 milhão para 1,01 milhão:
 
 | Elmo | Peitoral | Dorsal | Cinturão | Saiote | Ombreira | Bracelete | Manopla | Coxal | Perneira | Asa | Arco | Flecha | Estrutura | Caixa |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 157.206 | 165.654 | 60.960 | 75.232 | 186.150 | 80.076 | 72.406 | 37.590 | 86.468 | 285.540 | 514.456 | 178.940 | 32.894 | 1.562.740 | 577.808 |
+| 214.384 | 186.978 | 96.658 | 138.988 | 246.808 | 84.756 | 72.386 | 37.590 | 60.638 | 292.376 | 42.688 | 178.940 | 32.876 | 1.006.710 | 577.688 |
 
-O baseline da Clássica desde 23/12/2026 é de `4,07M` tris (`9,88 MiB` GLB) no LOD0, `1,40M` (`4,69 MiB`) no LOD1 e `1,04M` (`3,86 MiB`) no LOD2, com tetos padronizados em `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris) e critérios completos de regressão em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). Nunca decime para gerar LODs: o Decimate entorta as normais 30–45° e o ouro mostra reflexos derretidos.
+O baseline da Clássica desde a revisão das formas (23/12/2026) é de `3,27M` tris (`7,42 MiB` GLB) no LOD0, `1,05M` (`3,45 MiB`) no LOD1 e `754 mil` (`2,73 MiB`) no LOD2, com tetos padronizados em `armorkit/lod.py` (`4,20M` / `1,65M` / `1,20M` tris) e critérios completos de regressão em [`docs/otimizacao-geometria-benchmarks.md`](otimizacao-geometria-benchmarks.md). Nunca decime para gerar LODs: o Decimate entorta as normais 30–45° e o ouro mostra reflexos derretidos.
 
-A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: no modelo de 10 milhões de triângulos anterior à tesselação adaptativa eram 10.317 degenerados e 96 normais nulas no GLB, e em 16 bits 614 e 6, por +0,95 MB. Na Clássica atual (3,60 milhões), o estágio 3 mede 68 colapsos de quantização e nenhuma normal nula no completo, 8 e 0 no médio, 6 e 0 no leve (seção 8.3).
+A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm conforme o tamanho do nó). Em 14 bits, os triângulos minúsculos das pontas afinadas colapsavam: no modelo de 10 milhões de triângulos anterior à tesselação adaptativa eram 10.317 degenerados e 96 normais nulas no GLB, e em 16 bits 614 e 6, por +0,95 MB. Na Clássica atual (3,27 milhões), o estágio 3 mede 31 colapsos de quantização e nenhuma normal nula no completo, 2 e 0 no médio, 10 e 0 no leve (seção 8.3).
 
 ## 10. Armadilhas conhecidas
 
@@ -501,7 +600,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Manchas pretas dentro das cascas | Placa sobreposta com `lift` negativo atravessando a casca | `lift >= 0`. |
 | Sulcos serrilhados | Pontos da grade ao lado das paredes do sulco | Remover os pontos da grade a menos de 0,7 espaçamento de grade de qualquer guia (já feito em `slab`). |
 | Sulcos em degraus no arco | O entalhe era cortado numa grade regular de 640×150, com dois vértices na largura do sulco | As faces dos braços do arco são triangulações com fileiras-guia (`groove_guides`), como as placas. Nunca corte entalhe em grade. |
-| Dentes escuros em volta de volutas e medalhões | AO assado por vértice amostrando uma faixa de contato mais fina que a malha | `soften_near` no bake (seção 6). |
+| Dentes escuros em volta de volutas e medalhões | AO assado por vértice amostrando uma faixa de contato mais fina que a malha | `wash` no bake, nos dois canais (seção 6). Até 23/12/2026 só o AO próximo era suavizado, e os dentes que sobravam vinham do distante. |
 | Volutas e contornos poligonais no modelo leve | Linhas em relevo e contornos amostrados com o passo grosso do `DETAIL` (11 mm a 2,8) | `adaptive`: passo cheio onde a linha curva (8° no máximo por segmento), grosso onde é reta. |
 | Haste escura no AO | Faces longas com poucos vértices interpolam o AO das pontas | Densificar (`tube(..., step=)`). |
 | GLB enorme depois do bake | Cores em 16 bits sem quantização | Quantizar em 64 níveis. |
@@ -534,7 +633,7 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Hexágonos escuros em volta de rebites e dentes ao longo de molduras, em chapas planas | AO distante (canal G) assado numa grade mais larga que a sombra de contato | `kit.contact_rows` como `guides` da chapa (`_plate`, em `box.py`; seção 6). |
 | Arestas abertas na borda reta de uma chapa com `guides` | A folga de 1,2 mm é medida até os vértices do contorno: num trecho reto, com 14 mm entre eles, um ponto da grade cai sobre a linha e a parte em duas | `slab(..., edge_gap=0.0012)`, que mede até os lados. |
 | Cálculo no espaço de folha que falha só nos frisos | `ribbon` sai do kit com as faces do avesso; `blend.py` desvira depois | Oriente cada `Geo` pelo sinal do volume antes de usar as normais (`contact_rows`). |
-| Filete fechado rasgado nos cantos (milhares de autointerseções na borda da tampa e da base da caixa) | Um friso não acompanha um canto vivo: a metade interna da seção dobra sobre si | Passe a linha por `_border` (`box.py`), que recua o contorno e arredonda o canto com raio maior que o friso. |
+| Filete fechado rasgado nos cantos (milhares de autointerseções na borda da tampa e da base da caixa) | Um friso não acompanha um canto vivo: a metade interna da seção dobra sobre si | Passe a linha por `turned` (`common.py`), que recua o contorno e arredonda o canto com raio maior que o friso. |
 | Furinhos de poucos micrômetros que só a auditoria do nó vê | No canto vivo de um `slab`, o chanfro amontoa pontos a menos de 5 µm e o Blender descarta os triângulos entre eles | Canto com raio maior que o chanfro (`_frame`). Meça a malha montada no Blender, não só os `Geo`. |
 | Placas inteiras piscando ou manchadas numa caixa ou base | Painéis que se encontram no mesmo plano (parede, fundo e base) | Encaixe cada painel de 3 a 4 mm no vizinho, cada um numa cota própria. |
 | Relevo em dente de serra ao longo do eixo de pernas e braços | A distância ao contorno tem um vinco no eixo do membro, e a grade hexagonal o serrilha | `_edge_distance` (`relief.py`) tira a média num disco que nunca alcança o contorno. |
@@ -542,6 +641,15 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 | Tampas de uma lâmina parcial e do friso dela piscando juntas | As duas terminam no mesmo ângulo, então as pontas caem no mesmo plano | O friso termina 2° antes da lâmina. |
 | Lâmina parcial (`lathe` com `a0` e `a1`) aberta nas pontas | Um perfil fechado girado em parte da volta não tem tampas | `lathe(..., ends=True)`. |
 | Tampa de friso reto (`taper=0`) virada para dentro | As duas tampas de `_ribbon_fine` saíam com o enrolamento das faces laterais | Corrigido no kit. |
+| Penas de cobertura em degraus, com a raiz estreita onde o braço da asa sobe | A raiz cortada em diagonal (`slant`) afinava a pena inteira também do lado que sobe | O afinamento da raiz cai à metade com `slant` negativo (`blade`, em `wings.py`). |
+| Joelheira deitada como um chapéu na perna erguida, ou parada num pino | O escudo pertencia à coxa e era plano | Nó próprio que gira metade da dobra, com a face de dentro seguindo um arco em volta da perna (`limbs.knee`). |
+| 48 arestas não-manifold na gola do totem | Três anéis iguais a 19 mm um do outro: o pé de um coincidia com o lábio do outro, e a solda juntou as duas arestas | Passo de 18,5 mm. Em peças repetidas, confira se o passo não é a altura de um trecho do perfil. |
+| Paredes internas de lâminas repetidas no mesmo plano (31.000 mm² na cintura e nos braços) | Lâminas iguais e sobrepostas, com a parede de dentro reta | A parede de dentro abre 1,5 mm até o pé (`_ring_lame`), e as lâminas abertas têm ângulos diferentes. |
+| Vértices soltos ao ligar `fine_edge` numa placa com pontas finas | O anel de apoio deixa na ponta um ponto que nenhum triângulo usa | Corrigido em `slab`, que só cria os vértices usados. |
+| Reflexo piscando ao longo de um sulco gravado fundo (volutas e caminhos em S do arco) | Paredes do sulco perto do limite de aresta viva (cerca de 37° contra `sharp_deg=38`): umas arestas viram vivas e outras não, e o sombreamento salta de face em face | `blend.make_object(..., sharp_deg=60)` na peça de sulcos fundos (o arco). Confira na zebra do `live.shots`. |
+| Fileira de dentes escuros dos dois lados de um sulco gravado | O AO próximo era suavizado também através das paredes, e o escuro do fundo ia até onde a grade ao lado alcançava | `wash` suaviza os dois canais só dentro de cada face (seção 6). O `qa_occlusion.py` mostra o canal sozinho. |
+| QA visual em paralelo parado numa cena, sem erro | Com vários navegadores, a placa às vezes para de desenhar num deles, e a medição de quadros espera um quadro que não vem | Tempo limite de 30 s em cada chamada ao navegador e uma nova tentativa da cena no fim (`viewer-shots.mjs`). |
+| Render de diagnóstico só com o fundo | Vista mirada nos eixos do Blender (z para cima) num script que usa os do site | Os scripts de QA usam os eixos do site; o `qa_occlusion.py` imprime a extensão da peça e aceita `auto`. |
 | `Connection closed` no MCP do Blender | O `uvx.exe` cai (0xC0000005) antes de iniciar o servidor | Atualize o `uv`, ou aponte o comando do MCP para o `mcp-for-blender.exe` já instalado no cache dele. |
 
 ## 11. Pendências antes da próxima armadura
@@ -551,7 +659,8 @@ A posição é quantizada pelo Draco em 16 bits (passo de 0,002 a 0,03 mm confor
 3. Versionar o render de montagem por linha de comando (`tools/blender/render_assembly.py`). A exportação de poses (`tools/qa/export-poses.mjs`), a montagem ao vivo (`live.assemble`) e a verificação da postura já estão no repositório.
 4. Estender o QA visual para escolher a armadura pela URL.
 5. Otimizações a avaliar: carga progressiva (leve primeiro, completo depois), compressão de malha mais forte (`EXT_meshopt_compression` + `KHR_mesh_quantization`), GTAO em meia resolução, picking acelerado e perfis adaptativos. A análise completa medida e a matriz de decisões (Ondas P0–P3) estão em [`docs/otimizacao-desempenho.md`](otimizacao-desempenho.md).
-6. Todas as peças usam o acabamento de close-up (seção 4.9) desde 23/12/2026. Falta ligar `kit.PREMIUM` por padrão, remover as condicionais `fine` e levar `_border` e `_edge_distance` para o `armorkit`.
+6. Todas as peças usam o acabamento de close-up (seção 4.9) desde 23/12/2026. Falta ligar `kit.PREMIUM` por padrão, remover as condicionais `fine` e levar `turned` (`common.py`) e `_edge_distance` (`relief.py`) para o `armorkit`.
+7. Os sulcos compridos do arco ainda quebram no alto do braço, onde o sulco corre a poucos milímetros da borda. No sólido do `live.shots` a parede sai ondulada, então é geometria: provavelmente as fileiras-guia do sulco se misturam às da borda (não confirmado). Afaste o caminho do sulco da borda ou dê à borda e ao sulco fileiras comuns, e confira com o `live.shots` e o close `classica-manopla-e`.
 
 ## 12. Checklist de uma nova armadura
 

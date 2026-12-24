@@ -17,9 +17,15 @@ The user's Blender holds their own file. These helpers never touch it:
     live.report(root)                     # the qa_closeup.py measures
     live.zebra(True)                      # chrome in a striped world, then MCP look(shading='rendered')
     live.zebra(False)
+    live.shots(['curva:90:0:0,0.3,0.04:0.2'], r'C:/.../out/arco', only='v1')   # zebra + solid renders
     live.clear('v1')                      # removes what was built into that collection
 
-Each execute_blender_code call starts with a fresh namespace: import live again in every call.
+    live.assemble(r'C:/dev/saintseiya-armor/tmp/poses.json', glb, form='object', rebuild=['coxal'])
+    live.shots(['perfil:90:0:0,1.1,0:2.8'], r'C:/.../out/totem', modes=('solid',), cavity=True)
+
+Each execute_blender_code call starts with a fresh namespace: import live again in every call. The
+renders of shots() are files: read them side by side with the ones from before the change (same
+views, same framing) rather than trusting the viewport.
 """
 import sys
 
@@ -136,8 +142,7 @@ def assemble(poses, glb, form='object', into='montagem', rebuild=()):
     import numpy as np
     import build_sagittarius
     from armorkit import blend
-    from armorkit.kit import M, tube
-    from sagittarius.limbs import ANKLE
+    from armorkit.kit import tube
     _current()
     clear(into)
     c = _collection(into)
@@ -162,10 +167,10 @@ def assemble(poses, glb, form='object', into='montagem', rebuild=()):
             ob.parent = copies.get(source.parent)
             if name in data['wing']:
                 blend.place(ob, np.array(data['wing'][name]).reshape(4, 4).T)
-            elif name == 'ombreira_lames':
-                blend.place(ob, np.array(data['lames'][part]).reshape(4, 4).T)
-            elif name == 'perneira_sapata':
-                blend.place(ob, M(ANKLE, (np.degrees(data['ankle'][part]), 0, 0)))
+            elif name in data['joints'].get(part, ()):
+                rest = source.matrix_basis.copy()  # its place on the piece, which the joint turns from
+                blend.place(ob, np.array(data['joints'][part][name]).reshape(4, 4).T)
+                ob.matrix_basis = rest @ ob.matrix_basis
             elif name == 'dorsal_encaixes':
                 ob.hide_viewport = ob.hide_render = form == 'object'
             if ob.type == 'MESH':
@@ -205,6 +210,65 @@ def audit(root, check_bvh=True, check_cross_object=False):
     rep = ak_audit.audit_scene([root] + list(root.children_recursive), policy=policy)
     ak_audit.print_audit_report(rep, prefix=f'[live-audit:{root.name}]')
     return rep
+
+
+def shots(views, out, modes=('zebra', 'solid'), only=None, pixels=760, cavity=False):
+    """Orthographic renders of the live scene at fixed framing, for a before/after pair of one piece or
+    of an assembled form. Per view and mode it writes <out>-<name>-<mode>.png and returns the paths.
+
+    views: 'name:azimuth:elevation:x,y,z:size', in site axes and metres: the camera looks at x,y,z from
+    the azimuth (0 = in front of the cloth, 90 = its left, 180 = its back) and elevation in degrees, and
+    the frame is `size` wide. modes: 'zebra' (EEVEE, the chrome of zebra(True): a kink in the bands is
+    a fold or a break in the normals) and 'solid' (Workbench, flat gold under the studio light: the
+    silhouette and the volumes; cavity=True darkens the creases, for whole forms). only: the one
+    collection shown meanwhile (the others are excluded and put back)."""
+    import math
+    from mathutils import Vector
+    scn = _current()
+    r, shading = scn.render, scn.display.shading
+    layers = scn.view_layers[0].layer_collection.children
+    hidden = [lc for lc in layers if only and lc.name != only and not lc.exclude]
+    kept = (r.engine, r.resolution_x, r.resolution_y, r.filepath, scn.camera, scn.world)
+    cam = bpy.data.objects.get('live_cam') or bpy.data.objects.new('live_cam', bpy.data.cameras.new('live_cam'))
+    if cam.name not in scn.collection.objects:
+        scn.collection.objects.link(cam)
+    cam.data.type, cam.data.clip_end, scn.camera = 'ORTHO', 50.0, cam
+    r.resolution_x = r.resolution_y = pixels
+    paths = []
+    try:
+        for lc in hidden:
+            lc.exclude = True
+        for mode in modes:
+            zebra(mode == 'zebra')
+            if mode == 'zebra':
+                for engine in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'):
+                    try:
+                        r.engine = engine
+                        break
+                    except TypeError:
+                        continue
+            else:
+                r.engine = 'BLENDER_WORKBENCH'
+                shading.light, shading.color_type, shading.single_color = 'STUDIO', 'SINGLE', (0.80, 0.58, 0.24)
+                shading.show_cavity, shading.show_shadows = cavity, False
+                if cavity:
+                    shading.cavity_type = 'BOTH'
+            for view in views:
+                name, az, el, at, size = view.split(':')
+                a, e = math.radians(float(az)), math.radians(float(el))
+                x, y, z = map(float, at.split(','))
+                d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
+                cam.location = Vector((x, -z, y)) + d * 10
+                cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+                cam.data.ortho_scale = float(size)
+                r.filepath = f'{out}-{name}-{mode}.png'
+                bpy.ops.render.render(write_still=True, scene=scn.name)
+                paths.append(r.filepath)
+    finally:
+        r.engine, r.resolution_x, r.resolution_y, r.filepath, scn.camera, scn.world = kept
+        for lc in hidden:
+            lc.exclude = False
+    return paths
 
 
 def zebra(on=True):

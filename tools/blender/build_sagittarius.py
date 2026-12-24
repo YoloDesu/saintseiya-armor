@@ -36,28 +36,21 @@ def wing(name='asa'):
     root = blend.empty(name)
     blend.make_object(f'{name}_raiz', wings.wing_root(), parent=root)
     arm = blend.make_object(f'{name}_braco', wings.wing_arm(), parent=root)
-    feathers = []
+    feathers, secondaries = [], []
     for i in range(wings.FEATHERS):
         f = blend.make_object(f'{name}_pena{i}', wings.primary(i), parent=root)
         feathers.append(f)
     for i in range(wings.SECONDARIES):
         f = blend.make_object(f'{name}_sec{i}', wings.secondary(i), parent=root)
+        secondaries.append(f)
         t = i / (wings.SECONDARIES - 1)
         blend.place(f, M((0.04 + 0.36 * t, -0.03, 0.012 + 0.004 * i), (0, 0, -100 + 60 * t - 90)))
     if kit.PREMIUM:
-        # Preview pose matching the classic angel-wing worn stance (detailed.ts wingPose)
-        worn_phi = (-87.5, -83.5, -79.5, -75.0, -70.5, -66.0, -65.0, -64.5, -64.5, -65.0)
-        worn_sec = (-88.5, -85.5, -82.0, -77.5, -72.0, -62.5, -53.0)
+        # the worn pose of detailed.ts wingPose, where the occlusion is baked
         blend.place(arm, M())
-        for i, f in enumerate(feathers):
-            t = i / (wings.FEATHERS - 1)
-            px, py, pz = wings.classic_arch(0.06 + 0.90 * t)
-            blend.place(f, M((px, py - 0.008, pz - 0.004 - 0.0020 * i), (0, (i - 4.5) * 1.2, worn_phi[i] - 90)))
-        for i in range(wings.SECONDARIES):
-            f = next(c for c in root.children if c.name == f'{name}_sec{i}')
-            t = i / (wings.SECONDARIES - 1)
-            px, py, pz = wings.classic_arch(0.12 + 0.82 * t)
-            blend.place(f, M((px, py - 0.006, pz - 0.018 - 0.0020 * i), (0, (i - 3) * 1.2, worn_sec[i] - 90)))
+        for blades, row in ((feathers, 'primaries'), (secondaries, 'secondaries')):
+            for f, to in zip(blades, wings.LAYOUT[row]):
+                blend.place(f, M(tuple(to['at']), (0, 0, to['worn'] - 90)))
         return root
     # preview pose (the web viewer drives these at runtime)
     a = math.radians(10)
@@ -77,9 +70,25 @@ def back_plate():
     return root
 
 
+def skirt():
+    root = blend.make_object('saiote', torso.skirt())
+    for name, geos in (torso.skirt_flaps() if kit.PREMIUM else {}).items():
+        blend.place(blend.make_object(name, geos, parent=root), torso.SKIRT_HINGES[name])
+    return root
+
+
 def shoulder():
     root = blend.make_object('ombreira', classic.shoulder())
+    if kit.PREMIUM:
+        blend.make_object('ombreira_calota', classic.shoulder_cap(), parent=root)
     blend.make_object('ombreira_lames', classic.shoulder_lames(), parent=root)
+    return root
+
+
+def thigh():
+    root = blend.make_object('coxal', limbs.thigh())
+    if kit.PREMIUM:
+        blend.place(blend.make_object('coxal_joelho', limbs.knee(), parent=root), M(limbs.KNEE))
     return root
 
 
@@ -105,14 +114,14 @@ PIECES = {
     'peitoral': closeup(lambda: blend.make_object('peitoral', torso.chest())),
     'dorsal': closeup(lambda: back_plate()),
     'cinturao': closeup(lambda: blend.make_object('cinturao', torso.belt())),
-    'saiote': closeup(lambda: blend.make_object('saiote', torso.skirt())),
+    'saiote': closeup(skirt),
     'ombreira': closeup(shoulder),
     'bracelete': closeup(lambda: blend.make_object('bracelete', limbs.bracer())),
     'manopla': closeup(lambda: blend.make_object('manopla', limbs.gauntlet())),
-    'coxal': closeup(lambda: blend.make_object('coxal', limbs.thigh())),
+    'coxal': closeup(thigh),
     'perneira': closeup(greave),
     'asa': closeup(wing),
-    'arco': closeup(lambda: blend.make_object('arco', weapons.bow())),
+    'arco': closeup(lambda: blend.make_object('arco', weapons.bow(), sharp_deg=60)),
     'flecha': closeup(lambda: blend.make_object('flecha', weapons.arrow())),
     'estrutura': closeup(lambda: frame_object()),
     'caixa': closeup(lambda: box_object()),
@@ -139,20 +148,24 @@ def frame_object():
 # Material slots of a cloth GLB (the marble slot belongs to the plinth).
 CLOTH_SLOTS = {'gold', 'trim', 'pale', 'dark', 'gem', 'inner'}
 
-# Rigid assemblies baked as one (their parts never move apart); everything else bakes per object.
-TOGETHER = ('estrutura', 'perneira')
+# Assemblies baked as one: their parts stay in touch, even when a knee or an ankle turns a little.
+# Everything else bakes per object (the feathers and the pauldron's cap travel too far).
+TOGETHER = ('estrutura', 'perneira', 'coxal', 'saiote')
 
-REQUIRED = ['elmo', 'peitoral', 'dorsal', 'dorsal_encaixes', 'cinturao', 'saiote', 'ombreira', 'ombreira_lames', 'bracelete', 'manopla', 'coxal',
-            'perneira', 'asa', 'asa_raiz', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
-            'caixa_frente', 'estrutura_corpo', 'estrutura_pernas', 'estrutura_cauda', 'perneira_sapata'] + \
+REQUIRED = ['elmo', 'peitoral', 'dorsal', 'dorsal_encaixes', 'cinturao', 'saiote', 'saiote_aba', 'saiote_placas', 'ombreira',
+            'ombreira_calota', 'ombreira_lames', 'bracelete', 'manopla', 'coxal', 'coxal_joelho', 'perneira', 'asa', 'asa_raiz', 'asa_braco', 'arco', 'flecha', 'estrutura', 'caixa', 'caixa_corpo', 'caixa_tampa',
+            'caixa_frente', 'estrutura_corpo', 'estrutura_pernas', 'estrutura_cauda', 'perneira_sapata',
+            'perneira_tornozeleira'] + \
     [f'asa_pena{i}' for i in range(wings.FEATHERS)] + [f'asa_sec{i}' for i in range(wings.SECONDARIES)]
 
 
 REQUIRED_CHILDREN = {
     'asa': [n for n in REQUIRED if n.startswith('asa_')],
-    'ombreira': ['ombreira_lames'],
+    'ombreira': ['ombreira_calota', 'ombreira_lames'],
     'dorsal': ['dorsal_encaixes'],
-    'perneira': ['perneira_sapata'],
+    'saiote': ['saiote_aba', 'saiote_placas'],
+    'coxal': ['coxal_joelho'],
+    'perneira': ['perneira_sapata', 'perneira_tornozeleira'],
     'caixa': ['caixa_corpo', 'caixa_tampa', 'caixa_frente'],
     'estrutura': ['estrutura_corpo', 'estrutura_pernas', 'estrutura_cauda'],
 }

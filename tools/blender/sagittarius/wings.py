@@ -1,11 +1,13 @@
 """Asa (wing: root, arm with two rows of coverts, articulated secondaries and long flame-shaped
 primaries with barbs), plus the pauldron helpers the classic ombreira uses (classic.py)."""
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 
 from armorkit import kit
-from armorkit.kit import FLAT, M, Geo, Surface, dense, gem_on, lathe, ribbon, slab, spiral, spline, studs
+from armorkit.kit import FLAT, M, Geo, Surface, dense, gem_on, lathe, ribbon, slab, spiral, spline, studs, tube
 from .common import chased_plate, outline, plate_rim, plate_rivets
 
 # ---------------------------------------------------------------- pauldron
@@ -27,8 +29,10 @@ def _rings(surf, ctrl, T, insets=(0.008, 0.014), w=(0.003, 0.0018), slot='trim')
 
 # ---------------------------------------------------------------- wing
 
-FEATHERS = 10
-SECONDARIES = 7
+# Every feather's hinge under the arm, size and angle in each form; the site poses them from the same file.
+LAYOUT = json.loads((Path(__file__).resolve().parents[3]
+                     / 'src/app/cloths/sagittarius/model/wing.json').read_text(encoding='utf-8'))
+FEATHERS, SECONDARIES = len(LAYOUT['primaries']), len(LAYOUT['secondaries'])
 
 
 def _vane_section(barbs, tier='primary'):
@@ -135,116 +139,71 @@ def feather(L, w, curl=0.12, slot='gold', rib=True, barbs=True, fine=False, tier
     return [Geo(vertices, faces, slot)]
 
 
-def _statue_feather(L, w, curl=0.14, cup=0.026, slot='gold', barbs=True, tip_power=0.46,
-                    root_tuck=0.0, tier='primary'):
-    """Sculpted classic angel-wing feather (asas_costas_3d.png & geral_costas_modelo3d.png):
-    full, ribbon-like sculpted angel plume with a smoothly tapered quill root (tucking cleanly
-    inside the shoulder arch when root_tuck != 0 so zero blunt quill butts ever show), lush
-    shingled upper blade, and a sweeping concave lower half ending in a broad beveled point.
-    Preserves _vane_section and the 1.004 L tip pole for 0 Draco degenerate triangles."""
-    if tier == 'covert':
-        stations = dense(max(32, int(L / 0.0125)), 20)
-    elif tier == 'secondary':
-        stations = dense(max(40, int(L / 0.0110)), 22)
-    else:
-        stations = dense(max(48, int(L / 0.0105)), 24)
-    section_u, top = _vane_section(barbs, tier=tier)
-    section = section_u.size
-    s = np.linspace(0, 1, stations)[:, None]
-    s = s - 0.72 * np.sin(math.tau * s) / math.tau
-    u = np.broadcast_to(section_u, (stations, section))
+def blade(L, w, curl=0.1, slot='gold', tuck=0.0, tilt=15.0, slant=0.0):
+    """Broad cast feather of the classic wing: two flat vanes either side of a crisp spine, parallel
+    edges, and a tip cut on the slant toward the leading edge (local -x, outward once hung). It bends
+    outward along its length by `curl` and is rolled by `tilt` degrees about its spine, so a row of
+    them shingles, each inner blade over the next one out when seen from behind. `tuck` moves the
+    quill forward into the arch, and `slant` shears the quill's end so that it follows the slope of the
+    arm it hangs from. Plain on purpose: it is the ground for hand-made engraving."""
+    n = dense(max(34, int(L / 0.024)), 18)
+    s = np.linspace(0, 1, n + 1)[:-1]
+    s = (s - 0.62 * np.sin(math.tau * s) / math.tau)[:, None]
+    ease = lambda t: t * t * (3 - 2 * t)
+    # A blade under the climbing side of the arm has its full width from the sheared end on. On the side
+    # that comes down, almost along the blade, the quill opens within the thickness of the arm.
+    root = 1 - 0.5 * min(max(-slant, 0), 1)
+    h = w / 2 * (root + (1 - root) * ease(np.clip(s * L / 0.055, 0, 1))) * (0.95 + 0.10 * np.sin(math.pi * s))
+    # the leading edge runs straight nearly to the point; the trailing edge sweeps across to it
+    cut = max(0.62, 1 - 2.5 * w / L)  # the point is about as long as the blade is wide, whatever its length
+    lead = -h + 0.45 * h * np.clip((s - 0.86) / 0.14, 0, 1) ** 1.7
+    trail = h - 1.55 * h * np.clip((s - cut) / (1 - cut), 0, 1) ** 1.75
+    top = [-1, -0.955, -0.80, -0.50, -0.22, -0.045, 0, 0.045, 0.22, 0.50, 0.80, 0.955, 1]
+    low = [0.88, 0.45, 0, -0.45, -0.88]
+    if kit.DETAIL > 1.5:
+        top, low = [-1, -0.94, -0.5, -0.05, 0.05, 0.5, 0.94, 1], [0.6, 0, -0.6]
+    u = np.array(top + low, float)[None, :]
+    upper = (np.arange(u.size) < len(top))[None, :]
     au = np.abs(u)
-    # Smoothly tapered rounded quill root (s < 0.12) expanding into a lush ribbon blade and
-    # tapering gracefully into a sculpted crisp angel feather point.
-    body = np.sin(np.minimum(s / 0.12, 1.0) * (math.pi * 0.5)) ** 0.75
-    falloff = 1 - s / 1.004
-    hw = w * 0.56 * (0.14 + 0.86 * body) * falloff ** tip_power * (1 + 0.42 * s * (1 - s))
-    hw = np.maximum(hw, 0.0007)
-    # Concave hourglass angel-wing sweep: stays steep & compact through the upper shoulder/arm
-    # mantle (s < 0.42: s^2.65 < 0.10!) and sweeps dramatically outward across the lower half
-    # down to the calf (asas_costas_3d.png & geral_costas_modelo3d.png), while curving gracefully
-    # upward when spread wide in Centaur Object form!
-    camber = 0.010 * L * np.sin(math.pi * s) * (1 - 0.82 * s) - curl * L * (s ** 2.65)
-    x = camber + hw * u * np.where(u < 0, 0.88, 1.04)
-    y = L * s + 0.004 * L * au ** 2 * (1 - s)
-    root_t = 0.35 + 0.65 * body
-    T = min(0.0102, w * 0.100) * root_t * (1 - 0.58 * s ** 1.55)
-    ring = np.sqrt(np.maximum(1 - u * u, 0))
-    lens = 0.34 + 0.66 * (1 - au) ** 1.10
-    spine = 0.98 * np.exp(-(u / 0.074) ** 2)
-    facet = 0.20 * np.clip((au - 0.75) / 0.25, 0, 1)
-    h_top = T * (lens + spine - facet)
-    if barbs:
-        for at, start, stop, depth in ((0.34, 0.08, 0.84, 0.26), (0.52, 0.05, 0.91, 0.34), (0.70, 0.12, 0.76, 0.22)):
-            fade = np.clip((s - start) / 0.05, 0, 1) * np.clip((stop - s) / 0.12, 0, 1)
-            wall = np.clip((np.abs(au - at) / 0.032 - 0.45) / 0.55, 0, 1)
-            h_top = h_top - T * depth * fade * (1 - wall * wall * (3 - 2 * wall))
-    h_bot = T * (0.38 * lens + 0.50 * spine)
-    if barbs:
-        for at, start, stop in ((0.40, 0.10, 0.80), (0.62, 0.16, 0.70)):
-            fade = np.clip((s - start) / 0.05, 0, 1) * np.clip((stop - s) / 0.12, 0, 1)
-            wall = np.clip((np.abs(au - at) / 0.030 - 0.45) / 0.55, 0, 1)
-            h_bot = h_bot - T * 0.14 * fade * (1 - wall * wall * (3 - 2 * wall))
-    # Gentle concave cup embracing the back + smooth quill tuck into the shoulder arch at s -> 0.
-    z_tuck = root_tuck * np.exp(-((s / 0.18) ** 2))
-    z0 = 0.002 + z_tuck - cup * y * y - 0.35 * x * x
-    z = z0 + np.where(top, h_top, -h_bot) * ring
-    vertices = np.stack([x, y, z], axis=-1).reshape(-1, 3).tolist()
-    tip = len(vertices)
-    vertices.append((camber[-1, 0], L * 1.004, 0.002 - cup * L ** 2 - 0.35 * camber[-1, 0] ** 2))
-    centre = len(vertices)
-    vertices.append((0, 0, 0.002 + root_tuck))
-    faces = [(centre, (j + 1) % section, j) for j in range(section)]
-    for i in range(stations - 1):
-        for j in range(section):
-            k = (j + 1) % section
-            faces.append((i * section + j, i * section + k, (i + 1) * section + k, (i + 1) * section + j))
-    last = (stations - 1) * section
-    for j in range(section):
-        faces.append((last + j, last + (j + 1) % section, tip))
-    return [Geo(vertices, faces, slot)]
+    x = (lead + trail) / 2 + (trail - lead) / 2 * u
+    T = min(0.0125, w * 0.110) * (1 - 0.45 * s ** 1.5)
+    # hollow-ground vanes falling from the spine to a bevelled lip; the spine is rounded over 2-3 mm
+    roof = 0.26 + 0.74 * np.clip(1 - np.sqrt(au * au + 0.0016) + 0.02, 0, 1) ** 1.45
+    z = np.where(upper, T * roof, -T * (0.24 + 0.34 * (1 - au))) * np.where(au >= 1, 0, 1)
+    z = z + math.tan(math.radians(tilt)) * x - 0.9 * x * x
+    y = L * s + slant * x * (1 - ease(np.clip(s * L / 0.22, 0, 1)))
+    z = z + 0.002 + tuck * np.exp(-(L * s / 0.062) ** 2) - 0.018 * y * y
+    x = x - curl * L * s ** 2.3
+    m = u.size
+    V = np.stack([x, y, z], axis=-1).reshape(-1, 3).tolist()
+    tip, root = len(V), len(V) + 1
+    hx = -0.55 * float(h[-1, 0])
+    V.append((hx - curl * L, L, 0.002 + math.tan(math.radians(tilt)) * hx - 0.018 * L * L))
+    V.append((0, 0, 0.002 + tuck))
+    F = [(root, (j + 1) % m, j) for j in range(m)]
+    F += [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j)
+          for i in range(n - 1) for j in range(m)]
+    F += [((n - 1) * m + j, (n - 1) * m + (j + 1) % m, tip) for j in range(m)]
+    return [Geo(V, F, slot)]
 
 
-def classic_arch(u):
-    """Shared compact rounded angel-wing shoulder spine (matches detailed.ts wingPose):
-    rises steeply behind the shoulder blade to a broad rounded angel arch just above the
-    pauldrons and curves smoothly down the outer shoulder bend."""
-    px = 0.055 + 0.235 * u
-    py = 0.020 + 0.245 * (math.sin(math.pi * (u ** 0.84)) ** 0.80) - 0.025 * u
-    pz = -0.12 * px * px - 0.025 * max(0.0, py) ** 2
-    return px, py, pz
+def _hung(f, **kw):
+    return blade(f['length'], f['width'], curl=f['curl'], slant=f['slant'], **kw)
 
 
 def primary(i):
-    t = i / (FEATHERS - 1)
     if kit.PREMIUM:
-        # Ten sculpted sweeping angel-wing primaries (asas_costas_3d.png & geral_costas_modelo3d.png):
-        # steep compact upper shafts behind the arms sweeping dramatically outward along the lower
-        # half (s^2.65) into broad, clearly separated curved blades reaching mid/lower calf
-        # (y ~ 0.20..0.34 m, x ~ +-0.86 m) while leaving the center back wide open.
-        L = (1.10, 1.22, 1.33, 1.42, 1.49, 1.53, 1.32, 1.12, 0.90, 0.70)[i]
-        w = (0.088, 0.092, 0.096, 0.098, 0.100, 0.100, 0.092, 0.086, 0.082, 0.076)[i]
-        curl = (0.055, 0.085, 0.120, 0.155, 0.195, 0.230, 0.195, 0.155, 0.115, 0.085)[i]
-        return _statue_feather(L, w, curl=curl, cup=0.018, slot='trim' if i in (3, 6, 9) else 'gold')
-    L = 0.50 + 0.63 * t ** 0.79
-    # the classic keeps broad feathers
-    w = 0.112 + 0.050 * t
-    return feather(L, w, curl=0.076 + 0.098 * t, slot='trim' if i in (3, 6, 9) else 'gold', fine=kit.PREMIUM)
+        return _hung(LAYOUT['primaries'][i])
+    t = i / (FEATHERS - 1)
+    return feather(0.50 + 0.63 * t ** 0.79, 0.112 + 0.050 * t, curl=0.076 + 0.098 * t)
 
 
 def secondary(i):
-    t = i / (SECONDARIES - 1)
     if kit.PREMIUM:
-        # Full layered mid-wing angel mantle (i=0..4) draping compactly over the upper primaries,
-        # plus the two crisp outward-flaring outer elbow/waist covert tips (i=5..6) breaking the
-        # outer silhouette right at elbow/waist height (asas_costas_3d.png & geral_costas_modelo3d.png!).
-        L = (0.56, 0.64, 0.70, 0.72, 0.66, 0.58, 0.48)[i]
-        w = (0.084, 0.088, 0.090, 0.092, 0.088, 0.084, 0.078)[i]
-        curl = (0.030, 0.042, 0.056, 0.075, 0.100, 0.165, 0.210)[i]
-        slot = 'gold' if i % 2 else 'trim'
-        return _statue_feather(L, w, curl=curl, cup=0.020, slot=slot, tier='secondary')
-    L = 0.3 + 0.28 * t
-    return feather(L, 0.10, curl=0.095, slot='gold' if i % 2 else 'trim', fine=kit.PREMIUM)
+        # its quill leans into the arm with the covert behind it, or it would come out over that covert's top
+        return _hung(LAYOUT['secondaries'][i], tuck=0.020)
+    t = i / (SECONDARIES - 1)
+    return feather(0.3 + 0.28 * t, 0.10, curl=0.095)
 
 
 def wing_root():
@@ -253,97 +212,37 @@ def wing_root():
             (0.046, 0.016), (0.041, 0.028), (0.030, 0.036), (0.0, 0.039)]
     g = lathe(prof, seg=40, slot='trim').xform(M(r=(90, 0, 0)))
     ring = lathe([(0.05, -0.006), (0.058, 0.0), (0.05, 0.006), (0.046, 0.0)], seg=32, closed_profile=True, slot='pale').xform(M(r=(90, 0, 0)))
-    return [g, ring] + gem_on(FLAT, 0.0, 0.0, 0.03, r=0.016, h=0.01)
+    parts = [g, ring] + gem_on(FLAT, 0.0, 0.0, 0.03, r=0.016, h=0.01)
+    return [p.xform(M(s=0.74)) for p in parts] if kit.PREMIUM else parts
 
 
 def _statue_wing_arm():
-    """Compact high-arched feathered classic angel-wing shoulder (asas_costas_3d.png,
-    geral_costas_modelo3d.png & geral_frente_estatua.png): full rounded angel-wing shoulder
-    arch (`∩`) rising close behind the shoulder blade slightly above the pauldrons, with its
-    structural arch-bone tucked cleanly beneath lush overlapping cast shoulder plumage —
-    softly rounded scalloped shoulder-crown plumes and shingle-tilted rear/front upper covert
-    mantles draping down to elbow/waist height with crisp outer flare tips."""
-    # Sculpted rounded golden angel-wing shoulder arch (`∩`) rising smoothly behind the
-    # shoulder slightly above the pauldrons and completely encasing every feather root with
-    # beveled front & rear plates and a raised sculpted crown ridge (zero exposed quill butts!).
-    z_curve = lambda x, y: -0.12 * x * x - 0.025 * np.maximum(0.0, y) ** 2
-    front_surf = Surface(lambda x, y: np.stack([x, y, z_curve(x, y) + 0.008], axis=1))
-    core_surf = Surface(lambda x, y: np.stack([x, y, z_curve(x, y) - 0.020], axis=1))
-    back_surf = Surface(lambda x, y: np.stack([x, -y, z_curve(x, -y) - 0.024], axis=1))
-    T = 0.010
-
-    arch_ctrl = [
-        (0.004, -0.028, 1), (0.042, 0.074), (0.082, 0.190), (0.126, 0.272),
-        (0.180, 0.296), (0.238, 0.264), (0.280, 0.172), (0.310, 0.042),
-        (0.312, -0.022, 1), (0.266, -0.026), (0.232, 0.084), (0.200, 0.178),
-        (0.172, 0.202), (0.132, 0.174), (0.088, 0.078), (0.048, -0.024, 1),
-    ]
-    arch_loop = outline(arch_ctrl)
-    # Raised inner shoulder crest band along the upper arch spine (front & rear)
-    crest_ctrl = [
-        (0.056, 0.078, 1), (0.094, 0.186), (0.134, 0.256), (0.180, 0.276),
-        (0.228, 0.248), (0.266, 0.164), (0.292, 0.044, 1), (0.276, 0.038),
-        (0.246, 0.148), (0.212, 0.222), (0.178, 0.242), (0.140, 0.224),
-        (0.104, 0.156), (0.070, 0.068, 1),
-    ]
-    crest_loop = outline(crest_ctrl)
-    back_arch_loop = outline([(cx, -cy, *c) for cx, cy, *c in reversed(arch_ctrl)])
-    back_crest_loop = outline([(cx, -cy, *c) for cx, cy, *c in reversed(crest_ctrl)])
-    geos = [
-        chased_plate(front_surf, arch_loop, T, [], bevel=0.0036, step=0.0030, slot='gold'),
-        plate_rim(front_surf, arch_loop, 0.0046, 0.0018, 0.0018, T - 0.0005, 'trim'),
-        # fine_edge: the crest's polished flank reflects along the whole arch; widely spaced
-        # outline vertices showed as dark teeth on its outer edge (close-elmo, review of 727cf71)
-        chased_plate(front_surf, crest_loop, 0.0065, [], bevel=0.0024, step=0.0028,
-                     lift=T - 0.0018, slot='trim', fine_edge=True),
-        chased_plate(core_surf, outline([
-            (0.014, -0.012, 1), (0.048, 0.076), (0.086, 0.190), (0.128, 0.270),
-            (0.180, 0.292), (0.234, 0.262), (0.276, 0.170), (0.304, 0.044),
-            (0.304, -0.010, 1), (0.270, -0.012), (0.236, 0.086), (0.202, 0.180),
-            (0.172, 0.206), (0.130, 0.176), (0.086, 0.078), (0.046, -0.012, 1),
-        ]), 0.025, [], bevel=0.0028, step=0.0040, slot='gold'),
-        chased_plate(back_surf, back_arch_loop, 0.010, [], bevel=0.0036, step=0.0030, slot='gold'),
-        plate_rim(back_surf, back_arch_loop, 0.0046, 0.0018, 0.0018, 0.0094, 'trim'),
-        chased_plate(back_surf, back_crest_loop, 0.0065, [], bevel=0.0024, step=0.0028,
-                     lift=0.0082, slot='trim', fine_edge=True),
-    ]
-
-    # Full, lush rear upper-shoulder covert mantle (8 shingle-tilted sculpted angel plumes):
-    # every feather's tapered quill root tucks smoothly INSIDE the golden arch housing via
-    # `root_tuck` so the blades glide organically OUT from underneath the sculpted shoulder cap
-    # with ZERO exposed flat quill butts! Outermost 2 flare crisply out at elbow/waist height.
-    rear_cov = [
-        # (u, L, w, ang_deg, curl, z_step, root_tuck, pitch_x, yaw_deg, slot)
-        (0.08, 0.44, 0.074, -89.0, 0.015, -0.026, +0.020, -1.5, -5.5, 'gold'),
-        (0.21, 0.50, 0.078, -88.0, 0.024, -0.030, +0.024, -1.0, -4.0, 'trim'),
-        (0.34, 0.54, 0.082, -87.0, 0.034, -0.034, +0.028, -0.5, -2.5, 'gold'),
-        (0.47, 0.56, 0.082, -85.5, 0.048, -0.038, +0.032,  0.0, -1.0, 'pale'),
-        (0.60, 0.54, 0.082, -83.5, 0.068, -0.042, +0.036,  0.5,  0.5, 'gold'),
-        (0.73, 0.50, 0.078, -80.0, 0.098, -0.046, +0.040,  1.0,  2.5, 'trim'),
-        (0.83, 0.46, 0.074, -73.0, 0.145, -0.050, +0.044,  1.5,  4.5, 'gold'),
-        (0.91, 0.40, 0.068, -64.0, 0.195, -0.054, +0.048,  2.0,  6.5, 'pale'),
-    ]
-    for u, Lc, wc, ang_c, curl_c, dz, rtuck, px_c, yaw, sl in rear_cov:
-        px, py, pz = classic_arch(u)
-        for g in _statue_feather(Lc, wc, curl=curl_c, cup=0.018, slot=sl, barbs=True,
-                                 tip_power=0.44, root_tuck=rtuck, tier='covert'):
-            geos.append(g.xform(M((px, py - 0.012, pz + dz), (px_c, yaw, ang_c - 90))))
-
-    # Front upper covert mantle (6 shingle-tilted sculpted feathers tucking smoothly INSIDE
-    # the front arch housing via negative `root_tuck`, gliding cleanly out below the rim).
-    front_cov = [
-        (0.12, 0.34, 0.072, -87.0, 0.020, 0.018, -0.024, -4.0, 'gold'),
-        (0.28, 0.40, 0.076, -86.0, 0.030, 0.021, -0.027, -2.5, 'pale'),
-        (0.45, 0.43, 0.078, -83.0, 0.044, 0.024, -0.030, -1.0, 'gold'),
-        (0.62, 0.41, 0.076, -79.0, 0.060, 0.027, -0.033,  0.5, 'trim'),
-        (0.77, 0.37, 0.072, -72.0, 0.085, 0.030, -0.036,  2.5, 'gold'),
-        (0.89, 0.31, 0.066, -64.0, 0.115, 0.033, -0.039,  4.5, 'pale'),
-    ]
-    for u, Lc, wc, ang_c, curl_c, dz, rtuck, yaw, sl in front_cov:
-        px, py, pz = classic_arch(u)
-        for g in _statue_feather(Lc, wc, curl=curl_c, cup=0.018, slot=sl, barbs=True,
-                                 tip_power=0.44, root_tuck=rtuck, tier='covert'):
-            geos.append(g.xform(M((px, py - 0.012, pz + dz), (2.2, yaw, ang_c - 90))))
+    """The wing's shoulder: one full, smooth arm that climbs aslant from the hinge beside the spine to a
+    high elbow out over the pauldron, turns over it and runs down the leading edge, with the short
+    coverts hanging from it. The feathers hinge right under this line (wing.json)."""
+    path = spline([(-0.004, -0.030), (0.034, 0.040), (0.084, 0.104), (0.143, 0.166), (0.203, 0.213), (0.262, 0.238),
+                   (0.314, 0.226), (0.345, 0.178), (0.355, 0.104), (0.354, 0.030), (0.347, -0.040)], False, 10)
+    t = np.linspace(0, 1, len(path))
+    dome = 0.034  # the end beside the hinge closes round, over about its own radius
+    fine = np.r_[dome * (1 - np.cos(np.linspace(0, math.pi / 2, dense(9, 5)))), t[t > dome * 1.1]]
+    path = np.stack([np.interp(fine, t, path[:, k]) for k in (0, 1)], axis=1)
+    P = np.stack([path[:, 0], path[:, 1], -0.12 * path[:, 0] ** 2 - 0.025 * np.maximum(0, path[:, 1]) ** 2 - 0.010], axis=1)
+    R = np.interp(fine, [0, 0.10, 0.36, 0.58, 0.74, 0.90, 0.98, 1], [0.024, 0.031, 0.043, 0.046, 0.036, 0.023, 0.011, 0.003])
+    R = R * np.sqrt(np.clip(1 - (1 - np.minimum(fine / dome, 1)) ** 2, 0.0004, 1))
+    arm = tube(P, R, sides=44, ellip=(0.86, 1.0), up=(0, 0, 1), slot='gold')
+    # a raised keel along both faces, the same spine the blades have
+    sides = (len(arm.V) - 2) // len(P)
+    a = np.arange(sides) * math.tau / sides
+    keel = 1 + 0.17 * (np.exp(-(np.sin(a) / 0.15) ** 2))
+    body = arm.V[:-2].reshape(len(P), sides, 3)
+    arm.V[:-2] = (P[:, None] + (body - P[:, None]) * keel[None, :, None]).reshape(-1, 3)
+    geos = [arm]
+    # The shortest row of blades covers the shoulder on both faces, its quills tucked into the arch.
+    for f in LAYOUT['coverts']:
+        x, y, z = f['at']
+        for depth, tuck, size in ((-0.046, 0.030, 1.0), (0.020, -0.022, 0.86)):
+            g, = blade(f['length'] * size, f['width'], curl=f['curl'], tuck=tuck, slant=f['slant'])
+            geos.append(g.xform(M((x, y, z + depth), (0, 0, f['worn'] - 90))))
     return geos
 
 

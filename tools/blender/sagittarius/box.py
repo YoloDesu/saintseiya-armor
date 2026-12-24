@@ -14,7 +14,7 @@ from armorkit.kit import (
     FLAT, M, ellipse, ellipsoid, lathe, orient, resample, ribbon, slab, spiral, spline, star, stroke,
     studs, tube,
 )
-from .common import outline
+from .common import outline, turned
 from .relief import centaur_relief
 
 H, D, WT, WB = 0.82, 0.46, 0.64, 0.56
@@ -46,29 +46,8 @@ def _frame(outer, inset, t, slot='trim', base=0.0, castings=()):
     and the slivers between them are dropped as degenerate and leave pinholes."""
     bevel = min(0.004, t * 0.45)
     with kit.premium(True):
-        return _plate(_border(outer, 0, bevel + 0.0025), castings, t, base, holes=[_border(outer, inset, 0.003)],
+        return _plate(turned(outer, 0, bevel + 0.0025), castings, t, base, holes=[turned(outer, inset, 0.003)],
                       bevel=bevel, step=0.008, grid=0.022, slot=slot)
-
-
-def _border(corners, inset, r, step=0.0015):
-    """The line of a raised border: a convex panel outline moved in by `inset`, its corners turned
-    with radius `r`. A ribbon cannot follow a square corner (the inner half of its section folds
-    over itself there), so `r` has to stay wider than the ribbon."""
-    P = orient(np.array([c[:2] for c in corners], float), True)
-    d = np.roll(P, -1, axis=0) - P
-    d /= np.linalg.norm(d, axis=1, keepdims=True)
-    inward = np.stack([-d[:, 1], d[:, 0]], axis=1)
-    line = P + inward * inset
-    cross = lambda a, b: a[0] * b[1] - a[1] * b[0]
-    loop = []
-    for i in range(len(P)):
-        a, b = d[i - 1], d[i]
-        corner = line[i - 1] + a * cross(line[i] - line[i - 1], b) / cross(a, b)
-        turn = math.atan2(cross(a, b), a @ b)
-        centre = corner - a * r * math.tan(turn / 2) + inward[i - 1] * r
-        start = math.atan2(-inward[i - 1][1], -inward[i - 1][0])
-        loop += [centre + r * np.array([math.cos(start + turn * k / 12), math.sin(start + turn * k / 12)]) for k in range(13)]
-    return resample(np.array(loop), step)
 
 
 def _balls(points, r=0.009, slot='pale', z=0.0):
@@ -122,7 +101,7 @@ def body():
     geos = []
     # plinth with mouldings
     pl = [(-(WB / 2 + 0.028), -(D / 2 + 0.028), 1), ((WB / 2 + 0.028), -(D / 2 + 0.028), 1), ((WB / 2 + 0.028), (D / 2 + 0.028), 1), (-(WB / 2 + 0.028), (D / 2 + 0.028), 1)]
-    pdeco = [ribbon(_border(pl, 0.012, 0.010), 0.004, 0.004, z0=BASE - 0.001, closed=True, slot='trim')]
+    pdeco = [ribbon(turned(pl, 0.012, 0.010), 0.004, 0.004, z0=BASE - 0.001, closed=True, slot='trim')]
     plinth = _plate(outline(pl, 2), pdeco, BASE, bevel=0.008, step=0.014, grid=0.030, slot='gold')
     for g in [plinth] + pdeco:
         geos.append(g.xform(M((0, 0, 0), (-90, 0, 0))))
@@ -130,7 +109,7 @@ def body():
     # let into the side walls and the plinth: flush faces would fight for the same plane
     back = _panel_outline(0.003, BASE - 0.003, H)
     bgeos = [_frame(_panel_outline(0.02, BASE + 0.02, H - 0.02), 0.026, 0.01, base=T - 0.002)]
-    bgeos.append(ribbon(_border(_panel_outline(0.06, BASE + 0.06, H - 0.06), 0, 0.010), 0.004, 0.004, z0=T - 0.001, closed=True, slot='trim'))
+    bgeos.append(ribbon(turned(_panel_outline(0.06, BASE + 0.06, H - 0.06), 0, 0.010), 0.004, 0.004, z0=T - 0.001, closed=True, slot='trim'))
     for s in (-1, 1):
         bgeos.append(_scroll(0.12 * s, 0.62, 0.05, 1.6, math.pi / 2, s, z=T - 0.001))
         bgeos.append(_scroll(0.12 * s, 0.24, 0.05, 1.6, -math.pi / 2, -s, z=T - 0.001))
@@ -218,7 +197,7 @@ def lid():
     d = D / 2 + 0.024
     LT = 0.05
     top = [(-w, -d, 1), (w, -d, 1), (w, d, 1), (-w, d, 1)]
-    parts = [ribbon(_border(top, 0.016, 0.012), 0.0045, 0.0045, z0=LT - 0.001, closed=True, slot='trim')]
+    parts = [ribbon(turned(top, 0.016, 0.012), 0.0045, 0.0045, z0=LT - 0.001, closed=True, slot='trim')]
     inner = [(-w + 0.06, -d + 0.06, 1), (w - 0.06, -d + 0.06, 1), (w - 0.06, d - 0.06, 1), (-w + 0.06, d - 0.06, 1)]
     parts.append(_frame(inner, 0.02, 0.012, base=LT - 0.002))
     # the star crown, from the top layer down: each plate is meshed round what stands on it
@@ -250,7 +229,7 @@ def front():
     door = _panel_outline(0.024, y0, y1)
     fr = _panel_outline(0.04, y0 + 0.018, y1 - 0.02)
     # on the frame's border: its bead, the corner balls and the lock plate
-    parts = [ribbon(_border(fr, 0.015, 0.012), 0.0045, 0.004, z0=T + 0.0115, closed=True, slot='pale')]
+    parts = [ribbon(turned(fr, 0.015, 0.012), 0.0045, 0.004, z0=T + 0.0115, closed=True, slot='pale')]
     parts += _balls([(x, y) for x, y, _ in fr], r=0.013, slot='pale', z=T + 0.012)
     key = outline([(0, 0.724, 1), (0.035, 0.747), (0.038, 0.777), (0, 0.788),
                    (-0.038, 0.777), (-0.035, 0.747)])

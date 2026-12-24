@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { MaterialBank } from '../../../three/materials';
 import { SAGITTARIUS_PIECES } from '../sagittarius.info';
 import {
-  FOREARM, SAGITTARIUS_MODEL, UPPER_ARM, elbowL, elbowR, grip, head as headCenter, makeModel, nock, shoulderL, shoulderR, wristL, wristR,
+  BOW_SCALE, FOREARM, JOINTS, SAGITTARIUS_MODEL, UPPER_ARM, aim, elbowL, elbowR, grip, head as headCenter, makeModel, nock, shoulderL, shoulderR,
+  wristL, wristR,
 } from './sagittarius.model';
+import { BOW } from './pieces';
 import stance from './stance.json';
 
 const finite = (v: THREE.Vector3) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
@@ -46,7 +48,6 @@ describe('Sagittarius model', () => {
     expect(elbowR.distanceTo(wristR)).toBeCloseTo(FOREARM, 6);
     // The draw hand comes back beside the face, clear of the helmet, not behind it...
     const head = headCenter;
-    const aim = grip.clone().sub(nock).normalize();
     const along = (v: THREE.Vector3) => v.clone().sub(head).dot(aim);
     const aside = (v: THREE.Vector3) => {
       const d = v.clone().sub(head);
@@ -70,16 +71,34 @@ describe('Sagittarius model', () => {
     expect(deg(shoulderL.clone().sub(shoulderR), aim), 'shoulders along the arrow').toBeLessThan(20);
   });
 
-  it('shares the turn of the waist and joints the hind legs like a horse', () => {
+  it('bends the bow in the site as it is measured in the stance', () => {
+    // frame.py reads the stance alone, so the two must agree on where the string and the arrow lie
+    expect((BOW.draw - BOW.rest) * BOW_SCALE).toBeCloseTo(stance.draw, 4);
+    expect(BOW.nock * BOW_SCALE).toBeCloseTo(stance.arrowRest, 4);
+  });
+
+  it('turns the waist little and stands on bent hind legs with one foreleg lifted', () => {
     expect(stance.hipTwist).toBeLessThanOrEqual(35);
     expect(stance.twist - stance.hipTwist).toBeLessThanOrEqual(35);
     for (const leg of [stance.legs.hindL, stance.legs.hindR]) {
-      expect(leg.stifle[0], 'stifle ahead of the hip').toBeGreaterThan(leg.hip[0] + 0.08);
-      expect(leg.hock[0], 'hock behind the stifle').toBeLessThan(leg.stifle[0] - 0.1);
-      expect(leg.hock[1], 'hock below the stifle').toBeLessThan(leg.stifle[1]);
+      expect(leg.stifle[0], 'stifle ahead of the hip').toBeGreaterThan(leg.hip[0]);
+      expect(leg.ankle[0], 'foot behind the stifle').toBeLessThan(leg.stifle[0] - 0.2);
     }
-    expect('hoofTilt' in stance.legs.foreR, 'one foreleg lifted').toBe(true);
-    expect('hoofTilt' in stance.legs.foreL, 'the other planted').toBe(false);
+    expect(stance.legs.foreR.ankle[1], 'one foreleg lifted').toBeGreaterThan(0.4);
+    expect(stance.legs.foreL.ankle[1], 'the other planted').toBeLessThan(0.12);
+  });
+
+  it('stands both hind boots flat on the ground', () => {
+    const model = makeModel(true);
+    for (const id of ['perneira-e', 'perneira-d']) {
+      const { p, q, s } = model.pieces.find((piece) => piece.id === id)!.poses.object;
+      const place = new THREE.Matrix4().compose(p, q, s);
+      const { q: turn } = JOINTS[id]['perneira_sapata'];
+      // three points of the sole, 66 mm under the ankle (perneira_hybrid.py SOLE and limbs.py ANKLE)
+      const sole = [[0, 0.18], [0, -0.07], [0.04, 0.05]].map(([x, z]) =>
+        new THREE.Vector3(x, -0.066, z).applyQuaternion(turn).add(new THREE.Vector3(0, -0.42, 0)).applyMatrix4(place).y);
+      for (const y of sole) expect(Math.abs(y), `${id} sole`).toBeLessThan(0.006);
+    }
   });
 
   it('wears the classic helmet on the head at its own size', () => {

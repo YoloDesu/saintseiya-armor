@@ -6,11 +6,12 @@ import numpy as np
 
 from armorkit import kit
 from armorkit.kit import M, Surface, ellipse, lathe, ribbon, slab, spiral, spline
-from .common import back_surface, bump, chased_plate, chest_surface, outline, plate_rim, plate_rivets, sym
+from .common import back_surface, bump, chased_plate, chest_surface, outline, plate_rim, plate_rivets, sym, turned
 from .limbs import _s_scroll
 from .chasing import leaf
 
 T = 0.0065  # plate thickness
+SEAM = 0.18 * math.pi / 2 - 0.0012  # sheet x of the seam under the arm, where front and back meet
 
 
 def _border(loop_ctrl, surf, inset=0.0065, w=0.0028, h=0.0022, z=T, slot='trim', clear=None):
@@ -311,12 +312,13 @@ def chest():
         return P
     belly = Surface(belly_fn)
     if statue:
-        # Reach cleanly down into the waist belt (zero floating gap) with a broad smooth central
-        # belly framed by subtle curved oblique flank lines (no harsh center vertical slit).
-        abd = sym([(0.0, -0.242, 1), (0.118, -0.236, 1), (0.132, -0.155), (0.145, -0.075),
-                   (0.152, -0.004, 1), (0.085, -0.018), (0.0, -0.028)])
+        # Reach cleanly down into the waist belt (zero floating gap) and round to the seam under the
+        # arm, where the loins of the back plate meet it, with a broad smooth central belly framed by
+        # subtle curved oblique flank lines (no harsh center vertical slit).
+        abd = sym([(0.0, -0.246, 1), (0.150, -0.244), (SEAM, -0.240, 1), (SEAM, -0.100), (SEAM, 0.030, 1),
+                   (0.215, 0.000), (0.130, -0.016), (0.0, -0.028)])
         obliques = [
-            (spline([(0.078 * s, -0.056), (0.066 * s, -0.130), (0.052 * s, -0.214)], False, 14), 0.0036, 0.00085)
+            (spline([(0.104 * s, -0.056), (0.088 * s, -0.130), (0.070 * s, -0.214)], False, 14), 0.0036, 0.00085)
             for s in (1, -1)
         ]
         tuck = -0.0120
@@ -362,6 +364,11 @@ def back():
             geos.append(_relief(line, surf, w=0.0040, h=0.0034, taper=0.045))
             collar = spline([(0.019 * s, 0.142), (0.093 * s, 0.139), (0.185 * s, 0.106)], False, 20)
             geos.append(_relief(collar, surf, w=0.0034, h=0.0030, taper=0.10))
+        # the loins: a second plate tucked under the first, down into the belt and round to the seam
+        loins = sym([(0.0, -0.246, 1), (0.150, -0.244), (SEAM, -0.240, 1), (SEAM, -0.100), (SEAM, 0.040, 1),
+                     (0.225, -0.012), (0.140, -0.070), (0.0, -0.090)])
+        geos.append(chased_plate(surf, outline(loins), 0.0065, [], bevel=0.0022, step=0.0034, lift=-0.0100, inner='inner'))
+        geos.append(_border(loins, surf, inset=0.0055, w=0.0018, h=0.0018, z=-0.0035))
         return geos
     geos.append(_relief(band, surf, w=0.0040, h=0.0034, taper=0.06))
     for s in (1, -1):
@@ -370,8 +377,8 @@ def back():
 
 
 def back_sockets():
-    """Wing sockets: bosses that reach back to the wing roots at (±0.09, 0.08, -0.15). A separate
-    node, hidden when the back plate becomes the centaur's saddle in the object form."""
+    """Wing sockets: bosses that reach back to the wing roots at (±0.09, 0.06, -0.15). A separate
+    node, hidden in the object form, where the wings ride higher and would leave them bare."""
     geos = []
     for s in (1, -1):
         if kit.PREMIUM:
@@ -384,7 +391,7 @@ def back_sockets():
                 ([(29, 7), (33, 6), (36, 7), (37, 9), (36, 11), (34, 12), (31, 12), (29, 11)], 'pale', True)
             ]:
                 g = lathe(np.array(profile) / 1000, seg=kit.dense(80, 32), slot=slot, closed_profile=closed)
-                geos.append(surf.wrap(g.xform(M((-0.089 * s, 0.080, 0), (90, 0, 0)))))
+                geos.append(surf.wrap(g.xform(M((-0.089 * s, 0.060, 0), (90, 0, 0)))))
             continue
         prof = [(0.0, 0.0), (0.032, 0.0), (0.036, 0.008), (0.03, 0.024), (0.024, 0.036), (0.0, 0.04)]
         boss = lathe(prof, seg=28, slot='trim').xform(M((0.09 * s, 0.08, -0.098), (-90, 0, 0)))
@@ -418,6 +425,9 @@ def _waist_band(surf):
     return surf.wrap(kit.Geo(vertices, faces, fslot=slots))
 
 
+BELT_R = 0.175
+
+
 def belt():
     """Cinturão: waist band with square studs and the plain hexagonal buckle."""
     geos = []
@@ -425,9 +435,9 @@ def belt():
         def fn(x, y):
             th = x / 0.16
             r = r_fn(y)
-            return np.stack([r * np.sin(th), y, r * 0.7 * np.cos(th)], axis=1)
+            return np.stack([r * np.sin(th), y, r * (0.64 if kit.PREMIUM else 0.7) * np.cos(th)], axis=1)
         return Surface(fn)
-    rs = ring_surface(lambda y: 0.163 + 0.0 * y)
+    rs = ring_surface(lambda y: BELT_R + 0.0 * y)
     # wraps the full waist (2*pi*0.16 = 1.005) with the ends overlapping slightly at the back
     band = [(-0.507, -0.034, 1), (0.507, -0.034, 1), (0.507, 0.034, 1), (-0.507, 0.034, 1)]
     fine = kit.PREMIUM
@@ -441,15 +451,16 @@ def belt():
     # the figure's buckle: a plain hexagon, flat at top and bottom, with a raised face
     hexa = [(-0.026, -0.047, 1), (0.026, -0.047, 1), (0.051, 0.0, 1), (0.026, 0.047, 1), (-0.026, 0.047, 1), (-0.051, 0.0, 1)]
     seat = 0.0035 if fine else 0
-    buckle = slab(outline(hexa, 2), t=0.016 - seat, bevel=0.004, step=0.004, slot='trim')
+    buckle = slab(turned(hexa, 0, 0.006) if fine else outline(hexa, 2), t=0.016 - seat, bevel=0.004, step=0.004,
+                  slot='trim', fine_edge=fine)
     if fine:
         _underside(buckle).xform(M((0, 0, seat)))
     geos.append(rs.wrap(buckle))
     if fine:
         # The buckle has a flat central table inside a bright bevel and a recessed step.
-        geos.append(_border(hexa, rs, inset=.0058, w=.0016, h=.0016, z=.016, slot='pale'))
+        geos.append(rs.wrap(ribbon(turned(hexa, .0058, .0045), .0016, .0016, z0=.0153, closed=True, slot='pale')))
         inner = np.array(hexa)[:, :2] * .779
-        face = slab(inner, t=.007, bevel=.0031, step=.002, slot='gold')
+        face = slab(turned(inner, 0, .0046), t=.007, bevel=.0031, step=.002, slot='gold', fine_edge=True)
         geos.append(rs.wrap(face.xform(M((0, 0, .0145)))))
     else:
         inner = [(x * 0.66, y * 0.66) + tuple(r) for (x, y, *r) in hexa]
@@ -460,7 +471,8 @@ def belt():
             if fine:
                 square = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
                 for width, base, depth, slot in [(.018, .005, .006, 'trim'), (.0145, .009, .007, 'gold')]:
-                    stud = slab(square*width + [sx*x, 0], t=depth, bevel=.002, step=.0026, slot=slot)
+                    stud = slab(turned(square*width + [sx*x, 0], 0, .0026, step=.0007), t=depth, bevel=.0015, step=.0014,
+                                slot=slot, fine_edge=True)
                     geos.append(rs.wrap(stud.xform(M((0, 0, base)))))
                 continue
             sq = [(sx * x - 0.012, -0.012, 1), (sx * x + 0.012, -0.012, 1), (sx * x + 0.012, 0.012, 1), (sx * x - 0.012, 0.012, 1)]
@@ -469,7 +481,7 @@ def belt():
         if fine:
             profile = [(0, 0), (0.018, 0), (0.019, 0.003), (0.018, 0.005),
                        (0.014, 0.008), (0.009, 0.0095), (0, 0.010)]
-            geos.append(lathe(profile, seg=kit.dense(64, 28), slot='pale').xform(M((0.166 * s, 0, 0), (0, 0, -90 * s))))
+            geos.append(lathe(profile, seg=kit.dense(64, 28), slot='pale').xform(M(((BELT_R + 0.003) * s, 0, 0), (0, 0, -90 * s))))
         else:
             geos.append(lathe([(0.0, 0.0), (0.018, 0.0), (0.02, 0.006), (0.012, 0.014), (0.0, 0.016)], seg=20, slot='pale').xform(M((0.163 * s * 0.98, 0, 0.0), (0, 0, -90 * s))))
     return geos
@@ -496,31 +508,112 @@ def _apron_scrolls(front):
     return parts
 
 
+def _hip_surface(r=0.2, rz=0.72, tilt=0.12):
+    def fn(x, y):
+        th = x / r
+        rr = r + (-y) * tilt
+        return np.stack([rr * np.sin(th), y, rr * rz * np.cos(th)], axis=1)
+    return Surface(fn)
+
+
+def _side_tassets(s):
+    """The two plates over one hip (s: 1 left, -1 right), the rear one under the front one. The front one
+    folds where it turns from the apron to the hip, and its point hangs from that fold."""
+    fine, geos = kit.PREMIUM, []
+    side = _hip_surface(0.196, 0.72, 0.2) if fine else _hip_surface(0.185, 0.78, 0.2)
+    if fine:
+        hips = side
+
+        def folded(x, y):
+            p, th = hips.fn(x, y), x / 0.196
+            fold = 0.011 * np.clip(1 - (np.sqrt((np.abs(x) - 0.180) ** 2 + 1.2e-5) - 0.0035) / 0.075, 0, 1) ** 2
+            p[:, 0] += np.sin(th) * fold
+            p[:, 2] += np.cos(th) * fold
+            return p
+        side = Surface(folded)
+    for i in range(2):
+        x = s * ((0.248 + 0.104 * i) if fine else (0.227 + 0.095 * i))
+        y = -0.055 - 0.019 * i
+        tasset = [(x, y - (0.223 - i * 0.048), 1), (x + s * 0.051, y - 0.16),
+                  (x + s * 0.067, y - 0.046), (x + s * 0.051, y + 0.010, 1),
+                  (x - s * 0.064, y + 0.003), (x - s * 0.064, y - 0.112)]
+        if fine:
+            tasset = [[(0.180, -0.318, 1), (0.226, -0.268, 1), (0.318, -0.258, 1), (0.326, -0.140), (0.318, -0.034, 1),
+                       (0.232, -0.031), (0.152, -0.034, 1), (0.147, -0.130), (0.154, -0.258)],
+                      [(0.372, -0.286, 1), (0.418, -0.238, 1), (0.424, -0.130), (0.416, -0.040, 1), (0.350, -0.036),
+                       (0.292, -0.040, 1), (0.292, -0.130), (0.306, -0.244)]][i]
+            tasset = [(s * a, b) + tuple(r) for a, b, *r in tasset]
+        tasset = outline(tasset)
+        lift = -i * (0.0145 if fine else 0.004)
+        geos.append(chased_plate(side, tasset, 0.012, [], step=0.0028,
+                                 bevel=0.004, lift=lift, slot='gold', inner='inner', panel=0.015))
+        geos.append(plate_rim(side, tasset, 0.007, 0.002, 0.0022, 0.011 + lift, 'trim'))
+        # the figure's side tassets carry the same S-scroll as the front one
+        drop = (0.140 - i * 0.010) if fine else 0.150
+        geos += _s_scroll(side, (x + s * 0.012, y - 0.040), (x - s * 0.004, y - drop), 0.013, 0.015,
+                          0.012 + lift, side=s, w=0.0046, h=0.0045)
+    return geos
+
+
+def _back_flap():
+    back = _hip_surface(0.17, 0.7, 0.12)
+    bflap = [(0.0, -0.19, 1), (0.08, -0.15), (0.1, -0.056), (0.09, -0.036, 1), (-0.09, -0.036, 1), (-0.1, -0.056), (-0.08, -0.15)]
+    if kit.PREMIUM:  # a pentagon, widest under the belt and brought to a blunt point
+        bflap = [(0.0, -0.262, 1), (0.078, -0.222, 1), (0.099, -0.120), (0.098, -0.036, 1), (-0.098, -0.036, 1), (-0.099, -0.120), (-0.078, -0.222, 1)]
+    shifted = [(x + 0.5345, y) + tuple(r) for x, y, *r in bflap]
+    geos = [chased_plate(back, outline(shifted), 0.006, [], bevel=0.002, step=0.0034, inner='inner', panel=0.013)]
+    if not kit.PREMIUM:
+        return geos
+
+    def under(x, y):
+        # from under the flap's edge out to the rear side tasset
+        th = x / 0.18
+        u = np.clip((np.abs(np.pi - th) - 0.45) / 0.55, 0, 1)
+        r = 0.157 + 0.030 * u * u * (3 - 2 * u) - y * 0.14
+        return np.stack([r * np.sin(th), y, 0.7 * r * np.cos(th)], axis=1)
+    for s in (1, -1):
+        gore = [(0.075, -0.232, 1), (0.090, -0.040, 1), (0.150, -0.038), (0.196, -0.042, 1), (0.204, -0.130), (0.196, -0.202, 1)]
+        gore = outline([(0.18 * math.pi + s * a, b) + tuple(r) for a, b, *r in gore])
+        geos.append(chased_plate(Surface(under), gore, 0.006, [], bevel=0.002, step=0.0034, inner='inner'))
+        geos.append(plate_rim(Surface(under), gore, 0.0065, 0.002, 0.0020, 0.0054, 'trim'))
+    return geos
+
+
+# The skirt's plates that give way in the object form, by node name: the hinge each one hangs from,
+# whose local z faces away from the body. The back flap lies down on the horse and the right side
+# tassets open over the raised thigh.
+SKIRT_HINGES = {
+    'saiote_aba': M((0, -0.038, -0.121), (0, 180, 0)),
+    'saiote_placas': M((-0.203, -0.048, 0.026), (0, -80, 0)),
+}
+
+
+def skirt_flaps():
+    """{node: parts in the space of its hinge}."""
+    parts = {'saiote_aba': _back_flap(), 'saiote_placas': _side_tassets(-1)}
+    return {name: [g.xform(np.linalg.inv(SKIRT_HINGES[name])) for g in geos] for name, geos in parts.items()}
+
+
 def skirt():
     """Saiote: big front shield with the mirrored S-scrolls, side tassets and a back flap."""
-    def hip_surface(r=0.2, rz=0.72, tilt=0.12):
-        def fn(x, y):
-            th = x / r
-            rr = r + (-y) * tilt
-            return np.stack([rr * np.sin(th), y, rr * rz * np.cos(th)], axis=1)
-        return Surface(fn)
     geos = []
-    front = hip_surface(0.172, 0.74, 0.16)
+    front = _hip_surface(0.182, 0.68, 0.16) if kit.PREMIUM else _hip_surface(0.172, 0.74, 0.16)
     # hangs below the belt, so the hexagonal buckle shows whole as on the figure
     half = [(0.0, -0.32, 1), (0.05, -0.262), (0.096, -0.19), (0.118, -0.1), (0.122, -0.062), (0.112, -0.036, 1), (0.0, -0.036)]
     fine = kit.PREMIUM
     if fine:
         # Seat the central notch below the buckle. The sides flare above
         # the cutaway at the thigh before they return to the bottom point.
-        half = [(0, -.302, 1), (.052, -.269), (.079, -.226), (.116, -.195, 1),
-                (.122, -.123), (.121, -.054, 1), (.088, -.046),
-                (.055, -.015, 1), (.035, -.052, 1), (0, -.055)]
+        half = [(0, -.360, 1), (.064, -.320), (.098, -.269), (.142, -.231, 1),
+                (.151, -.145), (.149, -.044, 1), (.108, -.037),
+                (.066, -.010, 1), (.042, -.050, 1), (0, -.054)]
     ctrl = sym(half)
     geos.append(chased_plate(front, outline(ctrl), 0.013, [], bevel=0.0044, step=0.0025, inner='inner',
                              panel=None if fine else 0.02))
     geos.append(_border(ctrl, front, inset=0.009, w=0.003, h=0.0026, z=0.013, slot='trim'))
     if fine:
-        geos += _apron_scrolls(front)
+        # the reliefs were drawn for a smaller apron: stretch their sheet with it
+        geos += _apron_scrolls(Surface(lambda x, y: front.fn(1.22 * x, -0.015 + 1.2 * (y + 0.015))))
     # the figure's front tasset: two mirrored S-scrolls in relief, hook curling out at the top and
     # an eye rolling in at the bottom, around a small hexagonal medallion with a round boss
     for s in (() if fine else (1, -1)):
@@ -536,25 +629,9 @@ def skirt():
         boss_plate = outline(sym([(0, -0.143, 1), (0.021, -0.129, 1), (0.021, -0.101, 1), (0, -0.087)]), 2)
         geos.append(front.wrap(slab(boss_plate, t=0.006, bevel=0.0022, step=0.002, slot='trim').xform(M((0, 0, 0.0125)))))
         geos.append(front.wrap(slab(ellipse(0, -0.115, 0.011, 0.011, n=48), t=0.006, bevel=0.0028, step=0.0016, slot='trim').xform(M((0, 0, 0.018)))))
-    # side tassets
-    side = hip_surface(0.185, 0.78, 0.2)
-    for s in (1, -1):
-        for i in range(2):
-            x = s * (0.227 + 0.095 * i)
-            y = -0.055 - 0.019 * i
-            tasset = outline([(x, y - 0.223 + i * 0.048, 1), (x + s * 0.051, y - 0.16),
-                              (x + s * 0.067, y - 0.046), (x + s * 0.051, y + 0.010, 1),
-                              (x - s * 0.064, y + 0.003), (x - s * 0.064, y - 0.112)])
-            lift = -i * (0.0145 if fine else 0.004)
-            geos.append(chased_plate(side, tasset, 0.012, [], step=0.0028,
-                                     bevel=0.004, lift=lift, slot='gold', inner='inner', panel=0.015))
-            geos.append(plate_rim(side, tasset, 0.007, 0.002, 0.0022, 0.011 + lift, 'trim'))
-            # the figure's side tassets carry the same S-scroll as the front one
-            drop = (0.135 - i * 0.033) if fine else 0.150
-            geos += _s_scroll(side, (x + s * 0.012, y - 0.040), (x - s * 0.004, y - drop), 0.013, 0.015,
-                              0.012 + lift, side=s, w=0.0046, h=0.0045)
-    back = hip_surface(0.17, 0.7, 0.12)
-    bflap = [(0.0, -0.19, 1), (0.08, -0.15), (0.1, -0.056), (0.09, -0.036, 1), (-0.09, -0.036, 1), (-0.1, -0.056), (-0.08, -0.15)]
-    shifted = [(x + 0.5345, y) + tuple(r) for x, y, *r in bflap]
-    geos.append(chased_plate(back, outline(shifted), 0.006, [], bevel=0.002, step=0.0034, inner='inner', panel=0.013))
+    # The right side tassets and the back flap are parts of their own: see skirt_flaps
+    for s in (1,) if fine else (1, -1):
+        geos += _side_tassets(s)
+    if not fine:
+        geos += _back_flap()
     return geos

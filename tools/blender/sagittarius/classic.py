@@ -6,7 +6,7 @@ import numpy as np
 
 from armorkit import kit
 from armorkit.kit import M, Surface, aim_matrix, lathe, ribbon, slab, spiral, spline
-from .common import bump, chased_plate, cylinder, interp_c1, outline, plate_rim, plate_rivets, sym
+from .common import bump, chased_plate, cylinder, interp_c1, natural, outline, plate_rim, plate_rivets, sym
 from .head import _relief, head_surface
 from .chasing import leaf
 from .wings import _pad_surface, _rings
@@ -37,7 +37,7 @@ def _diadem():
     T = 0.0115
     # Crisp clean beveled blade edge (no crowded bead choking the sharp needle tip).
     parts = [
-        chased_plate(surf, contour, T, [], bevel=0.0024, step=0.0014, inner='inner'),
+        chased_plate(surf, contour, T, [], bevel=0.0024, step=0.0014, inner='inner', fine_edge=True),
     ]
 
     # Compact sculpted central diamond/lotus spear-spine riding the dihedral keel between the
@@ -82,7 +82,7 @@ def _statue_side_wing():
     def wing_fn(x, y):
         cheek_in = -0.022 * np.clip((-y - 0.005) / 0.120, 0.0, 1.0) ** 1.55
         tip_curve = 0.012 * np.sin(math.pi * np.clip((y - 0.020) / 0.270, 0.0, 1.0))
-        camber = 0.008 - 1.45 * (x - 0.018) ** 2 - 0.12 * y ** 2
+        camber = 0.008 - 1.15 * (x - 0.018) ** 2 - 0.12 * y ** 2
         return np.stack([x, y, camber + cheek_in + tip_curve], axis=1)
 
     surf = Surface(wing_fn)
@@ -95,9 +95,9 @@ def _statue_side_wing():
     # temple notch -> rear cheek -> rear jaw corner -> bottom jaw chamfer.
     ctrl = [
         (-0.006, -0.128, 1), (-0.019, -0.098, 1), (-0.010, -0.064), (-0.012, -0.010),
-        (-0.024, 0.026, 1), (-0.015, 0.078), (0.005, 0.172), (0.026, 0.284, 1),
-        (0.045, 0.218), (0.049, 0.194, 1), (0.062, 0.222, 1),
-        (0.071, 0.150), (0.071, 0.090), (0.065, 0.042), (0.042, 0.004),
+        (-0.024, 0.026, 1), (-0.018, 0.078), (0.002, 0.172), (0.030, 0.292, 1),
+        (0.054, 0.226), (0.060, 0.200, 1), (0.078, 0.228, 1),
+        (0.092, 0.158), (0.095, 0.098), (0.086, 0.046), (0.050, 0.004),
         (0.022, -0.014, 1), (0.015, -0.064), (0.026, -0.098, 1), (0.011, -0.126, 1),
     ]
     loop = outline(ctrl)
@@ -111,15 +111,15 @@ def _statue_side_wing():
     # Raised architectural inner wing-blade & continuous cheek spine ridge (catching the razor-sharp
     # longitudinal specular reflection along the side wings & cheeks in ref_elmo_estatua.png).
     spine_ctrl = [
-        (0.001, -0.076, 1), (-0.005, -0.018), (-0.007, 0.038), (0.013, 0.132),
-        (0.029, 0.242, 1), (0.047, 0.158), (0.054, 0.078), (0.039, 0.024),
+        (0.001, -0.076, 1), (-0.005, -0.018), (-0.007, 0.038), (0.012, 0.132),
+        (0.034, 0.248, 1), (0.060, 0.162), (0.070, 0.082), (0.048, 0.026),
         (0.012, -0.018), (0.008, -0.075, 1),
     ]
     spine_loop = outline(spine_ctrl)
     geos.append(chased_plate(surf, spine_loop, 0.0065, [], lift=T - 0.0020,
-                             bevel=0.0024, step=0.0015, slot='trim'))
+                             bevel=0.0024, step=0.0015, slot='trim', fine_edge=True))
     # Crisp pale specular rib along the main wing feather axis
-    wing_rib = spline([(0.002, -0.062), (0.004, 0.016), (0.016, 0.108), (0.029, 0.210)], False, 18)
+    wing_rib = spline([(0.002, -0.062), (0.006, 0.016), (0.021, 0.108), (0.034, 0.214)], False, 18)
     geos.append(surf.wrap(ribbon(wing_rib, 0.0016, 0.0018, z0=T + 0.0040, taper=0.22, slot='pale')))
 
     # Faceted angular jaw lobe panel at bottom of the cheek guard (ref_elmo_estatua.png)
@@ -247,11 +247,11 @@ def helmet():
     for s in (-1, 1):
         if fine:
             # Continuous soaring double-notched side wing + faceted cheek guard + jaw lobe
-            # (ref_elmo_estatua.png): turned 3/4 forward (yaw=74 deg) and flared cleanly outward
-            # (-9 deg) so both gleaming sculpted wing faces and double notches read from the front,
+            # (ref_elmo_estatua.png): turned 3/4 forward (yaw=60 deg) and flared cleanly outward
+            # (-12 deg) so both gleaming sculpted wing faces and double notches read from the front,
             # rising ~8 cm taller than the shorter center crest.
             wing_piece = _statue_side_wing()
-            mount = M((0.095 * s, 0.012, 0.022)) @ M(s=(s, 1, 1)) @ M(r=(0, 74, -9), order='ZYX')
+            mount = M((0.095 * s, 0.012, 0.022)) @ M(s=(s, 1, 1)) @ M(r=(0, 60, -12), order='ZYX')
             geos.extend(g.xform(mount) for g in wing_piece)
             tail = spline([(0.214 * s, 0.027), (0.268 * s, 0.025), (0.299 * s, 0.018)], False, 14)
             geos.append(surf.wrap(ribbon(tail, 0.0024, 0.0022, z0=0.0066, step=0.0024, taper=0.32)))
@@ -283,8 +283,48 @@ def helmet():
 
 # ---------------------------------------------------------------- pauldron: wide flat crescent with lames
 
+def _crescent():
+    """The statue's pauldron: a long curved trough that starts beside the front of the collar, crosses the
+    front and the top of the shoulder and lifts to a round tip, with a thick rolled band along its front
+    edge. Its field stays plain for hand engraving."""
+    front = [(-0.140, 0.018, 0.132), (-0.060, 0.014, 0.127), (0.028, 0.029, 0.114), (0.117, 0.068, 0.092), (0.206, 0.118, 0.056), (0.296, 0.184, 0.014)]
+    rear = [(-0.118, 0.092, 0.035), (-0.055, 0.092, -0.055), (0.035, 0.095, -0.088), (0.123, 0.110, -0.078), (0.208, 0.146, -0.046), (0.292, 0.202, -0.018)]
+    F, R = np.array(front), np.array(rear)
+    mid = (F + R) / 2
+    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(mid, axis=0), axis=1))])
+    f, r = natural(run, F), natural(run, R)
+    swell = natural(run, np.array([[0.036], [0.038], [0.030], [0.016], [0.005], [0.0]]))
+    half = lambda u: np.linalg.norm(r(u) - f(u), axis=1) / 2
+
+    def sheet(u, v):
+        u, v = np.asarray(u, float), np.asarray(v, float)
+        a, b, e = f(u), r(u), 1e-4
+        across, along = (b - a) / 2, f(u + e) + r(u + e) - f(u - e) - r(u - e)
+        w = np.linalg.norm(across, axis=1)[:, None]
+        up = np.cross(along, across)
+        up /= np.linalg.norm(up, axis=1)[:, None]
+        q = v[:, None] / w
+        return (a + b) / 2 + q * across + swell(u) * (1 - q * q) * up
+    surf, L, T = Surface(sheet), float(run[-1]), 0.0085
+    U = np.linspace(0, L, 9)
+    W = half(U)
+    loop = ([(U[0], -W[0], 1)] + [(u, -w) for u, w in zip(U[1:], W[1:])] + [(L + 0.019, -0.006), (L + 0.019, 0.007)]
+            + [(u, w) for u, w in zip(U[:0:-1], W[:0:-1])] + [(U[0], W[0], 1)])
+    geos = [chased_plate(surf, outline(loop), T, [], bevel=0.0030, step=0.0036, inner='inner'),
+            plate_rim(surf, outline(loop), 0.0075, 0.0030, 0.0026, T - 0.0007, 'trim')]
+    # the rolled band, widest over the shoulder and running out just before the tip
+    wide = np.interp(U / L, [0, 0.35, 0.8, 1], [0.026, 0.034, 0.024, 0.014])
+    band = [(u, -w + 0.0135) for u, w in zip(U, W)]
+    back = [(u, -w + 0.0135 + b) for u, w, b in zip(U, W, wide)]
+    band[0], back[0] = (0.0135, band[0][1], 1), (0.0135, back[0][1], 1)
+    band[-1], back[-1] = (L - 0.004, band[-1][1], 1), (L - 0.004, band[-1][1] + 0.006, 1)
+    geos.append(chased_plate(surf, outline(band + back[::-1]), 0.0085, [], bevel=0.0040, step=0.0026, lift=T - 0.001, fine_edge=True))
+    return geos
+
+
 def shoulder():
-    fine = kit.PREMIUM
+    if kit.PREMIUM:
+        return _crescent()
     surf = _pad_surface()
     ctrl = [
         (-0.118, 0.0, 1), (-0.1, 0.045), (-0.05, 0.088), (0.03, 0.118), (0.11, 0.108), (0.175, 0.072),
@@ -292,33 +332,13 @@ def shoulder():
         (-0.03, -0.1), (-0.09, -0.06),
     ]
     T = 0.0075
-    geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0026, step=0.0036, inner='inner',
-                         panel=None if fine else 0.032)]
-    if fine:
-        # The statue has a polished lip and uninterrupted crescent faces.
-        geos += _rings(surf, ctrl, T, insets=(0.007,), w=(0.003,))
-    else:
-        geos += _rings(surf, ctrl, T)
-        geos.append(plate_rivets(surf, outline(ctrl), 0.022, 0.038, T - 0.0015, r=0.0032))
+    geos = [chased_plate(surf, outline(ctrl), T, [], bevel=0.0026, step=0.0036, inner='inner', panel=0.032)]
+    geos += _rings(surf, ctrl, T)
+    geos.append(plate_rivets(surf, outline(ctrl), 0.022, 0.038, T - 0.0015, r=0.0032))
     # raised top layer: a second, smaller plate following the same curve
     top = [(-0.095, 0.0, 1), (-0.044, 0.053), (0.048, 0.081), (0.134, 0.063), (0.227, 0.011, 1),
            (0.135, -0.050), (0.049, -0.084), (-0.047, -0.054)]
     up = _pad_surface(lift=T - 0.001)
-    if fine:
-        # All three layers share a normal field, even on the upturned end.
-        # A vertical translation buries the lip along the sloping sides.
-        up = surf
-        top[4] = (0.220, 0.008, 1)
-        geos.append(chased_plate(up, outline(top), 0.010, [], bevel=0.0038, step=0.0023,
-                                 lift=T - 0.001, slot='gold'))
-        geos += _rings(up, top, T + 0.009, insets=(0.008,), w=(0.0025,), slot='trim')
-        crown = [(-0.062, 0, 1), (-0.016, 0.028), (0.058, 0.047), (0.124, 0.036),
-                 (0.183, 0.006, 1), (0.118, -0.024), (0.055, -0.036), (-0.014, -0.023)]
-        geos.append(chased_plate(up, outline(crown), 0.0085, [], bevel=0.0032, step=0.0022,
-                                 lift=T + 0.0075, slot='gold'))
-        geos += _rings(up, crown, T + 0.016, insets=(0.006,), w=(0.0021,), slot='trim')
-        geos += _statue_deltoid_cap()
-        return geos
     # the figure's pauldrons are smooth crescents: layered plates and rims, no engraving
     geos.append(chased_plate(up, outline(top), 0.010, [], bevel=0.0038, step=0.0023, slot='gold'))
     geos += _rings(up, top, 0.010, insets=(0.009,), w=(0.0025,), slot='trim')
@@ -335,26 +355,26 @@ def shoulder():
     return geos
 
 
-def _statue_deltoid_cap():
+def shoulder_cap():
     """Single smooth sculpted deltoid cap nestled directly beneath the classic upturned
     crescent pauldron (geral_frente_estatua.png): replaces the 4 stacked scalloped lames,
     wrapping the upper deltoid with an angled lower-front corner beside the pectoral and a
     graceful upward sweep over the outer arm so the arm can articulate freely."""
-    R = 0.078
+    R = 0.092
     arm_pose = aim_matrix((0.0, 0.0, 0.0), (0.10, -0.28, 0.0), front=(0, 0, 1))
     d = lambda deg: math.radians(deg) * R
     # Gently domed shoulder shell curving inward at the top to tuck cleanly beneath the crescent.
     surf = cylinder(
-        lambda y: interp_c1(y, [-0.11, -0.07, -0.03, 0.01, 0.045], [0.072, 0.078, 0.081, 0.078, 0.068]),
+        lambda y: interp_c1(y, [-0.11, -0.07, -0.03, 0.01, 0.045], [0.086, 0.093, 0.096, 0.090, 0.076]),
         rz=0.95, R=R,
     )
     # Front-outer-rear deltoid skirt: stays cleanly outside the pectoral rim (front edge at -12 deg),
     # drops to a crisp lower-front corner beside the breastplate, then sweeps gracefully up and back
     # across the outer deltoid to leave a clean dark articulation gap above the bicep bracer.
     cap_ctrl = [
-        (d(-12), 0.028, 1), (d(24), 0.038), (d(90), 0.040), (d(162), 0.036), (d(196), 0.024, 1),
-        (d(192), -0.050, 1), (d(144), -0.040), (d(92), -0.028), (d(44), -0.054),
-        (d(14), -0.084, 1), (d(-10), -0.080, 1), (d(-12), -0.026),
+        (d(-12), 0.020, 1), (d(24), 0.036), (d(90), 0.044), (d(162), 0.036), (d(196), 0.020, 1),
+        (d(192), -0.062, 1), (d(144), -0.050), (d(92), -0.034), (d(48), -0.066),
+        (d(18), -0.104, 1), (d(-10), -0.100, 1), (d(-12), -0.030),
     ]
     cap_loop = outline(cap_ctrl)
     t = 0.0066
@@ -453,12 +473,6 @@ def shoulder_lames():
                 (-0.46 * w, top_y - 0.047), (-0.91 * w, top_y - 0.035)]
         loop = outline(lame)
         place = M((0.034, 0.0, 0.0), (0, 0, 18))
-        if kit.PREMIUM:
-            # At the narrow axis the 6.8 mm radial pitch gives only 6.12 mm
-            # of clearance. Leave room for the raised lip of the next lame.
-            geos.append(chased_plate(arm, loop, 0.0046, [], bevel=0.0019, step=0.0032, inner='inner').xform(place))
-            geos.append(plate_rim(arm, loop, 0.006, 0.0017, 0.0016, 0.0037, 'trim').xform(place))
-            continue
         geos.append(chased_plate(arm, loop, 0.007, [], bevel=0.0025, step=0.0032, inner='inner', panel=0.011).xform(place))
         geos.append(plate_rim(arm, loop, 0.006, 0.0017, 0.0019, 0.006, 'trim').xform(place))
         geos.append(plate_rivets(arm, loop, 0.016, 0.052, 0.0054, r=0.0028).xform(place))

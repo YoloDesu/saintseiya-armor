@@ -1,13 +1,13 @@
 """Deep triangle, vertex, density, and detail-type distribution audit for Sagittarius Cloth.
 
 Runs inside headless Blender (read-only: does not modify any GLB or asset) to map every
-triangle across all 15 pieces, 43 scene nodes, and detail categories, and quantifies
+triangle across all 15 pieces, 42 scene nodes, and detail categories, and quantifies
 flat/straight over-tessellation (dihedral angle < 1 deg + short edge < 2.5 mm) so
 selective optimization targets real waste without hurting visual silhouette or detail.
 
 Usage:
     blender -b --factory-startup --python-exit-code 1 -P tools/qa/audit_triangles.py -- \
-        --variant classic --detail 0.5 --out tmp/opt-bench/triangle_audit.json \
+        --detail 0.5 --out tmp/opt-bench/triangle_audit.json \
         --glb public/models/sagittarius-classic.glb
 """
 import argparse
@@ -174,7 +174,6 @@ def _inspect_glb_file(path):
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     ap = argparse.ArgumentParser()
-    ap.add_argument('--variant', default='classic', choices=('classic', 'ex'))
     ap.add_argument('--detail', type=float, default=0.5)
     ap.add_argument('--out', required=True)
     ap.add_argument('--glb', default='')
@@ -185,9 +184,7 @@ def main():
     kit.DETAIL = args.detail
 
     import build_sagittarius
-    from sagittarius import box, common, frame, limbs, torso, variant, wings, perneira_hybrid
-
-    variant.NAME = args.variant
+    from sagittarius import box, common, frame, limbs, torso, wings, perneira_hybrid
 
     # Instrument primitive builders non-destructively to attribute every triangle to a detail type!
     current_piece = {'name': None}
@@ -204,11 +201,12 @@ def main():
     # Wrap kit.slab to split top_cap, bottom_inner_cap, and bevel_rings!
     orig_slab = kit.slab
     def wrapped_slab(outline, holes=(), t=0.005, bevel=0.0016, step=0.005, prof=None, slot='gold',
-                     grid=None, guides=None, inner=None):
+                     grid=None, guides=None, inner=None, **more):
+        # **more passes the options added to slab since (fine_edge, edge_gap...) through unread
         in_chased = 'chased_plate' in current_ctx['stack']
         has_guides = guides is not None and len(guides) > 0
         g = orig_slab(outline, holes=holes, t=t, bevel=bevel, step=step, prof=prof, slot=slot,
-                      grid=grid, guides=guides, inner=inner)
+                      grid=grid, guides=guides, inner=inner, **more)
         if not current_ctx['stack'] or (len(current_ctx['stack']) == 1 and in_chased):
             # Classify each face of the slab by its vertex z range:
             # top cap: all z >= t - 1e-6; bottom cap: all z <= 1e-6; otherwise bevel ring!
@@ -333,19 +331,19 @@ def main():
             record(cat, _geo_tris(g))
         return g
 
-    orig_statue_feather = wings._statue_feather
-    def wrapped_statue_feather(*a, **kw):
-        current_ctx['stack'].append('statue_feather')
+    orig_blade = wings.blade
+    def wrapped_blade(*a, **kw):
+        current_ctx['stack'].append('blade')
         try:
-            g = orig_statue_feather(*a, **kw)
+            g = orig_blade(*a, **kw)
         finally:
             current_ctx['stack'].pop()
         # Distinguish primary / secondary / covert via stack frame caller
         import inspect
-        caller = inspect.stack()[1].function
-        if caller == 'primary':
+        callers = [f.function for f in inspect.stack()[1:3]]  # the long feathers come through _hung()
+        if 'primary' in callers:
             cat = 'feathers_primaries'
-        elif caller == 'secondary':
+        elif 'secondary' in callers:
             cat = 'feathers_secondaries'
         else:
             cat = 'feathers_coverts'
@@ -380,7 +378,7 @@ def main():
         if hasattr(mod, 'tube'): mod.tube = wrapped_tube
         if hasattr(mod, 'ellipsoid'): mod.ellipsoid = wrapped_ellipsoid
         if hasattr(mod, 'feather'): mod.feather = wrapped_feather
-    wings._statue_feather = wrapped_statue_feather
+    wings.blade = wrapped_blade
     native.surface_bezier_curve = wrapped_sbez
     # Also check additional modules imported by build_sagittarius
     for mname in ('sagittarius.classic', 'sagittarius.helmet', 'sagittarius.bow', 'sagittarius.relief'):
@@ -481,7 +479,6 @@ def main():
     glb_lite = _inspect_glb_file(args.glb_lite) if args.glb_lite else None
 
     report = {
-        'variant': args.variant,
         'detail': args.detail,
         'total_build_s': round(time.time() - t_all, 2),
         'total_tris_single': total_tris,

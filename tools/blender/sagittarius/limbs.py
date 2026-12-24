@@ -5,12 +5,13 @@ import math
 import numpy as np
 
 from armorkit import kit
-from armorkit.kit import FLAT, Geo, M, Surface, aim_matrix, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
-from .common import bump, chased_plate, cylinder, interp, interp_c1, outline, plate_rim, plate_rivets, sym
+from armorkit.kit import FLAT, Geo, M, Surface, aim_matrix, ellipse, ellipsoid, lathe, ribbon, slab, spiral, spline, tube
+from .common import bump, chased_plate, cylinder, interp, interp_c1, natural, outline, plate_rim, plate_rivets, sym
 from .wings import feather
 from .chasing import leaf
 
 ANKLE = (0, -0.42, 0)
+KNEE = (0, -0.432, 0)  # in the thigh guard's space
 
 
 def _deco(surf, ctrl, T, inset=0.0055, w=0.0024, h=0.0022, slot='trim'):
@@ -737,72 +738,48 @@ def gauntlet():
     return geos
 
 
-def thigh():
-    """Thigh guard: origin at the hip, knee at y=-0.42; front and outer side covered."""
-    R = 0.075
-    fine = kit.PREMIUM
-    radius = interp_c1 if fine else interp
-    surf = cylinder(lambda y: radius(y, [-0.43, -0.38, -0.25, -0.1, 0.0, 0.065 if fine else 0.05],
-                                     [0.06, 0.063, 0.075, 0.086, 0.088, 0.09]), rz=1.0, R=R)
-    d = lambda deg: math.radians(deg) * R
-    T = 0.0065
-    ctrl = [
-        (d(-65), -0.05), (d(-30), -0.025), (d(30), 0.0), (d(70), 0.03), (d(92), 0.06, 1), (d(118), 0.0),
-        (d(158), -0.07, 1), (d(150), -0.3), (d(110), -0.37), (d(40), -0.375), (d(0), -0.398, 1), (d(-40), -0.375), (d(-65), -0.34, 1),
-    ]
-    geos = _shell(surf, ctrl, T, 0.0036, 0.028, every=0.034)
-    # The thigh has an ogee on its outer edge, a recessed front scroll and a flared lip at the hip.
-    outer = [(d(-46), -0.056, 1), (d(-14), -0.028), (d(55), -0.001), (d(90), 0.039, 1),
-             (d(105), 0.0), (d(112), -0.097), (d(89), -0.180), (d(66), -0.252),
-             (d(31), -0.332), (d(0), -0.357, 1), (d(-29), -0.324), (d(-40), -0.186)]
-    def muscle(x, y):
-        p = surf.fn(x, y)
-        swell = bump(x, y, 0.036, -0.116, 0.101, 0.213, 0.018, 2.2 if fine else 1.15)
-        p[:, 0] += np.sin(x / R) * swell
-        p[:, 2] += np.cos(x / R) * swell
+def _thigh_plates():
+    """The thigh guard as on the statue: two closed plates round the leg, a cuff with a peaked edge
+    above and below over a longer plate that narrows to the knee, with one soft crease down the front.
+    It starts below the skirt and leaves the hip free. Their fields stay plain for hand engraving."""
+    R = 0.07
+    radius = lambda y: interp_c1(y, [-0.43, -0.39, -0.32, -0.24, -0.15], [0.056, 0.0575, 0.0635, 0.0695, 0.0735])
+    tube_ = cylinder(radius, rz=1.0, R=R)
+
+    def creased(x, y):
+        p, a = tube_.fn(x, y), x / R
+        fold = 0.011 * np.clip(1 - (np.sqrt(a * a + 0.002) - 0.045) / 0.95, 0, 1) ** 2
+        p[:, 0] += np.sin(a) * fold
+        p[:, 2] += np.cos(a) * fold
         return p
-    front = Surface(muscle)
-    seat = 0.0025 if fine else -0.002
-    geos.append(chased_plate(front, outline(outer), 0.014 - seat, [], bevel=0.0047, step=0.0026,
-                             lift=seat, panel=None if fine else 0.017))
-    geos.append(_deco(front, outer, 0.014, inset=0.008, w=0.0020, slot='trim'))
-    # the figure's thigh scroll: a tall S from a hook near the hip to an eye above the knee
-    if fine:
-        geos.append(_casting(front, [(32, -82), (46, -82), (49, -69), (37, -60),
-                                     (19, -64), (4, -99), (13, -152), (33, -215),
-                                     (24, -256), (6, -279), (-14, -273), (-16, -254),
-                                     (-2, -245), (8, -253), (3, -262)], 0.014, 0.0062))
-    else:
-        geos += _s_scroll(front, (d(30), -0.075), (d(0), -0.268), 0.020, 0.024, 0.014, side=1, w=0.0062, h=0.0058)
-    ridge = [(d(40), -0.03, 1), (d(78), -0.026), (d(92), -0.009, 1),
-             (d(87), -0.105), (d(70), -0.200), (d(45), -0.264, 1), (d(56), -0.162), (d(67), -0.085)]
-    if fine:
-        ridge = [(0.061, -0.053, 1), (0.093, -0.041), (0.116, -0.026, 1),
-                 (0.105, -0.092), (0.082, -0.158), (0.055, -0.214, 1), (0.070, -0.134), (0.080, -0.073)]
-    geos.append(chased_plate(front, outline(ridge), 0.009, [], bevel=0.0032, step=0.0032, lift=0.008, slot='trim'))
-    # Outer tasset: a second plate on the side of the thigh, pointed at both ends like the shin guard.
-    side = [(d(96), 0.020, 1), (d(124), -0.030), (d(140), -0.120), (d(132), -0.240), (d(112), -0.318, 1),
-            (d(100), -0.240), (d(96), -0.120), (d(92), -0.030)]
-    vein = spline([(d(104), -0.010), (d(122), -0.080), (d(124), -0.170), (d(114), -0.270)], False, 16)
-    geos.append(chased_plate(surf, outline(side), 0.010, [(vein, 0.0028, 0.0040)], bevel=0.0034,
-                             step=0.0026, lift=T - 0.002, slot='gold', inner='inner'))
-    geos.append(_deco(surf, side, T + 0.0078, inset=0.0058, w=0.0017, h=0.0018, slot='trim'))
-    if not fine:
-        geos.append(plate_rivets(surf, outline(side), 0.013, 0.05, T + 0.0068, r=0.0026, slot='trim'))
-    # knee guard
-    knee = lathe([(0, 0), (0.058, 0), (0.064, 0.012), (0.063, 0.026), (0.057, 0.033), (0.037, 0.041), (0, 0.045)], seg=56, rz=0.84, slot='gold')
-    geos.append(knee.xform(M((0.0, -0.432, 0.028), (90, 0, 0))))
-    move = M((0, -0.432, 0.066), (-10, 0, 0))
-    # the statue's knee: a flared plate with two points at the top and a pointed arch
-    flare = sym([(0, -0.051, 1), (0.031, -0.034), (0.045, -0.003), (0.037, 0.031),
-                 (0.022, 0.054), (0.033, 0.084, 1), (0.014, 0.077), (0, 0.091, 1)])
-    bend = Surface(lambda x, y: np.stack([x, y, 0.010 - 4 * x * x - 3.7 * y * y], axis=1))
-    cuts = [(spline([(-0.026, -0.030), (-0.022, 0.010), (-0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
-            (spline([(0.026, -0.030), (0.022, 0.010), (0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
-            (spline([(0.0, -0.040), (0.0, 0.050)], False, 8), 0.0020, 0.0030)]
-    loop = outline(flare)
-    geos.append(chased_plate(bend, loop, 0.013, cuts, bevel=0.004, step=0.0018, slot='trim').xform(move))
-    geos.append(plate_rim(bend, loop, 0.0065, 0.0018, 0.002, 0.012, 'gold').xform(move))
+    surf = Surface(creased)
+    at = lambda points: [(math.radians(a) * R, y) + tuple(r) for a, y, *r in points]
+    # each edge is drawn round the leg from the seam at the back: inner side, front (0), outer side
+    long_ = at([(-172, -0.262, 1), (-110, -0.248), (-52, -0.228), (0, -0.206, 1), (52, -0.242), (105, -0.268), (176, -0.272, 1),
+                (176, -0.332, 1), (112, -0.366), (52, -0.386), (0, -0.392), (-52, -0.386), (-112, -0.366), (-172, -0.332, 1)])
+    cuff = at([(-172, -0.205, 1), (-110, -0.200), (-52, -0.186), (0, -0.158, 1), (52, -0.194), (105, -0.222), (176, -0.226, 1),
+               (176, -0.300, 1), (105, -0.296), (52, -0.270), (0, -0.232, 1), (-52, -0.256), (-110, -0.276), (-172, -0.290, 1)])
+    T, over = 0.0085, 0.0095
+    return [
+        chased_plate(surf, outline(long_), T, [], bevel=0.0026, step=0.0034, inner='inner'),
+        _deco(surf, long_, T, inset=0.0065, w=0.0028, h=0.0024),
+        chased_plate(surf, outline(cuff), 0.0100, [], bevel=0.0036, step=0.0034, lift=over, inner='inner'),
+        _deco(surf, cuff, over + 0.0100, inset=0.0075, w=0.0034, h=0.0030),
+    ]
+
+
+def knee():
+    """The kneecap about the knee's joint: the pointed kite and what carries it. It takes half of the leg's
+    bend and comes in against the hinge as the leg folds (stance.json, kneeTuck)."""
+    return [g.xform(M(tuple(-v for v in KNEE))) for g in _kneecap()]
+
+
+def hinge():
+    """What stays on the knee's axis: a dark core, like the opening behind the statue's knee, and the two
+    bolts."""
+    geos = []
+    if kit.PREMIUM:
+        geos.append(ellipsoid((0.0, -0.432, 0.004), (0.0590, 0.0585, 0.0560), seg=64, rings=40, slot='inner'))
     for s in (1, -1):
         pivot = M((0.048 * s, -0.432, 0.013), (0, 0, -90 * s))
         geos.append(lathe([(0, 0), (0.024, 0), (0.026, 0.004), (0.026, 0.011), (0.019, 0.015), (0, 0.015)],
@@ -814,13 +791,95 @@ def thigh():
     return geos
 
 
-def greave():
-    """Greave and boot: origin at the knee, ankle at y=-0.42, sole near y=-0.49, toe toward +z."""
-    R = 0.056
+def _kneecap():
+    fine, geos = kit.PREMIUM, []
+    if fine:
+        # what carries the kite passes between the two plates, hidden behind its sides
+        post = lathe([(0, 0), (0.0175, 0), (0.0165, 0.022), (0.0185, 0.044), (0, 0.044)], seg=40, slot='inner')
+        geos.append(post.xform(M((0.0, -0.4155, 0.050), (90, 0, 0))))
+    else:
+        cop = lathe([(0, 0), (0.058, 0), (0.064, 0.012), (0.063, 0.026), (0.057, 0.033), (0.037, 0.041), (0, 0.045)], seg=56, rz=0.84, slot='gold')
+        geos.append(cop.xform(M((0.0, -0.432, 0.028), (90, 0, 0))))
+    move = M((0, -0.432, 0.066), (-10, 0, 0))
+    # the statue's knee: a flared plate with two points at the top and a pointed arch
+    flare = sym([(0, -0.051, 1), (0.031, -0.034), (0.045, -0.003), (0.037, 0.031),
+                 (0.022, 0.054), (0.033, 0.084, 1), (0.014, 0.077), (0, 0.091, 1)])
+    bend = Surface(lambda x, y: np.stack([x, y, 0.010 - 4 * x * x - 3.7 * y * y], axis=1))
+    cuts = [(spline([(-0.026, -0.030), (-0.022, 0.010), (-0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
+            (spline([(0.026, -0.030), (0.022, 0.010), (0.010, 0.045), (0.0, 0.070)], False, 12), 0.0024, 0.0040),
+            (spline([(0.0, -0.040), (0.0, 0.050)], False, 8), 0.0020, 0.0030)]
+    if fine:
+        # The statue's kneecap: a plain kite, widest near its peaked top, with a tall cabochon at its
+        # centre. It wraps the leg as far as its sides, so that from beside it closes on the dark joint,
+        # and it clears the plates of a straight leg, which slide under it.
+        flare = sym([(0, -0.088, 1), (0.038, -0.056), (0.064, -0.008), (0.074, 0.044, 1), (0, 0.100, 1)])
+        reach = natural([-0.09, -0.05, 0.0, 0.045, 0.10], [[0.0965], [0.0935], [0.0905], [0.0885], [0.0875]])
+
+        def wrapped(x, y):
+            a = x / 0.088
+            r = reach(y)[:, 0] - 0.011 * a * a
+            return np.stack([r * np.sin(a), y, r * np.cos(a)], axis=1)
+        bend, move, cuts = Surface(wrapped), M((0, -0.432, 0)), []
+    loop = outline(flare)
+    geos.append(chased_plate(bend, loop, 0.013, cuts, bevel=0.004, step=0.0018, slot='gold' if fine else 'trim').xform(move))
+    geos.append(plate_rim(bend, loop, 0.0065, 0.0018, 0.002, 0.012, 'trim' if fine else 'gold').xform(move))
+    if fine:
+        boss = slab(ellipse(0, 0.004, 0.022, 0.045), t=0.007, bevel=0.0030, step=0.0020, slot='trim')
+        geos.append(bend.wrap(boss.xform(M((0, 0, 0.0115)))).xform(move))
+        dome = kit.ellipsoid((0, 0.004, 0.018), (0.0150, 0.0370, 0.0085), seg=kit.dense(48, 20), rings=kit.dense(28, 12), slot='gold')
+        geos.append(bend.wrap(dome).xform(move))
+    return geos
+
+
+def thigh():
+    """Thigh guard and the knee's hinge: origin at the hip, knee at KNEE. In the close-up finish the kneecap
+    is a part of its own."""
+    R = 0.075
     fine = kit.PREMIUM
-    radius = interp_c1 if fine else interp
-    ends = (-0.45, 0.09) if fine else (-0.43, 0.08)
-    surf = cylinder(lambda y: radius(y, [ends[0], -0.4, -0.3, -0.18, -0.08, 0.0, ends[1]],
+    surf = cylinder(lambda y: interp(y, [-0.43, -0.38, -0.25, -0.1, 0.0, 0.05], [0.06, 0.063, 0.075, 0.086, 0.088, 0.09]), rz=1.0, R=R)
+    d = lambda deg: math.radians(deg) * R
+    T = 0.0065
+    geos = _thigh_plates() if fine else []
+    if not fine:
+        ctrl = [
+            (d(-65), -0.05), (d(-30), -0.025), (d(30), 0.0), (d(70), 0.03), (d(92), 0.06, 1), (d(118), 0.0),
+            (d(158), -0.07, 1), (d(150), -0.3), (d(110), -0.37), (d(40), -0.375), (d(0), -0.398, 1), (d(-40), -0.375), (d(-65), -0.34, 1),
+        ]
+        geos += _shell(surf, ctrl, T, 0.0036, 0.028, every=0.034)
+        # The thigh has an ogee on its outer edge, a recessed front scroll and a flared lip at the hip.
+        outer = [(d(-46), -0.056, 1), (d(-14), -0.028), (d(55), -0.001), (d(90), 0.039, 1),
+                 (d(105), 0.0), (d(112), -0.097), (d(89), -0.180), (d(66), -0.252),
+                 (d(31), -0.332), (d(0), -0.357, 1), (d(-29), -0.324), (d(-40), -0.186)]
+        def muscle(x, y):
+            p = surf.fn(x, y)
+            swell = bump(x, y, 0.036, -0.116, 0.101, 0.213, 0.018, 1.15)
+            p[:, 0] += np.sin(x / R) * swell
+            p[:, 2] += np.cos(x / R) * swell
+            return p
+        front = Surface(muscle)
+        geos.append(chased_plate(front, outline(outer), 0.016, [], bevel=0.0047, step=0.0026, lift=-0.002, panel=0.017))
+        geos.append(_deco(front, outer, 0.014, inset=0.008, w=0.0020, slot='trim'))
+        # the figure's thigh scroll: a tall S from a hook near the hip to an eye above the knee
+        geos += _s_scroll(front, (d(30), -0.075), (d(0), -0.268), 0.020, 0.024, 0.014, side=1, w=0.0062, h=0.0058)
+        ridge = [(d(40), -0.03, 1), (d(78), -0.026), (d(92), -0.009, 1),
+                 (d(87), -0.105), (d(70), -0.200), (d(45), -0.264, 1), (d(56), -0.162), (d(67), -0.085)]
+        geos.append(chased_plate(front, outline(ridge), 0.009, [], bevel=0.0032, step=0.0032, lift=0.008, slot='trim'))
+        # Outer tasset: a second plate on the side of the thigh, pointed at both ends like the shin guard.
+        side = [(d(96), 0.020, 1), (d(124), -0.030), (d(140), -0.120), (d(132), -0.240), (d(112), -0.318, 1),
+                (d(100), -0.240), (d(96), -0.120), (d(92), -0.030)]
+        vein = spline([(d(104), -0.010), (d(122), -0.080), (d(124), -0.170), (d(114), -0.270)], False, 16)
+        geos.append(chased_plate(surf, outline(side), 0.010, [(vein, 0.0028, 0.0040)], bevel=0.0034,
+                                 step=0.0026, lift=T - 0.002, slot='gold', inner='inner'))
+        geos.append(_deco(surf, side, T + 0.0078, inset=0.0058, w=0.0017, h=0.0018, slot='trim'))
+        geos.append(plate_rivets(surf, outline(side), 0.013, 0.05, T + 0.0068, r=0.0026, slot='trim'))
+    return geos + hinge() if fine else geos + _kneecap() + hinge()
+
+
+def greave():
+    """The greave without the close-up finish (the site's is perneira_hybrid.py): origin at the knee, ankle
+    at y=-0.42, sole near y=-0.49, toe toward +z."""
+    R = 0.056
+    surf = cylinder(lambda y: interp(y, [-0.43, -0.4, -0.3, -0.18, -0.08, 0.0, 0.08],
                                      [0.048, 0.049, 0.054, 0.064, 0.064, 0.06, 0.058]), rz=0.96, R=R)
     d = lambda deg: math.radians(deg) * R
     T = 0.0065
@@ -836,28 +895,17 @@ def greave():
 
     def keeled(x, y):
         P = surf.fn(x, y)
-        if fine:
-            # A continuous crown with no crease where the two swells meet.
-            P[:, 2] += (0.015 * np.exp(-(x / 0.036)**2 - ((y + 0.139) / 0.117)**2)
-                        + 0.010 * np.exp(-(x / 0.026)**2 - ((y + 0.279) / 0.094)**2))
-        else:
-            P[:, 2] += bump(x, y, 0, -0.145, 0.048, 0.17, 0.016, 1.3)
-            P[:, 2] += bump(x, y, 0, -0.27, 0.031, 0.13, 0.011, 1.2)
+        P[:, 2] += bump(x, y, 0, -0.145, 0.048, 0.17, 0.016, 1.3)
+        P[:, 2] += bump(x, y, 0, -0.27, 0.031, 0.13, 0.011, 1.2)
         return P
     keel = Surface(keeled)
-    seat = 0.002 if fine else -0.004
+    seat = -0.004
     geos.append(chased_plate(keel, outline(shin), 0.014 - seat, [], bevel=0.0048, step=0.0025,
-                             lift=seat, panel=None if fine else 0.016))
+                             lift=seat, panel=0.016))
     geos.append(_deco(keel, shin, 0.014, inset=0.008, w=0.0020, h=0.0021))
     # the figure's shin: two mirrored S-scrolls down the keel
     for s in (1, -1):
-        if fine:
-            geos.append(_casting(keel, [(17, -92), (25, -94), (29, -83), (23, -74),
-                                        (13, -77), (7, -101), (10, -142), (20, -191),
-                                        (21, -217), (16, -239), (9, -241), (6, -230),
-                                        (11, -223)], 0.014, 0.0036, side=s))
-        else:
-            geos += _s_scroll(keel, (0.022 * s, -0.060), (0.010 * s, -0.300), 0.012, 0.013, 0.014, side=s, w=0.0044, h=0.0044)
+        geos += _s_scroll(keel, (0.022 * s, -0.060), (0.010 * s, -0.300), 0.012, 0.013, 0.014, side=s, w=0.0044, h=0.0044)
     # the calf is armoured too: a back guard of three upright panels with rounded heads
     calf = [(d(140), -0.075, 1), (d(220), -0.075, 1), (d(222), -0.370, 1), (d(180), -0.392), (d(138), -0.370, 1)]
     panels = []
@@ -883,27 +931,18 @@ def greave():
         for g in feather(L, 0.05, curl=0.12, slot='trim' if k == 0 else 'pale'):
             g.xform(M(r=(0, 90, 0)))  # face outward (+x)
             g.xform(M(r=(-(58 + k * 12), 0, 0)))  # point backward and up
-            if fine:
-                # Seat the roots together, splay the blades out of each other's planes.
-                g.xform(M(r=(0, 5 - 8 * k, 0)))
-            geos.append(g.xform(M((0.054 + k * 0.005 if fine else 0.05, -0.34 + k * 0.018, -0.005))))
+            geos.append(g.xform(M((0.05, -0.34 + k * 0.018, -0.005))))
     return geos
 
 
 def boot():
-    """The sabaton pivots at the ankle when the long hind greaves tilt in Object form."""
+    """The boot of the greave above; it turns about the ankle."""
     geos = []
     # the classic sabaton is rounded
     zc, zr = 0.048, 0.128
-    fine = kit.PREMIUM
-    # Seat the equator inside the sole instead of laying two caps on the same plane.
-    base, rise = (-0.471, 0.065) if fine else (-0.468, 0.062)
-    geos.append(ellipsoid((0.0, base, zc), (0.056, rise, zr), seg=kit.dense(96, 36) if fine else 32,
-                          rings=kit.dense(48, 20) if fine else 20, top_only=True, slot='gold'))
+    base, rise = -0.468, 0.062
+    geos.append(ellipsoid((0.0, base, zc), (0.056, rise, zr), seg=32, rings=20, top_only=True, slot='gold'))
     foot = [(0.0, -0.06, 1), (0.05, -0.05), (0.058, 0.04), (0.045, 0.13), (0.0, 0.19, 1), (-0.045, 0.13), (-0.058, 0.04), (-0.05, -0.05)]
-    if fine:
-        foot = sym([(0, -0.084), (0.039, -0.057), (0.059, 0.012), (0.055, 0.106),
-                    (0.034, 0.161), (0.0, 0.19)])
     sole = FLAT.wrap(slab(outline(foot), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(M((0.0, -0.468, 0.0), (90, 0, 0)))
     geos.append(sole)
     def instep(x, z):
@@ -919,22 +958,11 @@ def boot():
                 (0, z + 0.031, 1), (-w * 0.87, z + 0.021)]
         loop = outline(lame)
         height = 0.011 - i * 0.0012
-        if fine:
-            # Stagger both sides of the sliding plates, including the hidden seats.
-            seat = -0.0008 - i * 0.0008
-            height = 0.013 - i * 0.0024
-            geos.append(chased_plate(instep_surface, loop, height - seat, [], bevel=0.0023,
-                                     step=0.0028, lift=seat))
-        else:
-            geos.append(chased_plate(instep_surface, loop, height, [], bevel=0.0028, step=0.0028, panel=0.0085))
+        geos.append(chased_plate(instep_surface, loop, height, [], bevel=0.0028, step=0.0028, panel=0.0085))
         geos.append(plate_rim(instep_surface, loop, 0.0055, 0.0014, 0.0015, height - 0.0008))
     cap = [(-0.036, 0.107), (0, 0.121, 1), (0.036, 0.107), (0.027, 0.143),
            (0.014, 0.160), (0, 0.165, 1), (-0.014, 0.160), (-0.027, 0.143)]
-    if fine:
-        geos.append(chased_plate(instep_surface, outline(cap), 0.0078, [], bevel=0.0027,
-                                 step=0.0034, lift=-0.004, slot='trim'))
-    else:
-        geos.append(instep_surface.wrap(slab(outline(cap), t=0.006, bevel=0.0027, step=0.0034, slot='trim')))
+    geos.append(instep_surface.wrap(slab(outline(cap), t=0.006, bevel=0.0027, step=0.0034, slot='trim')))
     for g in feather(0.07, 0.04, curl=0.1, slot='trim'):
-        geos.append(g.xform(M((0.0, -0.44, -0.055 if fine else -0.075), (-60, 0, 0))))
+        geos.append(g.xform(M((0.0, -0.44, -0.075), (-60, 0, 0))))
     return [g.xform(M(tuple(-v for v in ANKLE))) for g in geos]

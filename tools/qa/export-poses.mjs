@@ -3,7 +3,8 @@
 //
 //   node tools/qa/export-poses.mjs [tmp/poses.json]
 //
-// Matrices are column-major three.js 4x4 (y up). Right-side parts ("-d") carry the mirror.
+// Matrices are column-major three.js 4x4 (y up). Right-side parts ("-d") carry the mirror. The totem's
+// turn toward the camera (FACING) is left out: in Blender the horse faces +x, as frame.py builds it.
 import { build } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -31,6 +32,7 @@ const form = (mode) => {
     parts: shown.map(({ id, poses }) => {
       const { p, q, s } = poses[mode];
       const m = new THREE.Matrix4().compose(p, q, s);
+      if (mode === 'object') m.premultiply(new THREE.Matrix4().makeRotationFromQuaternion(S.FACING.q).invert());
       if (id.endsWith('-d')) m.scale(new THREE.Vector3(-1, 1, 1));
       return [id, m.toArray()];
     }),
@@ -39,18 +41,14 @@ const form = (mode) => {
       ...Object.fromEntries(primary.map((o, i) => ['asa_pena' + i, matrix(o)])),
       ...Object.fromEntries(secondary.map((o, i) => ['asa_sec' + i, matrix(o)])),
     },
-    lames: Object.fromEntries([1, -1].map((side) => {
-      const { p, q } = S.lamesObjectPose(side);
-      const o = new THREE.Object3D();
-      o.position.copy(p).multiplyScalar(draw);
-      o.quaternion.slerp(q, draw);
-      return [side === 1 ? 'ombreira-e' : 'ombreira-d', matrix(o)];
-    })),
-    ankle: Object.fromEntries(shown.filter((p) => p.id.startsWith('perneira-')).map(({ id, poses }) => {
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(poses[mode].q.clone().invert());
-      return [id, Math.atan2(up.z, up.y) * draw];
-    })),
-    string: [[0, BOW.tip, BOW.rest], [0, 0, BOW.rest - BOW.draw * draw], [0, -BOW.tip, BOW.rest]],
+    joints: Object.fromEntries(Object.entries(S.JOINTS).map(([part, joints]) => [part, Object.fromEntries(
+      Object.entries(joints).map(([name, { p, q }]) => {
+        const o = new THREE.Object3D();
+        o.position.copy(p).multiplyScalar(draw);
+        o.quaternion.slerp(q, draw);
+        return [name, matrix(o)];
+      }))])),
+    string: [[0, BOW.tip, BOW.rest], [0, BOW.nock, BOW.rest - BOW.draw * draw], [0, -BOW.tip, BOW.rest]],
   };
 };
 const at = (v) => v.toArray();
@@ -58,7 +56,7 @@ export default {
   object: form('object'),
   worn: form('worn'),
   archer: {
-    head: at(S.head), nock: at(S.nock), grip: at(S.grip),
+    head: at(S.head), aim: at(S.aim), nock: at(S.nock), grip: at(S.grip),
     shoulderL: at(S.shoulderL), elbowL: at(S.elbowL), wristL: at(S.wristL),
     shoulderR: at(S.shoulderR), elbowR: at(S.elbowR), wristR: at(S.wristR),
   },
