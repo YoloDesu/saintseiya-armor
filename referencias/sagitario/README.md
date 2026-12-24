@@ -16,6 +16,7 @@ O desenho original do anime.
 | `geral_costas_modelo3d.png` | O mesmo totem de costas | Idem | Costas lisas com nervura, garupa, panturrilha em painéis, asas |
 | `asas_costas_3d.png` | Vista traseira de modelo 3D com asas de anjo abertas em arco estreito nos ombros e penas longas em leque diagonal até a panturrilha | Enviada pelo usuário | Silhueta em arco arredondado de anjo das asas clássicas, camadas de coberturas e leque separado das primárias |
 | `luvas_punhos_serrados.png` | Close de luva sem dedos (punho cerrado) mostrando cobertura completa da mão, nós dos dedos facetados e base aberta das falanges com apenas os dedos para fora | Enviada pelo usuário | Desenho da manopla/luva clássica: luva cobrindo dorso, palma e base dos dedos/polegar, com nós facetados e aberturas curtas deixando apenas os dedos para fora |
+| `perneira_costas_jogo.png` | A armadura vestida, de costas e um pouco de lado, num templo, com o Pégaso ao fundo | Captura de um jogo de Saint Seiya, enviada pelo usuário em 24/12/2026 | Bota de armadura: salto em bloco, sola fina em arco, bico afilado, peito do pé em placas e o cano subindo direto da perneira. Também a panturrilha com voluta grande do lado de fora |
 
 ## EX (`ex/`, arquivada)
 

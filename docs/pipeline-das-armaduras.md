@@ -42,6 +42,7 @@ O alvo é uma figura colecionável (padrão Saint Cloth Myth EX) vista num visua
 | `41f819a` a `2c1e528` | Sprint corretiva | EX removida; auditor com núcleo único e costuras Draco comprovadas, política PASS/WARNING/FAIL/NOT_CHECKED/KNOWN_EXCEPTION, contrato de nós, crista do arco da asa sem serrilhado e teste de desmontagem; veja [`docs/correcoes-revisao-727.md`](correcoes-revisao-727.md). |
 | `ad7bfd8` | Postura do totem e acabamento completo | Centauro arqueiro com a postura numa fonte só (`stance.json`) e medida por `stance_check.py` (seção 4.8); estrutura, arco, flecha e caixa em `kit.premium` (seção 4.9); tabela de exceções da auditoria vazia. |
 | 23/12/2026 | Formas da clássica e do totem | Proporções medidas na estátua (seção 4.6.2): ombreira em calha, avental longo, coxa em duas placas, joelheira em escudo, perneira com panturrilha cheia, bota em bico, asa no calcanhar e asas de 11 penas. O totem segue o modelo 3D de referência e usa as mesmas formas nas quatro pernas (seções 4.7 e 4.8). |
+| 24/12/2026 | Bota de armadura | Salto em bloco, sola fina em arco e bico baixo e afilado, pela captura do jogo (`perneira_costas_jogo.png`); a sola chata de 18 mm, mais larga que o pé, parecia um tênis (seção 4.6.2). |
 
 O avanço visual veio, nesta ordem de impacto: da oclusão assada e do ambiente de reflexão corrigido, da nitidez dos entalhes, das camadas de placas e motivos, e só depois da contagem de polígonos.
 
@@ -198,10 +199,12 @@ As medidas vêm da estátua em tamanho real, corrigidas pela perspectiva da foto
 | Panturrilha | 0,31 do trecho joelho–sola | `LEG_SIDE`, `LEG_FRONT` e `LEG_BACK`, em `perneira_hybrid.py` |
 | Tornozelo | 0,6 da panturrilha | idem |
 | Asa do calcanhar | 0,4 (modelo 3D) a 0,6 (estátua) do trecho joelho–sola | `_heel_wing`, em `perneira_hybrid.py` |
+| Salto e sola | Salto de 30 mm até 62 mm atrás da ponta do calcanhar; sola de 8 mm que desce em arco até a planta do pé (85 mm à frente do tornozelo) e sobe 4 mm na ponta (captura do jogo) | `HEEL_H`, `HEEL_FRONT`, `BALL`, `SOLE_T` e `TOE_SPRING`, em `perneira_hybrid.py` |
 
 - **O tronco tem dois tamanhos.** As placas são modeladas no tamanho do centauro. Vestidas, aparecem a 0,84 (`FIT`): sem isso o tronco ficava 20 a 25% largo demais para as pernas. No totem o tronco fica inteiro, e as peças das pernas crescem 1,29 (coxa) e 1,38 (perneira) para manter a mesma proporção ao lado dele.
 - **O joelho e a tornozeleira se medem com a perna reta.** As placas da coxa e da canela passam por baixo do escudo: a face de dentro dele segue um arco de 88 mm de raio, com 5 a 7 mm de folga. Mudou `_thigh_plates` ou `_greave_surfaces`, meça a folga de novo nas seis pernas (duas vestidas e quatro do totem).
 - **A sola fica em y = 0.** A altura do tornozelo é a da sola (66 mm) vezes a escala vertical da perneira. Com a junta 2 cm acima, a armadura montada flutuava sobre o pedestal.
+- **A bota é de armadura, não um sapato.** Até 24/12/2026 o pé era um ovo achatado sobre uma sola chata de 18 mm, 5 mm mais larga que o pé em toda a volta: a entressola de um tênis. Pela captura do jogo (`perneira_costas_jogo.png`), a bota tem salto em bloco, peito do pé em placas, bico afilado e a sola acompanhando o pé. Agora o salto (`_heel_block`) fica sob o calcanhar e é 12% mais estreito e mais curto no chão. A sola de 8 mm (`_sole`) é uma placa só, enrolada numa superfície que segue o arco (`_sole_line`), com a face lisa e fina para o chão, 2,5 mm além do pé. O corpo do pé (`_boot_upper`) se apoia nela, 3 mm para dentro, e o bico ficou mais baixo e mais fino. O apoio no chão continua no salto e na planta do pé, na altura `SOLE`, então a junta do tornozelo e o teste das botas do totem no chão não mudam. As patas dianteiras do totem usam a mesma bota (`boot(wing=False)`, em `frame.py`).
 
 ### 4.7 As peças na forma Objeto
 

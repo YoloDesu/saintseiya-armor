@@ -373,30 +373,54 @@ def _build_side_cheeks(surf, parent=None):
 
 # The boot, in the greave's space: the foot runs from HEEL to TOE along z and stands at SOLE.
 SOLE, HEEL, TOE = -0.486, -0.074, 0.188
+# An armoured boot, not a shoe (the game's model, referencias/sagitario/classica/perneira_costas_jogo.png):
+# a block heel HEEL_H tall under the back of the foot, its breast at HEEL_FRONT; a thin sole (SOLE_T) that
+# arches from it down to the ball of the foot (BALL), runs flat and lifts TOE_SPRING at the pointed tip.
+# Until 24/12/2026 a flat sole 18 mm thick, wider than the foot all round, made it read as a sneaker.
+HEEL_H, HEEL_FRONT, BALL, SOLE_T, TOE_SPRING = 0.030, -0.012, 0.085, 0.008, 0.004
+# Where the instep heights of _FOOT are measured from.
+INSTEP = SOLE + 0.015
 _FOOT = natural([0, 0.2, 0.4, 0.55, 0.7, 0.85, 1], np.transpose([
-    [0.036, 0.043, 0.042, 0.046, 0.051, 0.047, 0.036],     # half the width
-    [0.056, 0.063, 0.066, 0.059, 0.047, 0.036, 0.029]]))   # height of the instep
+    [0.036, 0.043, 0.042, 0.045, 0.048, 0.041, 0.030],     # half the width
+    [0.056, 0.063, 0.066, 0.058, 0.044, 0.030, 0.020]]))   # top of the instep above INSTEP
+
+
+def _sole_line(z):
+    """The underside of the sole at z: on the heel block behind its breast, arching down to the ball of
+    the foot, flat on the ground, and lifting a little at the toe."""
+    z = np.asarray(z, float)
+    u = np.clip((z - HEEL_FRONT) / (BALL - HEEL_FRONT), 0, 1)
+    toe = np.clip((z - 0.15) / (TOE - 0.15), 0, 1)
+    return SOLE + HEEL_H * (1 - u * u * (3 - 2 * u)) + TOE_SPRING * toe ** 2
+
+
+def _under(z):
+    """The underside of the boot's body: 3 mm into the sole, so the two never share a face."""
+    return _sole_line(z) + SOLE_T - 0.003
 
 
 def _foot(z):
-    """Half-width and instep height of the foot at z: a square heel and a toe that runs out to a point."""
-    t = np.clip((np.asarray(z, float) - HEEL) / (TOE - HEEL), 0, 1)
+    """Half-width and height above _under of the foot at z: a square heel and a toe that runs out to a
+    point, low and slim."""
+    z = np.asarray(z, float)
+    t = np.clip((z - HEEL) / (TOE - HEEL), 0, 1)
     k = np.abs(2 * t - 1)
     end = np.where(t < 0.5, (1 - k ** 3) ** (1 / 3), (1 - k ** 2.4) ** 0.62)
-    return _FOOT(t).T * end
+    w, top = _FOOT(t).T
+    return np.stack([w * end, np.maximum(INSTEP + top - _under(z), 0.0) * end])
 
 
-def _boot_upper(base):
-    """The boot's closed body: egg-shaped sections from heel to toe, flat underneath."""
+def _boot_upper():
+    """The boot's closed body: egg-shaped sections from heel to toe, standing on the sole's arch."""
     n, top, under = kit.dense(64, 24), kit.dense(40, 16), 6
-    V, F = [(0.0, base, HEEL)], []
+    V, F = [(0.0, float(_under(HEEL)), HEEL)], []
     for k in range(1, n):
         z = HEEL + (TOE - HEEL) * (0.5 - 0.5 * math.cos(math.pi * k / n))
-        w, h = _foot([z])[:, 0]
+        (w, h), b = _foot([z])[:, 0], float(_under(z))
         a = np.pi * np.arange(top + 1) / top
-        V += [(w * math.cos(q), base + h * math.sin(q), z) for q in a]
-        V += [(-w + 2 * w * j / under, base, z) for j in range(1, under)]
-    V.append((0.0, base, TOE))
+        V += [(w * math.cos(q), b + h * math.sin(q), z) for q in a]
+        V += [(-w + 2 * w * j / under, b, z) for j in range(1, under)]
+    V.append((0.0, float(_under(TOE)), TOE))
     m = top + under
     ring = lambda k, j: 1 + (k - 1) * m + j % m
     for j in range(m):
@@ -404,6 +428,29 @@ def _boot_upper(base):
         F.append((len(V) - 1, ring(n - 1, j), ring(n - 1, j + 1)))
         F += [(ring(k, j), ring(k, j + 1), ring(k + 1, j + 1), ring(k + 1, j)) for k in range(1, n - 1)]
     return Geo(V, F, 'gold')
+
+
+def _sole(edge):
+    """The sole: one thin plate from heel to toe that follows the arch (its ground face is the fine cap),
+    standing out `edge` round the foot, enough to read as a sole and not as a sneaker's rim."""
+    spine = np.linspace(HEEL + 0.008, TOE - 0.010, 13)
+    half = [(0, HEEL - 0.004)] + [(float(_foot([z])[0, 0]) + edge, z) for z in spine] + [(0, TOE + 0.004, 1)]
+    arch = Surface(lambda x, y: np.stack([x, _sole_line(y) + SOLE_T, y], axis=1))
+    return arch.wrap(slab(outline(sym(half)), t=SOLE_T, bevel=0.0026, step=0.004, slot='trim'))
+
+
+def _heel_block():
+    """The block heel under the sole, from the back of the foot to its breast, a little narrower and
+    shorter on the ground than under the sole."""
+    t = HEEL_H + 0.004  # its top runs into the sole
+    zs = np.linspace(HEEL + 0.004, HEEL_FRONT, 6)
+    half = [(0, HEEL - 0.002)] + [(float(_foot([z])[0, 0]) + 0.0012, z) for z in zs[:-1]]
+    half += [(float(_foot([HEEL_FRONT])[0, 0]) + 0.0012, HEEL_FRONT, 1), (0, HEEL_FRONT, 1)]
+    g = FLAT.wrap(slab(outline(sym(half)), t=t, bevel=0.0032, step=0.004, slot='trim')).xform(M((0.0, SOLE + t, 0.0), (90, 0, 0)))
+    f = 1 - 0.12 * (1 - (g.V[:, 1] - SOLE) / t)  # 1 under the sole, 0.88 on the ground
+    g.V[:, 0] *= f
+    g.V[:, 2] = HEEL_FRONT + (g.V[:, 2] - HEEL_FRONT) * f
+    return g
 
 
 def _ankle_cuff():
@@ -453,16 +500,13 @@ def _at_ankle(geos):
 
 
 def boot(wing=True):
-    """The boot about its ankle joint, with or without the heel wing."""
-    base = SOLE + 0.015  # the body starts inside the sole instead of laying two caps on the same plane
-    spine = np.linspace(HEEL + 0.010, TOE - 0.012, 9)
-    foot = [(0, HEEL - 0.005)] + [(float(_foot([z])[0, 0]) + 0.005, z) for z in spine] + [(0, TOE + 0.007, 1)]
-    geos = [_boot_upper(base), FLAT.wrap(slab(outline(sym(foot)), t=0.018, bevel=0.005, step=0.006, slot='trim')).xform(
-        M((0.0, SOLE + 0.018, 0.0), (90, 0, 0)))]
+    """The boot about its ankle joint, with or without the heel wing: its body on a thin arched sole
+    and a block heel."""
+    geos = [_boot_upper(), _sole(0.0025), _heel_block()]
 
     def instep(x, z):
         w, h = _foot(z)
-        return np.stack([-x, base + h * np.sqrt(np.clip(1 - (x / w) ** 2, 0.008, 1)), z], axis=1)
+        return np.stack([-x, _under(z) + h * np.sqrt(np.clip(1 - (x / w) ** 2, 0.008, 1)), z], axis=1)
 
     instep_surface = Surface(instep)
     width = lambda z, share: share * float(_foot([z])[0, 0])
